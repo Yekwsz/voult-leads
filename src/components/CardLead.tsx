@@ -1,0 +1,93 @@
+"use client";
+
+import { GlassCard } from "./ui/GlassCard";
+import { canaisDisponiveis } from "@/lib/canais";
+import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
+import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
+import type { CanalId, Lead } from "@/lib/tipos";
+import { formatarTelefone } from "@/lib/whatsapp";
+
+type Props = {
+  lead: Lead;
+  onProspectar: (canal: CanalId) => void;
+};
+
+export function CardLead({ lead, onProspectar }: Props) {
+  const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
+  const canais = canaisDisponiveis(lead);
+  const tempo = lead.diagnostico?.tempoCarregamentoMs;
+
+  return (
+    <GlassCard tone="dark" className="p-6">
+      <div className="flex-1">
+        <h3 className="text-[0.9375rem] leading-snug font-medium">{lead.negocio.nome}</h3>
+
+        <p className="mt-1.5 text-sm text-ink-3">
+          {lead.negocio.categoria} · {lead.negocio.cidade}
+          {lead.negocio.uf && ` — ${lead.negocio.uf}`}
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+          <span className={motivo === "sem_problema_claro" ? "text-ink-3" : "text-accent-lit"}>
+            {MOTIVO_LABEL[motivo]}
+          </span>
+          {tempo != null && (
+            <span className="tabular text-ink-3">
+              {(tempo / 1000).toFixed(1).replace(".", ",")}s
+            </span>
+          )}
+          {lead.negocio.nota != null && (
+            <span className="tabular text-ink-3">
+              {lead.negocio.nota} ({lead.negocio.totalAvaliacoes})
+            </span>
+          )}
+        </div>
+
+        {/* Só os canais que este lead realmente tem. Nada de linha vazia
+            dizendo "Instagram: —", que convida a inventar o @ depois. */}
+        <dl className="mt-4 space-y-1.5 text-sm">
+          {lead.canais.whatsapp && (
+            <div className="flex gap-2">
+              <dt className="text-ink-3">WhatsApp:</dt>
+              <dd className="tabular">{formatarTelefone(lead.canais.whatsapp.numero)}</dd>
+            </div>
+          )}
+          {lead.canais.instagram && (
+            <div className="flex gap-2">
+              <dt className="text-ink-3">Instagram:</dt>
+              <dd>@{lead.canais.instagram.username}</dd>
+            </div>
+          )}
+          {canais.length === 0 && (
+            <p className="text-ink-3">Sem telefone válido nem Instagram encontrado.</p>
+          )}
+        </dl>
+      </div>
+
+      {canais.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
+          {canais.map((canal) => {
+            const estado = lead.canais[canal]!;
+            const tratado = estado.status !== "nao_contatado";
+
+            return (
+              <button
+                key={canal}
+                onClick={() => onProspectar(canal)}
+                className={
+                  tratado
+                    ? "rounded-btn border border-white/15 px-4 py-2 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+                    : "rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+                }
+                title={tratado ? STATUS_LABEL[estado.status] : undefined}
+              >
+                {CANAL_LABEL[canal]}
+                {tratado && ` · ${STATUS_LABEL[estado.status]}`}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </GlassCard>
+  );
+}

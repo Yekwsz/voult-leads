@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { extrairInstagram } from "./instagram";
 import type { Diagnostico } from "./tipos";
 
 const TIMEOUT_MS = 12_000;
@@ -112,7 +113,12 @@ async function buscarSeguindoRedirects(
   throw new Error("Redirecionamentos demais");
 }
 
-export async function diagnosticarSite(placeId: string, site: string): Promise<Diagnostico> {
+/// O diagnóstico devolve o @ junto porque já tem o HTML na mão — baixar o
+/// site duas vezes para o mesmo lead seria desperdício e mais uma
+/// requisição na porta de alguém.
+export type ResultadoDiagnostico = { diagnostico: Diagnostico; instagram: string | null };
+
+export async function diagnosticarSite(placeId: string, site: string): Promise<ResultadoDiagnostico> {
   const base: Diagnostico = {
     placeId,
     alcancavel: false,
@@ -126,7 +132,7 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<D
   };
 
   const url = normalizarUrl(site);
-  if (!url) return { ...base, erro: "URL inválida" };
+  if (!url) return { diagnostico: { ...base, erro: "URL inválida" }, instagram: null };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -138,15 +144,18 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<D
     const tempo = Date.now() - inicio;
 
     return {
-      ...base,
-      alcancavel: resposta.ok,
-      tempoCarregamentoMs: tempo,
-      temHttps: urlFinal.protocol === "https:",
-      temViewport: /<meta[^>]+name=["']?viewport/i.test(html),
-      temTitle: /<title[^>]*>\s*\S/i.test(html),
-      temMetaDescription: /<meta[^>]+name=["']?description["']?[^>]+content=["']\s*\S/i.test(html),
-      temWhatsapp: /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(html),
-      erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
+      diagnostico: {
+        ...base,
+        alcancavel: resposta.ok,
+        tempoCarregamentoMs: tempo,
+        temHttps: urlFinal.protocol === "https:",
+        temViewport: /<meta[^>]+name=["']?viewport/i.test(html),
+        temTitle: /<title[^>]*>\s*\S/i.test(html),
+        temMetaDescription: /<meta[^>]+name=["']?description["']?[^>]+content=["']\s*\S/i.test(html),
+        temWhatsapp: /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(html),
+        erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
+      },
+      instagram: resposta.ok ? extrairInstagram(html) : null,
     };
   } catch (e) {
     let motivo = "Não respondeu";
@@ -156,7 +165,10 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<D
         motivo = e.message;
       }
     }
-    return { ...base, tempoCarregamentoMs: Date.now() - inicio, erro: motivo };
+    return {
+      diagnostico: { ...base, tempoCarregamentoMs: Date.now() - inicio, erro: motivo },
+      instagram: null,
+    };
   } finally {
     clearTimeout(timer);
   }

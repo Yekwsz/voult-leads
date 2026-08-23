@@ -1,10 +1,13 @@
+import { normalizarUsername } from "./instagram";
 import { MOTIVO_LABEL, detectarMotivo } from "./motivo";
+import { CANAL_LABEL, STATUS_LABEL } from "./tipos";
 import type { Lead, Negocio } from "./tipos";
 import { normalizarTelefone } from "./whatsapp";
 
-/// Aceita o que sai de planilha, do bloco de notas ou de uma lista levantada à mão.
-/// Uma linha por negócio: Nome | Telefone | Site (site é opcional).
-/// Separador pode ser `|`, tabulação ou vírgula.
+/// Aceita o que sai de planilha, do bloco de notas ou de uma lista levantada
+/// à mão. Uma linha por negócio:
+///   Nome | Telefone | Site | @instagram
+/// Site e @ são opcionais. Separador pode ser `|`, tabulação ou vírgula.
 export function parsearLista(
   texto: string,
   categoria: string,
@@ -29,6 +32,7 @@ export function parsearLista(
 
     const telefone = colunas[1] && normalizarTelefone(colunas[1]) ? colunas[1] : null;
     const site = colunas[2]?.replace(/^["']|["']$/g, "") || null;
+    const instagram = colunas[3] ? normalizarUsername(colunas[3]) : null;
 
     negocios.push({
       placeId: `manual-${slug(nome)}-${i}`,
@@ -38,6 +42,7 @@ export function parsearLista(
       uf,
       telefone,
       site,
+      instagram,
       nota: null,
       totalAvaliacoes: null,
       categoria,
@@ -64,36 +69,60 @@ function celula(valor: string | number | null | undefined): string {
 export function paraCSV(leads: Lead[]): string {
   const cabecalho = [
     "Nome",
-    "Categoria",
+    "Segmento",
     "Cidade",
+    "UF",
     "Telefone",
+    "Status WhatsApp",
+    "Instagram",
+    "Status Instagram",
     "Site",
     "Problema",
     "Tempo (s)",
     "Nota",
     "Avaliacoes",
-    "Status",
     "Endereco",
   ];
 
   const linhas = leads.map((lead) => {
     const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
     const ms = lead.diagnostico?.tempoCarregamentoMs;
+    const wpp = lead.canais.whatsapp;
+    const ig = lead.canais.instagram;
+
     return [
       celula(lead.negocio.nome),
       celula(lead.negocio.categoria),
       celula(lead.negocio.cidade),
-      celula(lead.negocio.telefone),
+      celula(lead.negocio.uf),
+      celula(wpp?.numero ?? lead.negocio.telefone),
+      celula(wpp ? STATUS_LABEL[wpp.status] : "sem canal"),
+      celula(ig ? `@${ig.username}` : ""),
+      celula(ig ? STATUS_LABEL[ig.status] : "sem canal"),
       celula(lead.negocio.site),
       celula(MOTIVO_LABEL[motivo]),
       celula(ms != null ? (ms / 1000).toFixed(1) : ""),
       celula(lead.negocio.nota),
       celula(lead.negocio.totalAvaliacoes),
-      celula(lead.status),
       celula(lead.negocio.endereco),
     ].join(",");
   });
 
   // BOM para o Excel abrir os acentos corretamente.
+  return "﻿" + [cabecalho.map(celula).join(","), ...linhas].join("\r\n");
+}
+
+export function historicoParaCSV(
+  registros: { leadNome: string; canal: keyof typeof CANAL_LABEL; status: string; em: string }[],
+): string {
+  const cabecalho = ["Lead", "Canal", "Status", "Data"];
+  const linhas = registros.map((r) =>
+    [
+      celula(r.leadNome),
+      celula(CANAL_LABEL[r.canal]),
+      celula(r.status),
+      celula(new Date(r.em).toLocaleString("pt-BR")),
+    ].join(","),
+  );
   return "﻿" + [cabecalho.map(celula).join(","), ...linhas].join("\r\n");
 }

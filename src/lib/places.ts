@@ -86,6 +86,9 @@ export async function buscarNegocios(
     uf: extrair(p.addressComponents, "administrative_area_level_1", true),
     telefone: p.nationalPhoneNumber ?? null,
     site: p.websiteUri ?? null,
+    // A Places API não devolve redes sociais. O @ entra depois, extraído
+    // do site do próprio negócio — ver src/lib/instagram.ts.
+    instagram: null,
     nota: p.rating ?? null,
     totalAvaliacoes: p.userRatingCount ?? null,
     categoria,

@@ -1,28 +1,45 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { escolherModelo, renderizarMensagem } from "@/lib/mensagem";
-import { MODELOS_PADRAO } from "@/lib/modelos-padrao";
+import { linkPerfil } from "@/lib/instagram";
+import { escolherModelo, modelosDoCanal, renderizarMensagem } from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
-import { formatarTelefone, linkWhatsapp, normalizarTelefone } from "@/lib/whatsapp";
-import type { Lead } from "@/lib/tipos";
+import { CANAL_LABEL } from "@/lib/tipos";
+import type { CanalId, Lead } from "@/lib/tipos";
+import { formatarTelefone, linkWhatsapp } from "@/lib/whatsapp";
 
 type Props = {
   lead: Lead;
+  canal: CanalId;
   remetente: string;
+  nomeResponsavel?: string;
   onFechar: () => void;
-  onContatado: () => void;
+  onContatado: (canal: CanalId) => void;
 };
 
-export function ModalContato({ lead, remetente, onFechar, onContatado }: Props) {
-  const sugerido = useMemo(() => escolherModelo(lead), [lead]);
+export function ModalContato({
+  lead,
+  canal,
+  remetente,
+  nomeResponsavel,
+  onFechar,
+  onContatado,
+}: Props) {
+  const disponiveis = useMemo(() => modelosDoCanal(canal), [canal]);
+  const sugerido = useMemo(() => escolherModelo(lead, canal), [lead, canal]);
   const [modeloId, setModeloId] = useState(sugerido.id);
-  const [texto, setTexto] = useState(() => renderizarMensagem(lead, sugerido, remetente || "[seu nome]"));
+
+  const contexto = useMemo(
+    () => ({ remetente: remetente || "[seu nome]", nomeResponsavel }),
+    [remetente, nomeResponsavel],
+  );
+
+  const [texto, setTexto] = useState(() => renderizarMensagem(lead, sugerido, contexto));
 
   useEffect(() => {
-    const modelo = MODELOS_PADRAO.find((m) => m.id === modeloId) ?? sugerido;
-    setTexto(renderizarMensagem(lead, modelo, remetente || "[seu nome]"));
-  }, [modeloId, lead, remetente, sugerido]);
+    const modelo = disponiveis.find((m) => m.id === modeloId) ?? sugerido;
+    setTexto(renderizarMensagem(lead, modelo, contexto));
+  }, [modeloId, lead, contexto, sugerido, disponiveis]);
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
@@ -31,8 +48,30 @@ export function ModalContato({ lead, remetente, onFechar, onContatado }: Props) 
   }, [onFechar]);
 
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
-  const link = linkWhatsapp(lead.negocio.telefone, texto);
-  const telefoneValido = normalizarTelefone(lead.negocio.telefone) !== null;
+  const whats = lead.canais.whatsapp;
+  const insta = lead.canais.instagram;
+
+  const destino =
+    canal === "whatsapp"
+      ? whats
+        ? linkWhatsapp(whats.numero, texto)
+        : null
+      : insta
+        ? linkPerfil(insta.username)
+        : null;
+
+  async function copiarECaminhar() {
+    // No Instagram a mensagem não cabe no link: nenhuma URL pública abre a
+    // caixa de mensagem de um perfil arbitrário com texto preenchido. Então
+    // o texto vai para a área de transferência e o perfil abre — o usuário
+    // cola no direct. É o máximo que a plataforma permite oficialmente.
+    try {
+      await navigator.clipboard.writeText(texto);
+    } catch {
+      // Sem permissão de área de transferência o perfil abre mesmo assim.
+    }
+    onContatado(canal);
+  }
 
   return (
     <div
@@ -40,74 +79,78 @@ export function ModalContato({ lead, remetente, onFechar, onContatado }: Props) 
       onClick={onFechar}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-graphite-2 sm:rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-panel border border-white/10 bg-graphite-2 sm:rounded-panel"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
+        <header className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold">{lead.negocio.nome}</h2>
+            <p className="text-label text-accent uppercase">{CANAL_LABEL[canal]}</p>
+            <h2 className="mt-2 truncate text-lg font-medium">{lead.negocio.nome}</h2>
             <p className="mt-1 text-sm text-ink-3">
-              {formatarTelefone(lead.negocio.telefone)} · {MOTIVO_LABEL[motivo]}
+              {canal === "whatsapp" && whats
+                ? formatarTelefone(whats.numero)
+                : insta
+                  ? `@${insta.username}`
+                  : "—"}{" "}
+              · {MOTIVO_LABEL[motivo]}
             </p>
           </div>
           <button
             onClick={onFechar}
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-ink-3 transition hover:bg-graphite-3 hover:text-off"
+            className="shrink-0 rounded-btn px-3 py-1.5 text-sm text-ink-3 transition hover:bg-graphite-3 hover:text-off"
           >
             Fechar
           </button>
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          <label className="mb-2 block text-xs font-medium tracking-wide text-ink-3 uppercase">
-            Modelo
-          </label>
+          <p className="text-label mb-2 text-ink-3 uppercase">Modelo</p>
           <div className="mb-5 flex flex-wrap gap-2">
-            {MODELOS_PADRAO.map((m) => (
+            {disponiveis.map((m) => (
               <button
                 key={m.id}
                 onClick={() => setModeloId(m.id)}
-                className={`rounded-lg border px-3 py-1.5 text-sm transition ${
+                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
                   m.id === modeloId
                     ? "border-accent bg-accent/15 text-off"
-                    : "border-line text-ink-2 hover:border-white/20 hover:text-off"
+                    : "border-white/10 text-ink-3 hover:border-white/25 hover:text-off"
                 }`}
               >
                 {m.titulo}
-                {m.id === sugerido.id && " ★"}
               </button>
             ))}
           </div>
 
-          <label className="mb-2 block text-xs font-medium tracking-wide text-ink-3 uppercase">
-            Mensagem — revise antes de enviar
-          </label>
+          <p className="text-label mb-2 text-ink-3 uppercase">Mensagem — revise antes de enviar</p>
           <textarea
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             rows={11}
-            className="w-full resize-y rounded-xl border border-line bg-graphite px-4 py-3 text-sm leading-relaxed outline-none transition focus:border-accent"
+            className="campo w-full resize-y leading-relaxed"
           />
         </div>
 
-        <footer className="border-t border-line px-6 py-4">
-          {telefoneValido ? (
+        <footer className="border-t border-white/10 px-6 py-4">
+          {destino ? (
             <a
-              href={link!}
+              href={destino}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={onContatado}
-              className="block w-full rounded-xl bg-accent px-5 py-3.5 text-center text-sm font-semibold text-off transition hover:bg-accent-lit"
+              onClick={canal === "whatsapp" ? () => onContatado(canal) : copiarECaminhar}
+              className="block w-full rounded-btn bg-accent-cta px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
             >
-              Abrir no WhatsApp
+              {canal === "whatsapp" ? "Abrir no WhatsApp" : "Copiar mensagem e abrir o perfil"}
             </a>
           ) : (
-            <p className="rounded-xl border border-line bg-graphite px-4 py-3 text-center text-sm text-ink-3">
-              Sem telefone válido para WhatsApp neste lead.
+            <p className="rounded-btn border border-white/10 px-4 py-3 text-center text-sm text-ink-3">
+              Este lead não tem {CANAL_LABEL[canal]}.
             </p>
           )}
+
           <p className="mt-3 text-center text-xs text-ink-3">
-            Abre o seu WhatsApp com o texto pronto. Quem envia é você.
+            {canal === "whatsapp"
+              ? "Abre o seu WhatsApp com o texto pronto. Quem envia é você."
+              : "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre — é só colar."}
           </p>
         </footer>
       </div>

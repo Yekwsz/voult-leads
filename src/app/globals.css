@@ -1,64 +1,175 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
 
-/* Paleta e ritmo copiados de voult/src/styles/tokens.css — os dois projetos
-   precisam ler como a mesma marca. */
-:root {
-  --graphite: #101114;
-  --graphite-2: #17191d;
-  --graphite-3: #212429;
+/* ═══════════════════════════════════════════════════════════
+   O SITE USA TAILWIND 3 (tailwind.config.ts). AQUI É O 4.
 
-  --off: #f7f6f2;
-  --ink-2: #a2a6ae;
-  --ink-3: #7e828b;
+   No 3, cor com opacidade (`bg-accent/10`) exigia declarar o triplo
+   `R G B` separado, senão o Tailwind descartava a classe em silêncio —
+   é o que o comentário longo em tokens.css documenta.
 
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.18);
-
-  --accent: #c15f3c;
-  --accent-lit: #e8763f;
-  --accent-cta: #b85736;
-  --accent-deep: #a2472a;
-
-  --ok: #4c9a6a;
-  --warn: #c9973f;
-
-  --glass-bg: rgba(255, 255, 255, 0.045);
-  --glass-brd: rgba(255, 255, 255, 0.1);
-
-  --ease-glass: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
+   O 4 monta opacidade com `color-mix()`, que aceita qualquer formato de
+   cor. Então aqui os hex entram direto e `bg-accent/10` funciona. Os
+   triplos continuam em tokens.css porque o arquivo é cópia literal do
+   site: manter os dois idênticos vale mais que enxugar este.
+   ═══════════════════════════════════════════════════════════ */
 @theme inline {
+  --color-off: var(--off);
+  --color-off-2: var(--off-2);
+  --color-surface: var(--surface);
+
   --color-graphite: var(--graphite);
   --color-graphite-2: var(--graphite-2);
   --color-graphite-3: var(--graphite-3);
-  --color-off: var(--off);
+
+  --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
+
   --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-line-d: var(--line-d);
+
   --color-accent: var(--accent);
   --color-accent-lit: var(--accent-lit);
   --color-accent-cta: var(--accent-cta);
   --color-accent-deep: var(--accent-deep);
-  --color-ok: var(--ok);
-  --color-warn: var(--warn);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-ok: #4c9a6a;
+  --color-warn: #c9973f;
+
   --font-sans: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1;
+  --text-label--letter-spacing: 0.18em;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.65;
+
+  --radius-btn: 10px;
+  --radius-card: 16px;
+  --radius-panel: 22px;
+
+  --shadow-glass-d: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 28px 70px -30px rgba(0, 0, 0, 0.75);
+  --shadow-glass-l: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 20px 44px -30px rgba(20, 21, 26, 0.4);
+  --shadow-lift: 0 30px 60px -34px rgba(20, 21, 26, 0.45);
+  --shadow-glow: 0 0 0 1px rgba(232, 118, 63, 0.28), 0 12px 40px -12px rgba(232, 118, 63, 0.42);
+
+  --ease-glass: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-pulse-dot: pulseDot 2.4s ease-in-out infinite;
+  --animate-drift1: drift1 26s ease-in-out infinite;
+  --animate-drift2: drift2 34s ease-in-out infinite;
 }
 
-body {
-  background: var(--graphite);
-  color: var(--off);
-  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+@keyframes pulseDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.75);
+  }
 }
 
-::selection {
-  background: var(--accent);
-  color: var(--off);
+@keyframes drift1 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, -8%, 0) scale(1.18);
+  }
+}
+
+@keyframes drift2 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  50% {
+    transform: translate3d(-8%, 6%, 0) scale(0.92);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--graphite);
+  }
+
+  /* A ferramenta vive no escuro: é uma tela de trabalho, usada por
+     tempo longo. O site alterna claro e escuro; aqui o grafite é o piso. */
+  body {
+    background-color: var(--graphite);
+    color: var(--off);
+    font-size: 1.0625rem;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    font-weight: 500;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  select,
+  summary,
+  label[for],
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-lit);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
 }
 
 @layer components {
-  /* Wordmark da VOULT: caixa alta, tracking largo, peso médio. */
+  /* Um elemento que termina a animação com `filter: blur(0px)` continua
+     promovido a camada composta, e no Windows isso desliga o antialiasing
+     subpixel: o texto fica borrado para sempre. Ver Reveal.tsx. */
+  .reveal-done {
+    filter: none !important;
+    will-change: auto !important;
+  }
+
+  .h-hero {
+    font-size: clamp(2.75rem, 6.4vw, 6rem);
+  }
+
+  .h-section {
+    font-size: clamp(2rem, 4.2vw, 3.5rem);
+  }
+
   .wordmark {
     letter-spacing: 0.42em;
     text-transform: uppercase;
@@ -66,20 +177,143 @@ body {
     margin-right: -0.42em;
   }
 
-  /* Painel de vidro — mesma receita do site. */
+  /* ═══════════════════════════════════════════════════════
+     VIDRO — receita literal do site.
+     1. frost   backdrop-filter (desfoque + saturação + brilho)
+     2. rim     borda de 1px com luz no topo e sombra na base
+     3. sheen   reflexo especular na diagonal
+     Refração por filtro SVG foi removida do site de propósito:
+     custava 25 fps com dez painéis. Não reintroduzir sem medir.
+     ═══════════════════════════════════════════════════════ */
   .glass {
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-brd);
-    backdrop-filter: blur(14px) saturate(1.4);
+    position: relative;
+    isolation: isolate;
+  }
+
+  .glass-d {
+    background-color: var(--glass-d-bg);
+    border: 1px solid var(--glass-d-brd);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.24),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+      inset 1px 0 1px rgba(255, 255, 255, 0.06),
+      inset -1px 0 1px rgba(255, 255, 255, 0.06),
+      0 32px 80px -40px rgba(0, 0, 0, 0.9);
+  }
+
+  .glass-l {
+    background-color: var(--glass-l-bg);
+    border: 1px solid var(--glass-l-brd);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.95),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.5),
+      0 28px 60px -44px rgba(20, 21, 26, 0.5);
+  }
+
+  /* Blur só no desktop: em celular a composição é cara e o vidro vira
+     cor translúcida — decisão herdada do site. */
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    @media (min-width: 768px) {
+      .glass-d {
+        -webkit-backdrop-filter: blur(10px) saturate(180%) brightness(1.1);
+        backdrop-filter: blur(10px) saturate(180%) brightness(1.1);
+      }
+
+      .glass-l {
+        -webkit-backdrop-filter: blur(10px) saturate(165%) brightness(1.03);
+        backdrop-filter: blur(10px) saturate(165%) brightness(1.03);
+      }
+    }
+  }
+
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background: linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.3),
+      rgba(255, 255, 255, 0.05) 26%,
+      transparent 52%
+    );
+  }
+
+  .glass-l::before {
+    background: linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.75),
+      rgba(255, 255, 255, 0.2) 26%,
+      transparent 54%
+    );
+  }
+
+  .glass > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Franja cromática na aresta: separa vermelho de ciano em 1px,
+     que é o que uma lente real faz na borda. */
+  .glass-fringe::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    border: 1px solid transparent;
+    border-top-color: rgba(232, 118, 63, 0.22);
+    border-bottom-color: rgba(120, 190, 220, 0.14);
+  }
+
+  .sheen-sweep {
+    position: absolute;
+    inset: 0 auto 0 -45%;
+    width: 45%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  }
+
+  .group:hover .sheen-sweep {
+    animation: sweep 1.2s var(--ease-glass);
+  }
+
+  @keyframes sweep {
+    0% {
+      transform: translateX(-120%) skewX(-16deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translateX(340%) skewX(-16deg);
+      opacity: 1;
+    }
+  }
+
+  .hairline-accent {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--accent-lit) 22%,
+      var(--accent-lit) 78%,
+      transparent
+    );
   }
 
   /* Campo de formulário: filete, não caixa. */
   .campo {
-    background: var(--graphite-2);
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
+    background-color: var(--graphite-2);
+    border: 1px solid var(--line-d);
+    border-radius: var(--radius-btn);
     padding: 0.75rem 1rem;
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--off);
     outline: none;
     transition: border-color 280ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -90,8 +324,11 @@ body {
     border-color: var(--accent);
   }
 
-  /* Números em contexto tabular alinham em coluna. */
   .tabular {
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* O site NÃO respeita `prefers-reduced-motion` — decisão do dono,
+   documentada em src/lib/motionPolicy.ts. O bloco @media correspondente
+   está comentado lá também. Reverter exige mexer nos dois. */

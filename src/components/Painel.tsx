@@ -1,0 +1,454 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { CardLead } from "./CardLead";
+import { ModalContato } from "./ModalContato";
+import { ModalImportar } from "./ModalImportar";
+import { VoultMark } from "./VoultMark";
+import { Canais } from "./vistas/Canais";
+import { Configuracoes } from "./vistas/Configuracoes";
+import { GerarLista } from "./vistas/GerarLista";
+import { Historico } from "./vistas/Historico";
+import {
+  BUSCA_VAZIA,
+  CONFIG_VAZIA,
+  carregarBusca,
+  carregarConfig,
+  carregarHistorico,
+  carregarLeads,
+  salvarBusca,
+  salvarConfig,
+  salvarHistorico,
+  salvarLeads,
+} from "@/lib/armazenamento";
+import type { Busca, Config } from "@/lib/armazenamento";
+import { atendeAlvo, montarCanais } from "@/lib/canais";
+import { paraCSV } from "@/lib/importacao";
+import type { CanalId, Diagnostico, Lead, Negocio, RegistroHistorico, StatusCanal } from "@/lib/tipos";
+
+const VISTAS = ["dashboard", "gerar", "leads", "historico", "canais", "config"] as const;
+type Vista = (typeof VISTAS)[number];
+
+const VISTA_LABEL: Record<Vista, string> = {
+  dashboard: "Dashboard",
+  gerar: "Gerar lista",
+  leads: "Leads",
+  historico: "Histórico",
+  canais: "Canais",
+  config: "Configurações",
+};
+
+function baixarCSV(leads: Lead[]) {
+  const blob = new Blob([paraCSV(leads)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `voult-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function Painel() {
+  const [vista, setVista] = useState<Vista>("dashboard");
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [historico, setHistorico] = useState<RegistroHistorico[]>([]);
+  const [busca, setBusca] = useState<Busca>(BUSCA_VAZIA);
+  const [config, setConfig] = useState<Config>(CONFIG_VAZIA);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [origem, setOrigem] = useState<"places" | "exemplo" | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [prospectando, setProspectando] = useState<{ lead: Lead; canal: CanalId } | null>(null);
+  const [soSemSite, setSoSemSite] = useState(false);
+  const [escondeTratados, setEscondeTratados] = useState(false);
+
+  useEffect(() => {
+    setLeads(carregarLeads());
+    setHistorico(carregarHistorico());
+    setBusca(carregarBusca());
+    setConfig(carregarConfig());
+  }, []);
+
+  function guardarLeads(novos: Lead[]) {
+    setLeads(novos);
+    salvarLeads(novos);
+  }
+
+  function atualizarBusca(nova: Busca) {
+    setBusca(nova);
+    salvarBusca(nova);
+  }
+
+  function atualizarConfig(nova: Config) {
+    setConfig(nova);
+    salvarConfig(nova);
+  }
+
+  /// Acumula em vez de substituir: cada busca soma à lista. Leads que já
+  /// existem preservam o status dos canais — refazer a busca não apaga o
+  /// trabalho de quem já foi abordado.
+  function acrescentar(novos: Lead[]) {
+    const porId = new Map(leads.map((l) => [l.negocio.placeId, l]));
+    for (const lead of novos) {
+      const anterior = porId.get(lead.negocio.placeId);
+      if (anterior) {
+        porId.set(lead.negocio.placeId, {
+          ...lead,
+          canais: montarCanais(lead.negocio, anterior.canais),
+          anotacao: anterior.anotacao,
+        });
+      } else {
+        porId.set(lead.negocio.placeId, lead);
+      }
+    }
+    guardarLeads([...porId.values()]);
+  }
+
+  function marcarCanal(placeId: string, canal: CanalId, status: StatusCanal) {
+    const lead = leads.find((l) => l.negocio.placeId === placeId);
+    const estado = lead?.canais[canal];
+    if (!lead || !estado) return;
+
+    const atualizados = leads.map((l) =>
+      l.negocio.placeId === placeId
+        ? {
+            ...l,
+            canais: {
+              ...l.canais,
+              [canal]: {
+                ...estado,
+                status,
+                contatadoEm:
+                  status === "nao_contatado"
+                    ? null
+                    : (estado.contatadoEm ?? new Date().toISOString()),
+              },
+            },
+          }
+        : l,
+    );
+    guardarLeads(atualizados);
+
+    if (status === "nao_contatado") return;
+
+    const registro: RegistroHistorico = {
+      id: `${placeId}-${canal}-${Date.now()}`,
+      placeId,
+      leadNome: lead.negocio.nome,
+      canal,
+      status,
+      em: new Date().toISOString(),
+    };
+    const novoHistorico = [registro, ...historico];
+    setHistorico(novoHistorico);
+    salvarHistorico(novoHistorico);
+  }
+
+  async function buscar() {
+    if (busca.nichos.length === 0 || !busca.cidade.trim() || !busca.uf) {
+      setErro("Escolha ao menos um nicho, a cidade e o estado.");
+      return;
+    }
+    setCarregando(true);
+    setErro(null);
+    try {
+      const resposta = await fetch("/api/buscar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          categorias: busca.nichos,
+          cidade: busca.cidade,
+          uf: busca.uf,
+          quantidade: busca.quantidade,
+        }),
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.erro ?? "Falha na busca");
+      acrescentar(dados.leads);
+      setOrigem(dados.origem);
+      setVista("leads");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha na busca");
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function importar(negocios: Negocio[]) {
+    setImportando(false);
+    const novos: Lead[] = negocios.map((negocio) => ({
+      negocio,
+      diagnostico: null,
+      canais: montarCanais(negocio),
+      anotacao: "",
+    }));
+    acrescentar(novos);
+    setVista("leads");
+
+    const comSite = novos.filter((l) => l.negocio.site);
+    if (comSite.length === 0) return;
+
+    setCarregando(true);
+    try {
+      const resposta = await fetch("/api/diagnosticar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          negocios: comSite.map((l) => ({ placeId: l.negocio.placeId, site: l.negocio.site })),
+        }),
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.erro ?? "Falha no diagnóstico");
+
+      type Item = { diagnostico: Diagnostico; instagram: string | null };
+      const porId = new Map<string, Item>(
+        (dados.itens as Item[]).map((i) => [i.diagnostico.placeId, i]),
+      );
+
+      setLeads((atuais) => {
+        const atualizados = atuais.map((l) => {
+          const item = porId.get(l.negocio.placeId);
+          if (!item) return l;
+          const negocio = item.instagram ? { ...l.negocio, instagram: item.instagram } : l.negocio;
+          return {
+            ...l,
+            negocio,
+            diagnostico: item.diagnostico,
+            canais: montarCanais(negocio, l.canais),
+          };
+        });
+        salvarLeads(atualizados);
+        return atualizados;
+      });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha no diagnóstico");
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  const visiveis = useMemo(() => {
+    return leads.filter((lead) => {
+      if (!atendeAlvo(lead, busca.alvo)) return false;
+      if (soSemSite && lead.negocio.site) return false;
+      if (escondeTratados) {
+        const algum = Object.values(lead.canais).some((c) => c.status !== "nao_contatado");
+        if (algum) return false;
+      }
+      return true;
+    });
+  }, [leads, busca.alvo, soSemSite, escondeTratados]);
+
+  const comWhats = leads.filter((l) => l.canais.whatsapp).length;
+  const comInsta = leads.filter((l) => l.canais.instagram).length;
+  const tratados = leads.filter((l) =>
+    Object.values(l.canais).some((c) => c.status !== "nao_contatado"),
+  ).length;
+
+  return (
+    <div className="min-h-full">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-graphite/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
+          <span className="flex items-center gap-3">
+            <VoultMark className="h-6 text-accent" title="VOULT" />
+            <span className="wordmark text-[0.9375rem] leading-none">Voult</span>
+            <span className="h-4 w-px bg-white/15" />
+            <span className="text-sm text-ink-3">Leads</span>
+          </span>
+
+          <nav className="flex flex-wrap gap-1">
+            {VISTAS.map((v) => (
+              <button
+                key={v}
+                onClick={() => setVista(v)}
+                className={`rounded-btn px-3 py-1.5 text-sm transition ${
+                  vista === v ? "bg-white/10 text-off" : "text-ink-3 hover:text-off"
+                }`}
+              >
+                {VISTA_LABEL[v]}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
+        {erro && (
+          <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">{erro}</div>
+        )}
+
+        {origem === "exemplo" && vista === "leads" && (
+          <div className="mb-6 border-l-2 border-warn bg-warn/8 px-4 py-3 text-sm text-warn">
+            Dados de demonstração — inventados, telefones inválidos. Configure
+            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">GOOGLE_PLACES_API_KEY</code>
+            para buscar negócios de verdade, ou use “Importar lista”.
+          </div>
+        )}
+
+        {vista === "dashboard" && (
+          <section>
+            <h1 className="text-3xl font-light tracking-tight sm:text-4xl">
+              Encontrar, filtrar, contatar
+              <span className="text-accent">.</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-2">
+              Escolha o nicho e a região, veja quem tem site com problema ou nenhum site, e abra a
+              conversa pelo canal que aquele negócio realmente tem.
+            </p>
+
+            <dl className="mt-10 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-4">
+              {(
+                [
+                  ["Leads na lista", leads.length],
+                  ["Com WhatsApp", comWhats],
+                  ["Com Instagram", comInsta],
+                  ["Já tratados", tratados],
+                ] as const
+              ).map(([rotulo, valor]) => (
+                <div key={rotulo} className="bg-graphite-2 px-5 py-6">
+                  <dt className="text-label text-ink-3 uppercase">{rotulo}</dt>
+                  <dd className="tabular mt-2 text-2xl font-light">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <button
+                onClick={() => setVista("gerar")}
+                className="rounded-btn bg-accent-cta px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep"
+              >
+                Gerar lista
+              </button>
+              <button
+                onClick={() => setImportando(true)}
+                className="rounded-btn border border-white/15 px-6 py-3 text-sm text-ink-2 transition hover:border-white/25 hover:text-off"
+              >
+                Importar lista
+              </button>
+            </div>
+
+            <div className="mt-10">
+              <h2 className="text-label text-ink-3 uppercase">Canais conectados</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                <li className="flex items-center gap-2">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${config.whatsappProprio ? "bg-ok" : "bg-ink-3"}`}
+                  />
+                  WhatsApp —{" "}
+                  <span className="text-ink-3">
+                    {config.whatsappProprio ? "número configurado" : "não configurado"}
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${config.instagramUsername ? "bg-ok" : "bg-ink-3"}`}
+                  />
+                  Instagram —{" "}
+                  <span className="text-ink-3">
+                    {config.instagramUsername ? `@${config.instagramUsername}` : "não conectado"}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {vista === "gerar" && (
+          <GerarLista
+            busca={busca}
+            carregando={carregando}
+            onMudar={atualizarBusca}
+            onBuscar={buscar}
+            onImportar={() => setImportando(true)}
+          />
+        )}
+
+        {vista === "leads" && (
+          <section>
+            <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 pb-4">
+              <h1 className="text-xl font-medium">Leads</h1>
+              <span className="tabular text-sm text-ink-3">
+                {visiveis.length} de {leads.length}
+              </span>
+              <span className="flex-1" />
+              <button
+                onClick={() => setSoSemSite((v) => !v)}
+                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                  soSemSite
+                    ? "border-accent bg-accent/12"
+                    : "border-white/10 text-ink-3 hover:text-off"
+                }`}
+              >
+                Só sem site
+              </button>
+              <button
+                onClick={() => setEscondeTratados((v) => !v)}
+                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                  escondeTratados
+                    ? "border-accent bg-accent/12"
+                    : "border-white/10 text-ink-3 hover:text-off"
+                }`}
+              >
+                Esconder tratados
+              </button>
+              {leads.length > 0 && (
+                <button
+                  onClick={() => baixarCSV(leads)}
+                  className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+                >
+                  Exportar CSV
+                </button>
+              )}
+            </div>
+
+            {visiveis.length === 0 ? (
+              <p className="py-16 text-center text-sm text-ink-3">
+                {leads.length === 0
+                  ? "Nenhum lead ainda. Gere uma lista ou importe a sua."
+                  : "Nenhum lead com os filtros atuais."}
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visiveis.map((lead) => (
+                  <CardLead
+                    key={lead.negocio.placeId}
+                    lead={lead}
+                    onProspectar={(canal) => setProspectando({ lead, canal })}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {vista === "historico" && <Historico registros={historico} />}
+
+        {vista === "canais" && <Canais config={config} onMudar={atualizarConfig} />}
+
+        {vista === "config" && <Configuracoes config={config} onMudar={atualizarConfig} />}
+      </main>
+
+      {importando && (
+        <ModalImportar
+          cidadePadrao={busca.cidade}
+          ufPadrao={busca.uf}
+          onFechar={() => setImportando(false)}
+          onImportar={importar}
+        />
+      )}
+
+      {prospectando && (
+        <ModalContato
+          lead={prospectando.lead}
+          canal={prospectando.canal}
+          remetente={config.remetente}
+          onFechar={() => setProspectando(null)}
+          onContatado={(canal) => {
+            marcarCanal(prospectando.lead.negocio.placeId, canal, "contato_iniciado");
+            setProspectando(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -19,6 +19,8 @@ const SIMULTANEOS = 6;
 /// proteção anti-SSRF, sem teto ela vira ferramenta de varredura para terceiros.
 const LOTES_POR_HORA = 30;
 
+export type ItemDiagnostico = { diagnostico: Diagnostico; instagram: string | null };
+
 export async function POST(request: Request) {
   const limite = verificarLimite(
     `diagnosticar:${ipDaRequisicao(request)}`,
@@ -38,12 +40,12 @@ export async function POST(request: Request) {
   }
 
   const { negocios } = corpo.data;
-  const diagnosticos: Diagnostico[] = [];
+  const itens: ItemDiagnostico[] = [];
 
   for (let i = 0; i < negocios.length; i += SIMULTANEOS) {
     const lote = negocios.slice(i, i + SIMULTANEOS);
-    diagnosticos.push(...(await Promise.all(lote.map((n) => diagnosticarSite(n.placeId, n.site)))));
+    itens.push(...(await Promise.all(lote.map((n) => diagnosticarSite(n.placeId, n.site)))));
   }
 
-  return NextResponse.json({ diagnosticos });
+  return NextResponse.json({ itens });
 }

@@ -13,8 +13,8 @@ type Props = {
 };
 
 const EXEMPLO = `Barbearia do Zé | 51 99999-1234
-Clínica Sorriso | 51 98888-5678 | clinicasorriso.com.br
-Pet Shop Amigo Fiel | 5197777-4321`;
+Clínica Sorriso | 51 98888-5678 | clinicasorriso.com.br | @clinicasorriso
+Pet Shop Amigo Fiel | | | @petamigofiel`;
 
 export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: Props) {
   const [texto, setTexto] = useState("");
@@ -47,7 +47,7 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
           <div>
             <h2 className="text-lg font-medium">Importar lista</h2>
             <p className="mt-1 text-sm text-ink-3">
-              Uma linha por negócio: nome, telefone e site (opcional).
+              Uma linha por negócio: nome, telefone, site e @ do Instagram.
             </p>
           </div>
           <button
@@ -90,9 +90,11 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
             className="campo w-full resize-y leading-relaxed"
           />
 
-          <p className="text-xs text-ink-3">
-            Separadores aceitos: barra vertical, tabulação (colar de planilha) ou vírgula. Quem tiver
-            site é testado automaticamente depois de importar.
+          <p className="text-xs leading-relaxed text-ink-3">
+            Ordem das colunas: nome, telefone, site, @. Só o nome é obrigatório — deixe a coluna
+            vazia quando não tiver o dado. Separadores aceitos: barra vertical, tabulação (colar de
+            planilha) ou vírgula. Quem tiver site é testado automaticamente depois de importar, e o
+            Instagram publicado no site entra sozinho.
           </p>
 
           {previa.length > 0 ? (

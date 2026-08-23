@@ -1,0 +1,175 @@
+"use client";
+
+import { useState } from "react";
+import type { Busca } from "@/lib/armazenamento";
+import { UFS } from "@/lib/estados";
+import type { AlvoBusca } from "@/lib/tipos";
+
+type Props = {
+  busca: Busca;
+  carregando: boolean;
+  onMudar: (b: Busca) => void;
+  onBuscar: () => void;
+  onImportar: () => void;
+};
+
+const NICHOS_SUGERIDOS = [
+  "clínica de estética",
+  "consultório odontológico",
+  "fisioterapia",
+  "salão de beleza",
+  "pet shop",
+  "oficina mecânica",
+  "escritório de advocacia",
+  "escritório de contabilidade",
+];
+
+const ALVOS: { id: AlvoBusca; titulo: string; descricao: string }[] = [
+  { id: "qualquer", titulo: "Qualquer canal", descricao: "Quem tiver WhatsApp ou Instagram" },
+  { id: "whatsapp", titulo: "WhatsApp", descricao: "Só quem tem telefone que aceita WhatsApp" },
+  { id: "instagram", titulo: "Instagram", descricao: "Só quem tem @ identificado no site" },
+  { id: "ambos", titulo: "Os dois", descricao: "Quem tem WhatsApp e Instagram" },
+];
+
+export function GerarLista({ busca, carregando, onMudar, onBuscar, onImportar }: Props) {
+  const [digitado, setDigitado] = useState("");
+
+  function adicionar(texto: string) {
+    const limpo = texto.trim().replace(/,$/, "");
+    if (limpo.length < 2 || busca.nichos.includes(limpo) || busca.nichos.length >= 12) return;
+    onMudar({ ...busca, nichos: [...busca.nichos, limpo] });
+    setDigitado("");
+  }
+
+  return (
+    <section className="max-w-3xl">
+      <h1 className="text-2xl font-medium">Gerar lista</h1>
+      <p className="mt-2 text-sm text-ink-2">
+        O sistema busca os negócios da região, abre o site de cada um para medir o que está
+        quebrado, e lê dali o Instagram que o próprio negócio publicou.
+      </p>
+
+      <div className="mt-8 space-y-6">
+        <div>
+          <label className="text-label mb-2 block text-ink-3 uppercase">Nicho ou segmento</label>
+          <input
+            value={digitado}
+            onChange={(e) => setDigitado(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === ",") {
+                e.preventDefault();
+                adicionar(digitado);
+              }
+            }}
+            placeholder="Ex: clínicas de estética — Enter para somar outro"
+            className="campo w-full"
+          />
+
+          {busca.nichos.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {busca.nichos.map((n) => (
+                <button
+                  key={n}
+                  onClick={() => onMudar({ ...busca, nichos: busca.nichos.filter((x) => x !== n) })}
+                  className="rounded-btn border border-accent bg-accent/12 px-3 py-1.5 text-sm transition hover:bg-accent/22"
+                >
+                  {n} ✕
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {NICHOS_SUGERIDOS.filter((n) => !busca.nichos.includes(n)).map((n) => (
+              <button
+                key={n}
+                onClick={() => adicionar(n)}
+                className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+              >
+                + {n}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-[1fr_120px_140px]">
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">Cidade</label>
+            <input
+              value={busca.cidade}
+              onChange={(e) => onMudar({ ...busca, cidade: e.target.value })}
+              placeholder="Canoas"
+              className="campo w-full"
+            />
+          </div>
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">Estado</label>
+            <select
+              value={busca.uf}
+              onChange={(e) => onMudar({ ...busca, uf: e.target.value })}
+              className="campo w-full"
+            >
+              <option value="">—</option>
+              {UFS.map((u) => (
+                <option key={u.sigla} value={u.sigla}>
+                  {u.sigla}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">Quantidade</label>
+            <input
+              type="number"
+              min={1}
+              max={180}
+              value={busca.quantidade}
+              onChange={(e) =>
+                onMudar({ ...busca, quantidade: Math.min(180, Math.max(1, +e.target.value || 1)) })
+              }
+              className="campo tabular w-full"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="text-label mb-3 block text-ink-3 uppercase">
+            Canal que você pretende usar
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ALVOS.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => onMudar({ ...busca, alvo: a.id })}
+                className={`rounded-card border px-4 py-3 text-left transition ${
+                  busca.alvo === a.id
+                    ? "border-accent bg-accent/12"
+                    : "border-white/10 hover:border-white/25"
+                }`}
+              >
+                <span className="block text-sm font-medium">{a.titulo}</span>
+                <span className="mt-0.5 block text-xs text-ink-3">{a.descricao}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-3 border-t border-white/10 pt-6">
+          <button
+            onClick={onBuscar}
+            disabled={carregando}
+            className="rounded-btn bg-accent-cta px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep disabled:opacity-50"
+          >
+            {carregando ? "Buscando…" : "Buscar leads"}
+          </button>
+          <button
+            onClick={onImportar}
+            className="rounded-btn border border-white/15 px-6 py-3 text-sm text-ink-2 transition hover:border-white/25 hover:text-off"
+          >
+            Importar lista pronta
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,5 +1,5 @@
-import { PainelLeads } from "@/components/PainelLeads";
+import { Painel } from "@/components/Painel";
 
 export default function Home() {
-  return <PainelLeads />;
+  return <Painel />;
 }

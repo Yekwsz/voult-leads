@@ -1,0 +1,99 @@
+:root {
+  /* ── Claro ─────────────────────────────────────────────── */
+  --off: #f7f6f2;
+  --off-2: #efedE7;
+  --surface: #ffffff;
+
+  /* ── Grafite ───────────────────────────────────────────── */
+  --graphite: #101114;
+  --graphite-2: #17191d;
+  --graphite-3: #212429;
+
+  /* ── Texto sobre claro ─────────────────────────────────── */
+  --ink: #14151a;
+  --ink-2: #4c4f57;
+  --ink-3: #7e828b;
+
+  /* ── Estrutura ─────────────────────────────────────────── */
+  --line: #e1dfd8;
+  --line-d: rgba(255, 255, 255, 0.08);
+
+  /* ── Laranja ───────────────────────────────────────────── */
+  --accent: #c15f3c;
+  --accent-lit: #e8763f;
+  --accent-cta: #b85736;
+  --accent-deep: #a2472a;
+  --accent-soft: #f7e7df;
+
+  /* ── Vidro ─────────────────────────────────────────────── */
+  --glass-d-bg: rgba(255, 255, 255, 0.045);
+  --glass-d-brd: rgba(255, 255, 255, 0.1);
+  --glass-l-bg: rgba(255, 255, 255, 0.5);
+  --glass-l-brd: rgba(255, 255, 255, 0.85);
+
+  /* ── Ritmo vertical ────────────────────────────────────────
+     O site inteiro respira a partir daqui. Aumentar estes
+     valores afasta tudo de uma vez.                          */
+  --space-section: 168px;
+  --space-block: 88px;
+  --space-head: 48px;
+  --space-card: 40px;
+  --space-pad-card: 44px;
+  --space-col: 72px;
+
+  /* ── Motion ────────────────────────────────────────────── */
+  --ease-glass: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+
+  /* ═══════════════════════════════════════════════════════════
+     OS MESMOS TONS, EM TRIPLO R G B
+
+     Não é duplicação por preguiça: é o que faz `bg-graphite/80`
+     existir. O Tailwind monta opacidade como
+     `rgb(<triplo> / <alpha>)`, e para isso precisa dos canais
+     separados. Quando a cor era `var(--graphite)` com um HEX
+     dentro, ele não tinha como injetar o alpha e **descartava a
+     declaração inteira, sem erro nenhum**.
+
+     O sintoma era invisível no código e óbvio na tela: o overlay
+     do formulário de contato ficava sem fundo, e o painel de
+     vidro (4,5% de branco) aparecia sobre a página viva — texto
+     branco sobre seção clara. Outras nove classes com opacidade
+     em cor customizada sumiam junto.
+
+     REGRA: toda cor nova entra nos DOIS lugares. O hex serve para
+     `var(--x)` no CSS escrito à mão; o triplo serve para as
+     classes do Tailwind. Se só um for atualizado, as classes com
+     `/alpha` param de existir silenciosamente.
+     ═══════════════════════════════════════════════════════════ */
+  --off-rgb: 247 246 242;
+  --off-2-rgb: 239 237 231;
+  --surface-rgb: 255 255 255;
+
+  --graphite-rgb: 16 17 20;
+  --graphite-2-rgb: 23 25 29;
+  --graphite-3-rgb: 33 36 41;
+
+  --ink-rgb: 20 21 26;
+  --ink-2-rgb: 76 79 87;
+  --ink-3-rgb: 126 130 139;
+
+  --line-rgb: 225 223 216;
+
+  --accent-rgb: 193 95 60;
+  --accent-lit-rgb: 232 118 63;
+  --accent-cta-rgb: 184 87 54;
+  --accent-deep-rgb: 162 71 42;
+  --accent-soft-rgb: 247 231 223;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --space-section: 264px;
+    --space-block: 128px;
+    --space-head: 64px;
+    --space-card: 52px;
+    --space-pad-card: 64px;
+    --space-col: 140px;
+  }
+}

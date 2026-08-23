@@ -1,78 +1,135 @@
-import type { Lead, StatusLead } from "./tipos";
+import type { AlvoBusca, CanalId, Lead, RegistroHistorico } from "./tipos";
 
-/// Persistência local da fase de uso próprio. Quando o Supabase entrar,
-/// isto vira a tabela `leads` — a forma do dado é a mesma.
-export type EstadoLead = {
-  status: StatusLead;
-  anotacao: string;
-  contatadoEm: string | null;
-};
+/// ══════════════════════════════════════════════════════════════
+///  ONDE OS DADOS MORAM HOJE
+/// ══════════════════════════════════════════════════════════════
+///
+///  No navegador, em localStorage. Isso é a fase de uso próprio.
+///
+///  O formato aqui é o MESMO das tabelas do `prisma/schema.prisma`, de
+///  propósito: quando o projeto Supabase existir, cada função destas vira
+///  uma chamada ao banco e nada mais no aplicativo precisa mudar.
+///
+///  Limitação real, que não dá para esconder: dados em localStorage ficam
+///  presos a um navegador, somem se o usuário limpar o site, e não existem
+///  para um segundo dispositivo. Não serve para vender assinatura.
 
-const CHAVE_ESTADO = "voult-leads:estado";
-const CHAVE_REMETENTE = "voult-leads:remetente";
 const CHAVE_LEADS = "voult-leads:leads";
+const CHAVE_HISTORICO = "voult-leads:historico";
+const CHAVE_BUSCA = "voult-leads:busca";
+const CHAVE_CONFIG = "voult-leads:config";
 
-/// A lista fica guardada para a busca não precisar ser refeita a cada reload —
-/// cada busca refeita é dinheiro gasto de novo na API do Google.
-export function carregarLeads(): Lead[] {
-  if (typeof window === "undefined") return [];
+function ler<T>(chave: string, padrao: T): T {
+  if (typeof window === "undefined") return padrao;
   try {
-    const bruto = JSON.parse(localStorage.getItem(CHAVE_LEADS) ?? "[]");
-    return Array.isArray(bruto) ? bruto : [];
+    const bruto = localStorage.getItem(chave);
+    return bruto === null ? padrao : (JSON.parse(bruto) as T);
   } catch {
-    return [];
+    return padrao;
   }
+}
+
+function gravar(chave: string, valor: unknown) {
+  try {
+    localStorage.setItem(chave, JSON.stringify(valor));
+  } catch {
+    // Cota estourada: a sessão continua, mas nada novo é persistido.
+  }
+}
+
+// ── Leads ─────────────────────────────────────────────────────
+
+export function carregarLeads(): Lead[] {
+  const bruto = ler<unknown>(CHAVE_LEADS, []);
+  return Array.isArray(bruto) ? (bruto as Lead[]) : [];
 }
 
 export function salvarLeads(leads: Lead[]) {
-  try {
-    localStorage.setItem(CHAVE_LEADS, JSON.stringify(leads));
-  } catch {
-    // Cota do localStorage estourada: a lista some no reload, mas o app segue.
-  }
+  gravar(CHAVE_LEADS, leads);
 }
 
-export function carregarEstado(): Record<string, EstadoLead> {
-  if (typeof window === "undefined") return {};
-  try {
-    return JSON.parse(localStorage.getItem(CHAVE_ESTADO) ?? "{}");
-  } catch {
-    return {};
-  }
+// ── Histórico ─────────────────────────────────────────────────
+
+export function carregarHistorico(): RegistroHistorico[] {
+  const bruto = ler<unknown>(CHAVE_HISTORICO, []);
+  return Array.isArray(bruto) ? (bruto as RegistroHistorico[]) : [];
 }
 
-export function salvarEstado(estado: Record<string, EstadoLead>) {
-  localStorage.setItem(CHAVE_ESTADO, JSON.stringify(estado));
+export function salvarHistorico(registros: RegistroHistorico[]) {
+  gravar(CHAVE_HISTORICO, registros);
 }
 
-const CHAVE_BUSCA = "voult-leads:busca";
+// ── Última busca ──────────────────────────────────────────────
 
-export type Busca = { cidade: string; uf: string; nichos: string[] };
+export type Busca = {
+  cidade: string;
+  uf: string;
+  nichos: string[];
+  quantidade: number;
+  alvo: AlvoBusca;
+};
+
+export const BUSCA_VAZIA: Busca = {
+  cidade: "",
+  uf: "",
+  nichos: [],
+  quantidade: 20,
+  alvo: "qualquer",
+};
 
 export function carregarBusca(): Busca {
-  const vazia: Busca = { cidade: "", uf: "", nichos: [] };
-  if (typeof window === "undefined") return vazia;
-  try {
-    const bruto = JSON.parse(localStorage.getItem(CHAVE_BUSCA) ?? "{}");
-    return {
-      cidade: typeof bruto.cidade === "string" ? bruto.cidade : "",
-      uf: typeof bruto.uf === "string" ? bruto.uf : "",
-      nichos: Array.isArray(bruto.nichos) ? bruto.nichos.filter((n: unknown) => typeof n === "string") : [],
-    };
-  } catch {
-    return vazia;
-  }
+  const bruto = ler<Partial<Busca>>(CHAVE_BUSCA, {});
+  return {
+    cidade: typeof bruto.cidade === "string" ? bruto.cidade : "",
+    uf: typeof bruto.uf === "string" ? bruto.uf : "",
+    nichos: Array.isArray(bruto.nichos) ? bruto.nichos.filter((n) => typeof n === "string") : [],
+    quantidade: typeof bruto.quantidade === "number" ? bruto.quantidade : 20,
+    alvo: bruto.alvo ?? "qualquer",
+  };
 }
 
 export function salvarBusca(busca: Busca) {
-  localStorage.setItem(CHAVE_BUSCA, JSON.stringify(busca));
+  gravar(CHAVE_BUSCA, busca);
 }
 
-export function carregarRemetente(): string {
-  if (typeof window === "undefined") return "";
-  return localStorage.getItem(CHAVE_REMETENTE) ?? "";
+// ── Configuração do usuário ───────────────────────────────────
+
+export type Config = {
+  /// Nome que assina as mensagens.
+  remetente: string;
+  /// Número do próprio usuário. Ver a nota em ConectarCanais: não existe
+  /// OAuth de WhatsApp pessoal — o "conectar" aqui é cadastrar e validar.
+  whatsappProprio: string;
+  /// Preenchido pelo retorno do OAuth do Instagram, nunca digitado à mão.
+  instagramUsername: string | null;
+  canalPreferido: CanalId | "perguntar";
+  /// Modelos editados pelo usuário, por id. Vazio usa o texto padrão.
+  modelosCustomizados: Record<string, string>;
+};
+
+export const CONFIG_VAZIA: Config = {
+  remetente: "",
+  whatsappProprio: "",
+  instagramUsername: null,
+  canalPreferido: "perguntar",
+  modelosCustomizados: {},
+};
+
+export function carregarConfig(): Config {
+  const bruto = ler<Partial<Config>>(CHAVE_CONFIG, {});
+  return {
+    remetente: typeof bruto.remetente === "string" ? bruto.remetente : "",
+    whatsappProprio: typeof bruto.whatsappProprio === "string" ? bruto.whatsappProprio : "",
+    instagramUsername:
+      typeof bruto.instagramUsername === "string" ? bruto.instagramUsername : null,
+    canalPreferido: bruto.canalPreferido ?? "perguntar",
+    modelosCustomizados:
+      bruto.modelosCustomizados && typeof bruto.modelosCustomizados === "object"
+        ? bruto.modelosCustomizados
+        : {},
+  };
 }
 
-export function salvarRemetente(nome: string) {
-  localStorage.setItem(CHAVE_REMETENTE, nome);
+export function salvarConfig(config: Config) {
+  gravar(CHAVE_CONFIG, config);
 }
