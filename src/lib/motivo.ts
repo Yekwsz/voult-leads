@@ -1,0 +1,43 @@
+import type { Diagnostico, Motivo, Negocio } from "./tipos";
+
+export const MOTIVO_LABEL: Record<Motivo, string> = {
+  sem_site: "Não tem site",
+  site_fora_do_ar: "Site fora do ar",
+  site_lento: "Site lento no celular",
+  site_sem_mobile: "Site não adapta ao celular",
+  site_sem_whatsapp: "Site sem botão de WhatsApp",
+  site_sem_https: "Site sem HTTPS",
+  site_sem_seo: "Site sem título/descrição no Google",
+  sem_problema_claro: "Sem problema evidente",
+};
+
+/// Descrição em primeira pessoa, para entrar direto na mensagem de abordagem.
+export const MOTIVO_FRASE: Record<Motivo, string> = {
+  sem_site: "vocês ainda não têm site",
+  site_fora_do_ar: "o site de vocês não está abrindo",
+  site_lento: "o site de vocês demora pra abrir no celular",
+  site_sem_mobile: "o site de vocês não se ajusta à tela do celular",
+  site_sem_whatsapp: "o site de vocês não tem um botão de WhatsApp",
+  site_sem_https: 'o site de vocês aparece como "não seguro" no navegador',
+  site_sem_seo: "o site de vocês está sem título e descrição pro Google",
+  sem_problema_claro: "dá pra melhorar a presença de vocês no Google",
+};
+
+const LENTO_MS = 3000;
+
+/// Ordem de prioridade: o problema mais fácil de provar e mais fácil de vender vem primeiro.
+export function detectarMotivo(negocio: Negocio, diagnostico: Diagnostico | null): Motivo {
+  if (!negocio.site) return "sem_site";
+  if (!diagnostico) return "sem_problema_claro";
+  if (!diagnostico.alcancavel) return "site_fora_do_ar";
+  if (diagnostico.tempoCarregamentoMs !== null && diagnostico.tempoCarregamentoMs > LENTO_MS) {
+    return "site_lento";
+  }
+  if (diagnostico.temViewport === false) return "site_sem_mobile";
+  if (diagnostico.temHttps === false) return "site_sem_https";
+  if (diagnostico.temWhatsapp === false) return "site_sem_whatsapp";
+  if (diagnostico.temTitle === false || diagnostico.temMetaDescription === false) {
+    return "site_sem_seo";
+  }
+  return "sem_problema_claro";
+}

@@ -1,0 +1,122 @@
+// VOULT Leads — schema baseado no brief (memory/voult-brief-saas.md)
+// Ainda não conectado a um banco real — defina DATABASE_URL no .env e rode
+// `npx prisma migrate dev` quando o Supabase estiver criado.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Plano {
+  inicial
+  profissional
+  ilimitado
+}
+
+enum StatusLead {
+  novo
+  contatado
+  respondeu
+  em_negociacao
+  fechou
+  perdeu
+}
+
+model Usuario {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  nome      String
+  plano     Plano    @default(inicial)
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  buscas          Busca[]
+  leads           Lead[]
+  modelosMensagem ModeloMensagem[]
+
+  @@map("usuarios")
+}
+
+model Busca {
+  id        String   @id @default(uuid())
+  usuarioId String   @map("usuario_id")
+  categoria String
+  cidade    String
+  uf        String
+  criadaEm  DateTime @default(now()) @map("criada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("buscas")
+}
+
+/// Cache global — não pertence a um usuário. Ver seção 4/5 do brief:
+/// a mesma empresa não deve gerar nova chamada paga à Places API.
+model Negocio {
+  id               String   @id @default(uuid())
+  placeId          String   @unique @map("place_id")
+  nome             String
+  endereco         String
+  cidade           String
+  uf               String
+  telefone         String?
+  site             String?
+  nota             Float?
+  totalAvaliacoes  Int?     @map("total_avaliacoes")
+  temSite          Boolean  @default(false) @map("tem_site")
+  atualizadoEm     DateTime @updatedAt @map("atualizado_em")
+
+  diagnosticos Diagnostico[]
+  leads        Lead[]
+
+  @@map("negocios")
+}
+
+/// Revalidar a cada 30 dias, não a cada visualização (ver brief seção 4).
+model Diagnostico {
+  id                String   @id @default(uuid())
+  negocioId         String   @map("negocio_id")
+  tempoCarregamentoMs Int?   @map("tempo_carregamento_ms")
+  notaPerformance   Float?   @map("nota_performance")
+  temViewport       Boolean? @map("tem_viewport")
+  temWhatsapp       Boolean? @map("tem_whatsapp")
+  temTitle          Boolean? @map("tem_title")
+  temHttps          Boolean? @map("tem_https")
+  rodadoEm          DateTime @default(now()) @map("rodado_em")
+
+  negocio Negocio @relation(fields: [negocioId], references: [id])
+
+  @@map("diagnosticos")
+}
+
+model Lead {
+  id           String     @id @default(uuid())
+  usuarioId    String     @map("usuario_id")
+  negocioId    String     @map("negocio_id")
+  status       StatusLead @default(novo)
+  anotacao     String?
+  contatadoEm  DateTime?  @map("contatado_em")
+  criadoEm     DateTime   @default(now()) @map("criado_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+  negocio Negocio @relation(fields: [negocioId], references: [id])
+
+  @@unique([usuarioId, negocioId])
+  @@map("leads")
+}
+
+model ModeloMensagem {
+  id        String   @id @default(uuid())
+  usuarioId String   @map("usuario_id")
+  titulo    String
+  corpo     String
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("modelos_mensagem")
+}

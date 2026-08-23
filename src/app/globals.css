@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/* Paleta e ritmo copiados de voult/src/styles/tokens.css — os dois projetos
+   precisam ler como a mesma marca. */
+:root {
+  --graphite: #101114;
+  --graphite-2: #17191d;
+  --graphite-3: #212429;
+
+  --off: #f7f6f2;
+  --ink-2: #a2a6ae;
+  --ink-3: #7e828b;
+
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+
+  --accent: #c15f3c;
+  --accent-lit: #e8763f;
+  --accent-cta: #b85736;
+  --accent-deep: #a2472a;
+
+  --ok: #4c9a6a;
+  --warn: #c9973f;
+
+  --glass-bg: rgba(255, 255, 255, 0.045);
+  --glass-brd: rgba(255, 255, 255, 0.1);
+
+  --ease-glass: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --color-graphite: var(--graphite);
+  --color-graphite-2: var(--graphite-2);
+  --color-graphite-3: var(--graphite-3);
+  --color-off: var(--off);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-lit: var(--accent-lit);
+  --color-accent-cta: var(--accent-cta);
+  --color-accent-deep: var(--accent-deep);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--graphite);
+  color: var(--off);
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--off);
+}
+
+@layer components {
+  /* Wordmark da VOULT: caixa alta, tracking largo, peso médio. */
+  .wordmark {
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    font-weight: 500;
+    margin-right: -0.42em;
+  }
+
+  /* Painel de vidro — mesma receita do site. */
+  .glass {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-brd);
+    backdrop-filter: blur(14px) saturate(1.4);
+  }
+
+  /* Campo de formulário: filete, não caixa. */
+  .campo {
+    background: var(--graphite-2);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .campo::placeholder {
+    color: var(--ink-3);
+  }
+  .campo:focus {
+    border-color: var(--accent);
+  }
+
+  /* Números em contexto tabular alinham em coluna. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
