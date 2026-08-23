@@ -2,18 +2,23 @@ import { lookup } from "node:dns/promises";
 import type { Diagnostico } from "./tipos";
 
 const TIMEOUT_MS = 12_000;
+const MAX_REDIRECTS = 4;
+/// O diagnóstico só lê as meta tags do topo. Um site hostil que devolve
+/// gigabytes não pode consumir a memória do servidor.
+const MAX_BYTES = 512 * 1024;
 
 /// Faixas privadas/reservadas. Sem isso a rota de diagnóstico vira um proxy
 /// para a rede interna de quem hospeda (SSRF).
 function ehEnderecoPrivado(ip: string): boolean {
   if (ip.includes(":")) {
     const normalizado = ip.toLowerCase();
+    if (normalizado.startsWith("::ffff:")) return ehEnderecoPrivado(normalizado.slice(7));
     return (
       normalizado === "::1" ||
+      normalizado === "::" ||
       normalizado.startsWith("fc") ||
       normalizado.startsWith("fd") ||
-      normalizado.startsWith("fe80") ||
-      normalizado.startsWith("::ffff:")
+      normalizado.startsWith("fe80")
     );
   }
   const [a, b] = ip.split(".").map(Number);
@@ -48,6 +53,65 @@ function normalizarUrl(site: string): URL | null {
   }
 }
 
+/// Lê no máximo MAX_BYTES do corpo e descarta o resto.
+async function lerLimitado(resposta: Response): Promise<string> {
+  const leitor = resposta.body?.getReader();
+  if (!leitor) return "";
+
+  const pedacos: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < MAX_BYTES) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      pedacos.push(value);
+      total += value.length;
+    }
+  } finally {
+    await leitor.cancel().catch(() => {});
+  }
+
+  if (pedacos.length === 0) return "";
+  return new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(pedacos));
+}
+
+/// Segue redirecionamentos manualmente, revalidando o host a cada salto.
+/// Com `redirect: "follow"` do fetch, um site público poderia redirecionar
+/// para 169.254.169.254 e a checagem de IP nunca rodaria de novo.
+async function buscarSeguindoRedirects(
+  inicial: URL,
+  sinal: AbortSignal,
+): Promise<{ resposta: Response; urlFinal: URL }> {
+  let url = inicial;
+
+  for (let salto = 0; salto <= MAX_REDIRECTS; salto++) {
+    if (!(await hostEhPublico(url.hostname))) {
+      throw new Error("Destino não é um endereço público");
+    }
+
+    const resposta = await fetch(url, {
+      signal: sinal,
+      redirect: "manual",
+      headers: {
+        // Medir como o site responde para um celular, que é o cenário que interessa.
+        "User-Agent":
+          "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36",
+      },
+    });
+
+    const ehRedirect = resposta.status >= 300 && resposta.status < 400;
+    const destino = resposta.headers.get("location");
+    if (!ehRedirect || !destino) return { resposta, urlFinal: url };
+
+    const proxima = normalizarUrl(new URL(destino, url).href);
+    if (!proxima) throw new Error("Redirecionamento para protocolo não permitido");
+    await resposta.body?.cancel().catch(() => {});
+    url = proxima;
+  }
+
+  throw new Error("Redirecionamentos demais");
+}
+
 export async function diagnosticarSite(placeId: string, site: string): Promise<Diagnostico> {
   const base: Diagnostico = {
     placeId,
@@ -63,27 +127,15 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<D
 
   const url = normalizarUrl(site);
   if (!url) return { ...base, erro: "URL inválida" };
-  if (!(await hostEhPublico(url.hostname))) {
-    return { ...base, erro: "Domínio não resolve para um endereço público" };
-  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const inicio = Date.now();
 
   try {
-    const resposta = await fetch(url, {
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        // Medir como o site responde para um celular, que é o cenário que interessa.
-        "User-Agent":
-          "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36",
-      },
-    });
-    const html = await resposta.text();
+    const { resposta, urlFinal } = await buscarSeguindoRedirects(url, controller.signal);
+    const html = await lerLimitado(resposta);
     const tempo = Date.now() - inicio;
-    const urlFinal = new URL(resposta.url || url.href);
 
     return {
       ...base,
@@ -97,7 +149,13 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<D
       erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
     };
   } catch (e) {
-    const motivo = e instanceof Error && e.name === "AbortError" ? "Tempo esgotado" : "Não respondeu";
+    let motivo = "Não respondeu";
+    if (e instanceof Error) {
+      if (e.name === "AbortError") motivo = "Tempo esgotado";
+      else if (e.message.includes("público") || e.message.includes("Redirecionamento")) {
+        motivo = e.message;
+      }
+    }
     return { ...base, tempoCarregamentoMs: Date.now() - inicio, erro: motivo };
   } finally {
     clearTimeout(timer);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { diagnosticarSite } from "@/lib/diagnostico";
+import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
 import type { Diagnostico } from "@/lib/tipos";
 
 export const maxDuration = 60;
@@ -14,8 +15,24 @@ const Entrada = z.object({
 
 const SIMULTANEOS = 6;
 
+/// Esta rota faz o servidor buscar URLs escolhidas por quem chama. Mesmo com a
+/// proteção anti-SSRF, sem teto ela vira ferramenta de varredura para terceiros.
+const LOTES_POR_HORA = 30;
+
 export async function POST(request: Request) {
-  const corpo = Entrada.safeParse(await request.json());
+  const limite = verificarLimite(
+    `diagnosticar:${ipDaRequisicao(request)}`,
+    LOTES_POR_HORA,
+    3_600_000,
+  );
+  if (!limite.permitido) {
+    return NextResponse.json(
+      { erro: `Limite de diagnósticos atingido. Tente de novo em ${limite.esperarSegundos}s.` },
+      { status: 429, headers: { "Retry-After": String(limite.esperarSegundos) } },
+    );
+  }
+
+  const corpo = Entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
     return NextResponse.json({ erro: "Nada para diagnosticar." }, { status: 400 });
   }

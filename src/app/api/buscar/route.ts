@@ -3,6 +3,7 @@ import { z } from "zod";
 import { diagnosticarSite } from "@/lib/diagnostico";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
+import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
 import { PlacesSemChave, buscarNegocios } from "@/lib/places";
 import type { Lead, Negocio } from "@/lib/tipos";
 
@@ -54,8 +55,20 @@ async function diagnosticarEmLotes(negocios: Negocio[]): Promise<Lead[]> {
   return leads;
 }
 
+/// Cada busca custa dinheiro real na Places API. Sem esse teto, quem
+/// descobrir a URL consegue esvaziar a cota do Google em minutos.
+const BUSCAS_POR_HORA = 20;
+
 export async function POST(request: Request) {
-  const corpo = Entrada.safeParse(await request.json());
+  const limite = verificarLimite(`buscar:${ipDaRequisicao(request)}`, BUSCAS_POR_HORA, 3_600_000);
+  if (!limite.permitido) {
+    return NextResponse.json(
+      { erro: `Limite de buscas atingido. Tente de novo em ${limite.esperarSegundos}s.` },
+      { status: 429, headers: { "Retry-After": String(limite.esperarSegundos) } },
+    );
+  }
+
+  const corpo = Entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
     return NextResponse.json({ erro: "Informe nicho, cidade e estado." }, { status: 400 });
   }
