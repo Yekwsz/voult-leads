@@ -1,36 +1,38 @@
-import { instagramDe, localizarCidade, siteDe, telefoneDe } from "./osm";
-import type { Caixa } from "./osm";
+import { UFS } from "./estados";
+import {
+  CidadeNaoEncontrada,
+  instagramDe,
+  mesmoNome,
+  siteDe,
+  telefoneDe,
+} from "./osm";
 import type { Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  FONTE GRATUITA: GEOAPIFY PLACES API
 /// ══════════════════════════════════════════════════════════════
 ///
-///  Sem cartão, sem cobrança: 3.000 requisições/dia grátis pra sempre
+///  Sem cartão, sem cobrança: 3.000 requisições/dia grátis para sempre
 ///  (myprojects.geoapify.com). Entrou no lugar da Google Places API porque,
 ///  desde fev/2025, o Google exige conta de faturamento completa (não-trial)
-///  pra liberar qualquer chamada — ver o comentário no topo de places.ts.
+///  para liberar qualquer chamada. Ver o comentário no topo de places.ts.
 ///
 ///  DIFERENÇA IMPORTANTE: a Geoapify não tem busca por texto livre como o
 ///  Google ("estética em Canoas"). Ela busca por CATEGORIA dentro de uma
-///  área. Por isso existe o mapeamento CATEGORIAS abaixo — mesma ideia do
-///  ETIQUETAS em osm.ts, adaptada pro vocabulário de categorias da Geoapify
+///  área. Por isso existe o mapeamento CATEGORIAS abaixo, mesma ideia do
+///  ETIQUETAS em osm.ts, adaptada ao vocabulário de categorias da Geoapify
 ///  (https://apidocs.geoapify.com/docs/places/#categories). Nicho fora do
 ///  mapa cai numa busca ampla (várias categorias-mãe) combinada com o
 ///  parâmetro `name`, que filtra por texto dentro dessa busca ampla.
 ///
 ///  Cobertura de telefone/site/Instagram: a Geoapify também é alimentada
 ///  pelo OpenStreetMap, então os mesmos campos que osm.ts já sabe ler
-///  (contact:phone, website, contact:instagram, etc.) aparecem aqui dentro
-///  de `properties.datasource.raw` quando existem. Reaproveitamos as
-///  mesmas funções de extração.
-///
-///  Geocodifica a cidade com o mesmo Nominatim que buscarNegociosOSM usa
-///  (localizarCidade, importado de osm.ts) — chamada duplicada quando as
-///  duas fontes rodam juntas, mas mantém a assinatura da função simples e
-///  simétrica à do OSM.
+///  (contact:phone, website, contact:instagram) aparecem aqui dentro de
+///  `properties.datasource.raw` quando existem. As funções de extração são
+///  as mesmas.
 
 const ENDPOINT = "https://api.geoapify.com/v2/places";
+const GEOCODIFICADOR = "https://api.geoapify.com/v1/geocode/search";
 
 export class GeoapifySemChave extends Error {
   constructor() {
@@ -38,8 +40,8 @@ export class GeoapifySemChave extends Error {
   }
 }
 
-/// Nicho em português → categorias da Geoapify. Cobre os mesmos nichos do
-/// mapeamento do OSM (osm.ts) pra manter os dois fallbacks consistentes.
+/// Nicho em português para categorias da Geoapify. Cobre os mesmos nichos
+/// do mapeamento do OSM (osm.ts) para manter as duas fontes consistentes.
 const CATEGORIAS: { termos: string[]; categorias: string[] }[] = [
   { termos: ["estética", "estetica"], categorias: ["service.beauty"] },
   {
@@ -86,7 +88,7 @@ const CATEGORIAS: { termos: string[]; categorias: string[] }[] = [
 ];
 
 /// Categorias-mãe usadas quando o nicho não bate com o mapa acima. Ficam
-/// amplas de propósito; o parâmetro `name` (abaixo) faz o filtro fino.
+/// amplas de propósito; o parâmetro `name` faz o filtro fino.
 const CATEGORIAS_AMPLAS = [
   "commercial",
   "service",
@@ -108,17 +110,79 @@ function categoriasDoNicho(categoria: string): {
   return { categorias: CATEGORIAS_AMPLAS, usarNome: true };
 }
 
-/// Raio (em metros) que cobre a caixa da cidade a partir do centro, com
-/// piso de 3km (cidade pequena/bbox impreciso) e teto de 40km (evita
-/// devolver a região metropolitana inteira pra cidades grandes).
-function raioMetros(caixa: Caixa): number {
-  const R = 6371000;
-  const distLat = ((caixa.norte - caixa.sul) * Math.PI * R) / 180;
-  const latMediaRad = ((caixa.norte + caixa.sul) / 2) * (Math.PI / 180);
-  const distLon =
-    ((caixa.leste - caixa.oeste) * Math.PI * R * Math.cos(latMediaRad)) / 180;
-  const diagonal = Math.sqrt(distLat ** 2 + distLon ** 2) / 2;
-  return Math.min(Math.max(diagonal, 3000), 40000);
+/// ══════════════════════════════════════════════════════════════
+///  A FRONTEIRA DO MUNICÍPIO, E NÃO UM CÍRCULO EM VOLTA DELE
+/// ══════════════════════════════════════════════════════════════
+///
+///  A versão anterior filtrava por `circle:lon,lat,raio`, com raio de até
+///  40 km a partir do centro da cidade. Medido com "cabeleireiro" em Porto
+///  Alegre, os seis primeiros resultados eram quatro de São Leopoldo, um de
+///  Sapucaia do Sul e um de Alvorada. Nenhum de Porto Alegre. E o código
+///  gravava `cidade: "Porto Alegre"` em todos, porque copiava o que a
+///  pessoa tinha digitado.
+///
+///  A Geoapify aceita `filter=place:<id>`, onde o id é a fronteira
+///  administrativa devolvida pelo geocodificador dela. Com esse filtro, a
+///  mesma busca deu 20 resultados, todos em Porto Alegre.
+type LocalGeoapify = { placeId: string; cidade: string; uf: string };
+
+/// Fronteira de município não muda. Guardar em memória evita repetir a
+/// mesma consulta uma vez por nicho da mesma busca.
+const fronteiras = new Map<string, LocalGeoapify>();
+
+async function localizarCidadeGeoapify(
+  cidade: string,
+  uf: string,
+  chave: string,
+): Promise<LocalGeoapify> {
+  const memoria = fronteiras.get(`${cidade}|${uf}`);
+  if (memoria) return memoria;
+
+  const estado = UFS.find((u) => u.sigla === uf);
+
+  const params = new URLSearchParams({
+    city: cidade,
+    state: estado?.nome ?? uf,
+    country: "Brazil",
+    type: "city",
+    format: "json",
+    limit: "5",
+    lang: "pt",
+    apiKey: chave,
+  });
+
+  const resposta = await fetch(`${GEOCODIFICADOR}?${params}`);
+  if (!resposta.ok) throw new CidadeNaoEncontrada(cidade, uf);
+
+  const dados = (await resposta.json()) as {
+    results?: {
+      place_id?: string;
+      city?: string;
+      state_code?: string;
+      country_code?: string;
+    }[];
+  };
+
+  // O estado é conferido contra a resposta, não pedido e esquecido: é o
+  // que impede que "Porto Alegre" caia numa homônima de outro estado.
+  const achado = (dados.results ?? []).find(
+    (r) =>
+      r.place_id &&
+      r.country_code === "br" &&
+      r.state_code === uf &&
+      r.city &&
+      mesmoNome(r.city, cidade),
+  );
+
+  if (!achado?.place_id) throw new CidadeNaoEncontrada(cidade, uf);
+
+  const local: LocalGeoapify = {
+    placeId: achado.place_id,
+    cidade: achado.city ?? cidade,
+    uf,
+  };
+  fronteiras.set(`${cidade}|${uf}`, local);
+  return local;
 }
 
 type FeatureGeoapify = {
@@ -128,6 +192,8 @@ type FeatureGeoapify = {
     formatted?: string;
     address_line1?: string;
     address_line2?: string;
+    city?: string;
+    state_code?: string;
     datasource?: { raw?: Record<string, string> };
   };
 };
@@ -140,23 +206,13 @@ export async function buscarNegociosGeoapify(
   const chave = process.env.GEOAPIFY_API_KEY;
   if (!chave) throw new GeoapifySemChave();
 
-  // Geocodifica a cidade de novo aqui (mesmo Nominatim que o fallback OSM
-  // usa). Repete a chamada que buscarNegociosOSM já faz por conta própria,
-  // mas o `route.ts` chama as duas fontes em paralelo sem bbox pronta pra
-  // compartilhar — manter a assinatura simples (3 args, igual buscarNegociosOSM)
-  // evita acoplar os dois módulos.
-  const caixa: Caixa = await localizarCidade(cidade, uf);
-  const centroLat = (caixa.norte + caixa.sul) / 2;
-  const centroLon = (caixa.leste + caixa.oeste) / 2;
-  const raio = raioMetros(caixa);
-
+  const local = await localizarCidadeGeoapify(cidade, uf, chave);
   const { categorias, usarNome } = categoriasDoNicho(categoria);
 
   const params = new URLSearchParams({
     categories: categorias,
-    filter: `circle:${centroLon},${centroLat},${raio}`,
-    bias: `proximity:${centroLon},${centroLat}`,
-    limit: "20",
+    filter: `place:${local.placeId}`,
+    limit: "50",
     lang: "pt",
     apiKey: chave,
   });
@@ -181,6 +237,13 @@ export async function buscarNegociosGeoapify(
     if (vistos.has(p.place_id)) continue;
     vistos.add(p.place_id);
 
+    // Segunda conferência, agora resultado a resultado. O filtro por
+    // fronteira já deveria bastar, mas quem vai receber a mensagem é uma
+    // pessoa real: endereço que discorda da cidade buscada fica de fora
+    // em vez de virar lead com etiqueta errada.
+    if (p.state_code && p.state_code !== local.uf) continue;
+    if (p.city && !mesmoNome(p.city, local.cidade)) continue;
+
     const raw = p.datasource?.raw ?? {};
     negocios.push({
       placeId: `geoapify-${p.place_id}`,
@@ -188,13 +251,14 @@ export async function buscarNegociosGeoapify(
       endereco:
         p.formatted ??
         [p.address_line1, p.address_line2].filter(Boolean).join(", "),
-      cidade,
-      uf,
+      // Da resposta, nunca do que foi digitado na busca.
+      cidade: p.city ?? local.cidade,
+      uf: p.state_code ?? local.uf,
       telefone: telefoneDe(raw),
       site: siteDe(raw),
       instagram: instagramDe(raw),
-      // A Geoapify não devolve nota/avaliações: esses campos só existem
-      // no Google Places.
+      // A Geoapify não devolve nota nem número de avaliações: esses
+      // campos só existem no Google Places.
       nota: null,
       totalAvaliacoes: null,
       categoria,

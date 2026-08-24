@@ -1,3 +1,4 @@
+import { UFS } from "./estados";
 import { normalizarUsername } from "./instagram";
 import type { Negocio } from "./tipos";
 
@@ -148,9 +149,27 @@ export type Caixa = {
   leste: number;
 };
 
+/// ══════════════════════════════════════════════════════════════
+///  UM LUGAR, CONFERIDO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Não é só a coordenada da cidade: é a confirmação de que o lugar
+///  encontrado fica mesmo no estado pedido, mais o identificador da
+///  fronteira dele, que é o que permite procurar DENTRO do município em
+///  vez de dentro de um retângulo.
+export type Local = {
+  /// Nome do município como o OpenStreetMap o conhece.
+  cidade: string;
+  uf: string;
+  caixa: Caixa;
+  /// Área do Overpass, quando o município tem fronteira mapeada. Sem ela
+  /// a busca cai para o retângulo, que é aproximado.
+  areaId: number | null;
+};
+
 export class CidadeNaoEncontrada extends Error {
-  constructor(cidade: string) {
-    super(`Não encontrei "${cidade}" no OpenStreetMap.`);
+  constructor(cidade: string, uf: string) {
+    super(`Não encontrei "${cidade}" em ${uf} no OpenStreetMap.`);
   }
 }
 
@@ -162,35 +181,112 @@ export class OverpassIndisponivel extends Error {
   }
 }
 
+/// Compara nome de cidade ignorando acento, caixa e pontuação:
+/// "Sao Leopoldo" e "São Leopoldo" são a mesma cidade.
+export function mesmoNome(a: string, b: string): boolean {
+  const limpar = (t: string) =>
+    t
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  return limpar(a) === limpar(b);
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O ESTADO PRECISA SER CONFERIDO, NÃO PEDIDO
+/// ══════════════════════════════════════════════════════════════
+///
+///  A versão anterior mandava `state=RS` e aceitava o primeiro resultado,
+///  qualquer que fosse. Duas coisas davam errado:
+///
+///    o Nominatim entende o nome do estado ("Rio Grande do Sul") melhor
+///      que a sigla, e quando não casa ele ignora a parte que não
+///      entendeu em vez de recusar
+///    existe mais de um lugar com o mesmo nome no Brasil, então "Porto
+///      Alegre" pode devolver um povoado em outro estado
+///
+///  Agora a resposta é conferida contra o código ISO do estado (`BR-RS`)
+///  e contra o tipo do lugar. O que não bate é descartado, e cidade
+///  nenhuma é adivinhada.
+/// Fronteira de município não muda, e o Nominatim é mantido por doação:
+/// repetir a mesma consulta uma vez por nicho da mesma busca é caminho
+/// curto para levar bloqueio.
+const municipios = new Map<string, Local>();
+
 export async function localizarCidade(
   cidade: string,
   uf: string,
-): Promise<Caixa> {
+): Promise<Local> {
+  const memoria = municipios.get(`${cidade}|${uf}`);
+  if (memoria) return memoria;
+
+  const estado = UFS.find((u) => u.sigla === uf);
+
   const params = new URLSearchParams({
     city: cidade,
-    state: uf,
+    state: estado?.nome ?? uf,
     country: "Brazil",
     format: "json",
-    limit: "1",
+    limit: "8",
+    addressdetails: "1",
   });
 
   const resposta = await fetch(`${NOMINATIM}?${params}`, {
     headers: { "User-Agent": AGENTE },
   });
-  if (!resposta.ok) throw new CidadeNaoEncontrada(cidade);
+  if (!resposta.ok) throw new CidadeNaoEncontrada(cidade, uf);
 
   const dados = (await resposta.json()) as {
+    osm_type?: string;
+    osm_id?: number;
+    name?: string;
+    addresstype?: string;
     boundingbox?: [string, string, string, string];
+    address?: Record<string, string>;
   }[];
-  const caixa = dados[0]?.boundingbox;
-  if (!caixa) throw new CidadeNaoEncontrada(cidade);
 
-  return {
-    sul: Number(caixa[0]),
-    norte: Number(caixa[1]),
-    oeste: Number(caixa[2]),
-    leste: Number(caixa[3]),
+  // Município antes de distrito ou bairro homônimo: os dois existem, e o
+  // Nominatim devolve os dois na mesma consulta.
+  const ordem = ["municipality", "city", "town", "village"];
+  const achado = dados
+    .filter(
+      (d) =>
+        d.boundingbox &&
+        d.address?.["ISO3166-2-lvl4"] === `BR-${uf}` &&
+        ordem.includes(d.addresstype ?? ""),
+    )
+    .sort(
+      (a, b) =>
+        ordem.indexOf(a.addresstype ?? "") - ordem.indexOf(b.addresstype ?? ""),
+    )[0];
+
+  if (!achado?.boundingbox) throw new CidadeNaoEncontrada(cidade, uf);
+
+  const caixa = achado.boundingbox;
+
+  const local: Local = {
+    cidade:
+      achado.address?.municipality ??
+      achado.address?.city ??
+      achado.name ??
+      cidade,
+    uf,
+    caixa: {
+      sul: Number(caixa[0]),
+      norte: Number(caixa[1]),
+      oeste: Number(caixa[2]),
+      leste: Number(caixa[3]),
+    },
+    // O Overpass numera áreas somando 3.600.000.000 ao id da relação.
+    areaId:
+      achado.osm_type === "relation" && achado.osm_id
+        ? 3_600_000_000 + achado.osm_id
+        : null,
   };
+
+  municipios.set(`${cidade}|${uf}`, local);
+  return local;
 }
 
 type Elemento = {
@@ -221,18 +317,16 @@ export function instagramDe(tags: Record<string, string>): string | null {
   return bruto ? normalizarUsername(bruto.split(";")[0]) : null;
 }
 
-function enderecoDe(
-  tags: Record<string, string>,
-  cidade: string,
-  uf: string,
-): string {
+function enderecoDe(tags: Record<string, string>, local: Local): string {
   const rua = tags["addr:street"];
   const numero = tags["addr:housenumber"];
   const bairro = tags["addr:suburb"] ?? tags["addr:neighbourhood"];
   const partes = [
     rua && numero ? `${rua}, ${numero}` : rua,
     bairro,
-    `${cidade}, ${uf}`,
+    // A cidade só entra aqui porque foi conferida: ou o negócio está
+    // dentro da fronteira dela, ou ele mesmo declarou estar nela.
+    `${local.cidade}, ${local.uf}`,
   ].filter(Boolean);
   return partes.join(", ");
 }
@@ -242,13 +336,29 @@ export async function buscarNegociosOSM(
   cidade: string,
   uf: string,
 ): Promise<Negocio[]> {
-  const caixa = await localizarCidade(cidade, uf);
+  const local = await localizarCidade(cidade, uf);
+  const { caixa } = local;
   const bbox = `${caixa.sul},${caixa.oeste},${caixa.norte},${caixa.leste}`;
 
+  // ═══════════════════════════════════════════════════════════
+  //  DENTRO DO MUNICÍPIO, NÃO DENTRO DE UM RETÂNGULO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  A versão anterior procurava dentro da caixa que envolve a cidade. A
+  //  caixa de Porto Alegre tem 37 km por 27 km e cobre pedaços de Canoas,
+  //  Alvorada, Viamão e Guaíba. A busca trazia empresas dessas cidades e
+  //  a tela carimbava "Porto Alegre" em todas elas, porque a cidade vinha
+  //  do que a pessoa digitou e não do que a fonte disse.
+  //
+  //  `area` é a fronteira real do município no OpenStreetMap. O que está
+  //  do lado de fora não volta, e não há o que carimbar errado.
+  const dentroDe = local.areaId ? "(area.cidade)" : `(${bbox})`;
+  const escopo = local.areaId ? `area(id:${local.areaId})->.cidade;` : "";
+
   const consultas = filtrosParaNicho(categoria)
-    .map((filtro) => `nwr${filtro}(${bbox});`)
+    .map((filtro) => `nwr${filtro}${dentroDe};`)
     .join("");
-  const query = `[out:json][timeout:60];(${consultas});out center tags;`;
+  const query = `[out:json][timeout:60];${escopo}(${consultas});out center tags;`;
 
   const resposta = await fetch(OVERPASS, {
     method: "POST",
@@ -265,7 +375,24 @@ export async function buscarNegociosOSM(
     throw new OverpassIndisponivel();
   }
 
-  const dados = JSON.parse(texto) as { elements?: Elemento[] };
+  const dados = JSON.parse(texto) as {
+    elements?: Elemento[];
+    remark?: string;
+  };
+
+  // ═══════════════════════════════════════════════════════════
+  //  RECUSA DISFARÇADA DE LISTA VAZIA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Quando o Overpass recusa a consulta por excesso de uso, ele nem
+  //  sempre devolve erro: às vezes devolve JSON válido, com zero
+  //  elementos e um `remark` explicando. Sem esta checagem, "estou
+  //  ocupado" virava "esta cidade não tem nenhuma empresa", e a rota
+  //  caía em dado de demonstração como se a busca tivesse dado certo.
+  if (dados.remark) {
+    console.warn("Overpass recusou a consulta:", dados.remark);
+    throw new OverpassIndisponivel();
+  }
 
   // Etiqueta e nome podem casar no mesmo negócio: o Overpass devolve ele
   // uma vez por filtro que bateu.
@@ -274,14 +401,26 @@ export async function buscarNegociosOSM(
     if (e.tags?.name) unicos.set(`${e.type}-${e.id}`, e);
   }
 
-  return [...unicos.values()].map((e) => {
+  const negocios: Negocio[] = [];
+
+  for (const e of unicos.values()) {
     const tags = e.tags!;
-    return {
+
+    // Município sem fronteira mapeada: a busca usou o retângulo, que
+    // atravessa cidade vizinha. Nesse caso só entra quem declara a cidade
+    // certa. É a diferença entre "provavelmente" e "conferido".
+    if (!local.areaId) {
+      const declarada = tags["addr:city"];
+      if (!declarada || !mesmoNome(declarada, local.cidade)) continue;
+    }
+
+    negocios.push({
       placeId: `osm-${e.type}-${e.id}`,
       nome: tags.name,
-      endereco: enderecoDe(tags, cidade, uf),
-      cidade,
-      uf,
+      endereco: enderecoDe(tags, local),
+      // Do lugar conferido, nunca do que foi digitado na busca.
+      cidade: local.cidade,
+      uf: local.uf,
       telefone: telefoneDe(tags),
       site: siteDe(tags),
       instagram: instagramDe(tags),
@@ -289,6 +428,8 @@ export async function buscarNegociosOSM(
       nota: null,
       totalAvaliacoes: null,
       categoria,
-    } satisfies Negocio;
-  });
+    } satisfies Negocio);
+  }
+
+  return negocios;
 }

@@ -4,7 +4,7 @@ import { canaisDisponiveis } from "@/lib/canais";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
 import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
-import { formatarTelefone } from "@/lib/whatsapp";
+import { formatarTelefone, ufDoTelefone } from "@/lib/whatsapp";
 
 type Props = {
   lead: Lead;
@@ -55,11 +55,21 @@ export function CardLead({ lead, onProspectar }: Props) {
             dizendo "Instagram: —", que convida a inventar o @ depois. */}
         <dl className="mt-4 space-y-1.5 text-sm">
           {lead.canais.whatsapp && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <dt className="text-ink-3">WhatsApp:</dt>
               <dd className="tabular">
                 {formatarTelefone(lead.canais.whatsapp.numero)}
               </dd>
+              {/* O último aviso antes de a mensagem sair. Empresa local com
+                  DDD de outro estado quase sempre é cadastro errado na
+                  fonte, e quem descobre isso depois de enviar já enviou. */}
+              {ufDoTelefone(lead.canais.whatsapp.numero) !==
+                lead.negocio.uf && (
+                <dd className="border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-xs text-warn">
+                  DDD de {ufDoTelefone(lead.canais.whatsapp.numero)}, e a
+                  empresa está em {lead.negocio.uf}. Confira antes de enviar.
+                </dd>
+              )}
             </div>
           )}
           {lead.canais.instagram && (
