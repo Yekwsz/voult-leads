@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { diagnosticarSite } from "@/lib/diagnostico";
-import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
+import { verificarLimite } from "@/lib/limite-taxa";
+import { exigirSessao } from "@/lib/proteger-rota";
 import type { Diagnostico } from "@/lib/tipos";
 
 export const maxDuration = 60;
@@ -25,8 +26,13 @@ export type ItemDiagnostico = {
 };
 
 export async function POST(request: Request) {
+  const sessao = await exigirSessao();
+  if (!sessao.ok) return sessao.resposta;
+
+  // Teto por CONTA. Esta rota faz o servidor buscar URLs escolhidas por
+  // quem chama: sem sessão, era varredor de terceiros usando o IP daqui.
   const limite = verificarLimite(
-    `diagnosticar:${ipDaRequisicao(request)}`,
+    `diagnosticar:${sessao.usuarioId}`,
     LOTES_POR_HORA,
     3_600_000,
   );

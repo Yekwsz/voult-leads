@@ -107,7 +107,23 @@ export type Config = {
   canalPreferido: CanalId | "perguntar";
   /// Modelos editados pelo usuário, por id. Vazio usa o texto padrão.
   modelosCustomizados: Record<string, string>;
+
+  // ── Acessibilidade ──────────────────────────────────────────
+  //
+  // Escolha explícita, não detecção automática. Uma ferramenta usada por
+  // horas seguidas precisa de interruptor que a pessoa controle, e não de
+  // um palpite do sistema sobre o que ela precisa.
+  //
+  // A cor da marca não é ajustável de propósito: contraste e tamanho
+  // resolvem leitura, e deixar trocar o laranja desmancharia a identidade.
+  tamanhoTexto: TamanhoTexto;
+  contrasteAlto: boolean;
+  /// Desliga as entradas animadas e a pastilha deslizante das abas.
+  reduzirMovimento: boolean;
 };
+
+export const TAMANHOS_TEXTO = ["normal", "grande", "maior"] as const;
+export type TamanhoTexto = (typeof TAMANHOS_TEXTO)[number];
 
 export const CONFIG_VAZIA: Config = {
   remetente: "",
@@ -115,6 +131,9 @@ export const CONFIG_VAZIA: Config = {
   instagramUsername: null,
   canalPreferido: "perguntar",
   modelosCustomizados: {},
+  tamanhoTexto: "normal",
+  contrasteAlto: false,
+  reduzirMovimento: false,
 };
 
 export function carregarConfig(): Config {
@@ -132,6 +151,14 @@ export function carregarConfig(): Config {
       bruto.modelosCustomizados && typeof bruto.modelosCustomizados === "object"
         ? bruto.modelosCustomizados
         : {},
+    // Valor gravado por uma versão anterior pode não existir ou vir com
+    // lixo. Sem esta checagem, um `data-texto` inválido no <html> deixaria
+    // a pessoa presa num tamanho que nenhum botão desfaz.
+    tamanhoTexto: TAMANHOS_TEXTO.includes(bruto.tamanhoTexto as TamanhoTexto)
+      ? (bruto.tamanhoTexto as TamanhoTexto)
+      : "normal",
+    contrasteAlto: bruto.contrasteAlto === true,
+    reduzirMovimento: bruto.reduzirMovimento === true,
   };
 }
 

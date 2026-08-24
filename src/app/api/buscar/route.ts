@@ -4,7 +4,8 @@ import { montarCanais } from "@/lib/canais";
 import { diagnosticarSite } from "@/lib/diagnostico";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
-import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
+import { verificarLimite } from "@/lib/limite-taxa";
+import { exigirSessao } from "@/lib/proteger-rota";
 import {
   CidadeNaoEncontrada,
   OverpassIndisponivel,
@@ -92,8 +93,13 @@ function deduplicar(negocios: Negocio[]): Negocio[] {
 }
 
 export async function POST(request: Request) {
+  const sessao = await exigirSessao();
+  if (!sessao.ok) return sessao.resposta;
+
+  // Teto por CONTA, não por IP: o IP vem de `x-forwarded-for`, que quem
+  // chama controla. Uma pessoa não escapa do limite trocando de rede.
   const limite = verificarLimite(
-    `buscar:${ipDaRequisicao(request)}`,
+    `buscar:${sessao.usuarioId}`,
     BUSCAS_POR_HORA,
     3_600_000,
   );

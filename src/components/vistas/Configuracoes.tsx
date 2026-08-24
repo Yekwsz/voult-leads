@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Config } from "@/lib/armazenamento";
+import { TAMANHOS_TEXTO } from "@/lib/armazenamento";
+import type { Config, TamanhoTexto } from "@/lib/armazenamento";
 import { MODELOS_PADRAO } from "@/lib/modelos-padrao";
 import { CANAIS, CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId } from "@/lib/tipos";
@@ -20,6 +21,52 @@ const VARIAVEIS = [
   "{tempo_carregamento}",
   "{remetente}",
 ];
+
+const ROTULO_TAMANHO: Record<TamanhoTexto, string> = {
+  normal: "Normal",
+  grande: "Grande",
+  maior: "Maior",
+};
+
+/// Interruptor com papel de `switch`: leitor de tela anuncia ligado ou
+/// desligado sozinho, sem precisar de texto extra escondido.
+function Interruptor({
+  titulo,
+  descricao,
+  ligado,
+  onMudar,
+}: {
+  titulo: string;
+  descricao: string;
+  ligado: boolean;
+  onMudar: (v: boolean) => void;
+}) {
+  return (
+    <button
+      role="switch"
+      aria-checked={ligado}
+      onClick={() => onMudar(!ligado)}
+      className="flex w-full items-start gap-4 rounded-btn border border-white/10 px-4 py-3 text-left transition hover:border-white/25"
+    >
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+          ligado ? "bg-accent-cta" : "bg-white/15"
+        }`}
+      >
+        <span
+          className={`h-4 w-4 rounded-full bg-white transition-transform ${
+            ligado ? "translate-x-4" : "translate-x-0"
+          }`}
+        />
+      </span>
+      <span>
+        <span className="block text-sm font-medium">{titulo}</span>
+        <span className="mt-0.5 block text-xs text-ink-3">{descricao}</span>
+      </span>
+    </button>
+  );
+}
 
 export function Configuracoes({ config, onMudar }: Props) {
   const [canalAberto, setCanalAberto] = useState<CanalId>("whatsapp");
@@ -77,6 +124,50 @@ export function Configuracoes({ config, onMudar }: Props) {
               {opcao === "perguntar" ? "Perguntar sempre" : CANAL_LABEL[opcao]}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="painel p-7">
+        <h2 className="text-base font-medium">Acessibilidade</h2>
+        <p className="mt-1 text-sm text-ink-3">
+          Vale para todas as telas e fica salvo neste navegador.
+        </p>
+
+        <div className="mt-6">
+          <span className="text-label mb-3 block text-ink-3 uppercase">
+            Tamanho do texto
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {TAMANHOS_TEXTO.map((t) => (
+              <button
+                key={t}
+                onClick={() => onMudar({ ...config, tamanhoTexto: t })}
+                aria-pressed={config.tamanhoTexto === t}
+                className={`rounded-btn border px-4 py-2 text-sm transition ${
+                  config.tamanhoTexto === t
+                    ? "border-accent bg-accent/12"
+                    : "border-white/10 text-ink-3 hover:border-white/25 hover:text-off"
+                }`}
+              >
+                {ROTULO_TAMANHO[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-7 space-y-4">
+          <Interruptor
+            titulo="Contraste alto"
+            descricao="Clareia o texto secundário e engrossa as bordas."
+            ligado={config.contrasteAlto}
+            onMudar={(v) => onMudar({ ...config, contrasteAlto: v })}
+          />
+          <Interruptor
+            titulo="Reduzir movimento"
+            descricao="Desliga as entradas animadas e a pastilha que desliza entre as abas."
+            ligado={config.reduzirMovimento}
+            onMudar={(v) => onMudar({ ...config, reduzirMovimento: v })}
+          />
         </div>
       </div>
 

@@ -115,6 +115,54 @@
   }
 }
 
+/* ═══════════════════════════════════════════════════════════
+   ACESSIBILIDADE
+
+   Três interruptores, escritos como atributos no <html> por
+   src/components/Painel.tsx a partir da configuração do usuário.
+
+   O tamanho mexe no `font-size` do <html>, não em cada elemento: como o
+   projeto inteiro usa `rem`, a página toda cresce junto e nada quebra de
+   alinhamento. Ajustar classe por classe daria trabalho eterno e deixaria
+   pedaços para trás.
+   ═══════════════════════════════════════════════════════════ */
+html[data-texto="grande"] {
+  font-size: 18px;
+}
+html[data-texto="maior"] {
+  font-size: 20px;
+}
+
+/* Contraste alto: sobe os tons de texto secundário e engrossa os filetes.
+   Não mexe no laranja da marca, que já passa em contraste sobre grafite. */
+html[data-contraste="alto"] {
+  --ink-2: #e2e5ea;
+  --ink-3: #c2c6ce;
+  --line: rgba(255, 255, 255, 0.24);
+  --line-strong: rgba(255, 255, 255, 0.4);
+  --glass-d-brd: rgba(255, 255, 255, 0.3);
+}
+
+html[data-contraste="alto"] .painel,
+html[data-contraste="alto"] .glass-d {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Movimento reduzido: corta deslocamento, giro e varredura, que é o que
+   causa desconforto. Transição de cor fica: ela não sacode nada, e tirar
+   tudo faria cada hover virar corte seco, o que lê como defeito. */
+html[data-movimento="reduzido"] *,
+html[data-movimento="reduzido"] *::before,
+html[data-movimento="reduzido"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-property: color, background-color, border-color, opacity !important;
+}
+
+html[data-movimento="reduzido"] .sheen-sweep {
+  display: none !important;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

@@ -96,6 +96,17 @@ export function Painel({ email, nome }: PainelProps) {
     setConfig(carregarConfig());
   }, []);
 
+  /// As preferências de acessibilidade viram atributos no <html>, e o CSS
+  /// em globals.css responde a eles. Fica no elemento raiz porque o tamanho
+  /// do texto precisa valer também para os modais, que o React monta fora
+  /// da árvore do painel.
+  useEffect(() => {
+    const raiz = document.documentElement;
+    raiz.dataset.texto = config.tamanhoTexto;
+    raiz.dataset.contraste = config.contrasteAlto ? "alto" : "normal";
+    raiz.dataset.movimento = config.reduzirMovimento ? "reduzido" : "completo";
+  }, [config.tamanhoTexto, config.contrasteAlto, config.reduzirMovimento]);
+
   function guardarLeads(novos: Lead[]) {
     setLeads(novos);
     salvarLeads(novos);
@@ -315,13 +326,22 @@ export function Painel({ email, nome }: PainelProps) {
                 {/* A pastilha desliza entre as abas em vez de piscar em
                     cada uma: o olho acompanha o movimento e entende que é
                     o mesmo lugar mudando de conteúdo. */}
-                {vista === v && (
-                  <motion.span
-                    layoutId="aba-ativa"
-                    className="absolute inset-0 rounded-btn bg-white/[0.09]"
-                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                  />
-                )}
+                {vista === v &&
+                  (config.reduzirMovimento ? (
+                    // Sem `layoutId` a pastilha aparece direto na aba nova,
+                    // em vez de correr até ela.
+                    <span className="absolute inset-0 rounded-btn bg-white/[0.09]" />
+                  ) : (
+                    <motion.span
+                      layoutId="aba-ativa"
+                      className="absolute inset-0 rounded-btn bg-white/[0.09]"
+                      transition={{
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 32,
+                      }}
+                    />
+                  ))}
                 <span
                   className={`relative ${vista === v ? "text-off" : "text-ink-3"}`}
                 >
@@ -387,7 +407,13 @@ export function Painel({ email, nome }: PainelProps) {
           key={vista}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: DUR.state, ease: EASE_GLASS }}
+          transition={{
+            // O CSS zera animação, mas o framer-motion escreve transform
+            // inline, que vence folha de estilo. Sem cortar aqui também, a
+            // vista continuaria subindo 8px a cada troca de aba.
+            duration: config.reduzirMovimento ? 0 : DUR.state,
+            ease: EASE_GLASS,
+          }}
         >
           {vista === "dashboard" && (
             <section className="pb-8">
