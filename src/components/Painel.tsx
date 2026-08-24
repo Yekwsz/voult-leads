@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { CardLead } from "./CardLead";
-import { GlassField } from "./ui/GlassField";
+import { Fundo } from "./Fundo";
 import { ModalContato } from "./ModalContato";
 import { ModalImportar } from "./ModalImportar";
 import { VoultMark } from "./VoultMark";
@@ -278,22 +278,10 @@ export function Painel() {
 
   return (
     <div className="relative min-h-full">
-      {/* O campo é o que dá matéria ao vidro: sobre cor chapada não existe
-          painel translúcido, existe retângulo. Pintado uma vez, sem loop. */}
-      <div className="pointer-events-none fixed inset-0 -z-10">
-        <GlassField spacing={30} cores={3} />
-        <div
-          aria-hidden="true"
-          className="absolute -top-40 left-1/2 h-[42rem] w-[42rem] -translate-x-1/2 rounded-full opacity-[0.14] blur-[130px]"
-          style={{
-            background:
-              "radial-gradient(circle, var(--accent-lit), transparent 68%)",
-          }}
-        />
-      </div>
+      <Fundo />
 
       <header className="glass glass-d sticky top-0 z-40 border-x-0 border-t-0 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5 sm:px-8">
           <span className="flex items-center gap-3">
             <VoultMark className="h-[1.375rem] text-accent" title="VOULT" />
             <span className="wordmark text-[0.875rem] leading-none">Voult</span>
@@ -335,7 +323,7 @@ export function Painel() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
+      <main className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8">
         {erro && (
           <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">
             {erro}
@@ -379,18 +367,66 @@ export function Painel() {
           transition={{ duration: DUR.state, ease: EASE_GLASS }}
         >
           {vista === "dashboard" && (
-            <section>
-              <h1 className="text-3xl font-light tracking-tight sm:text-4xl">
-                Encontrar, filtrar, contatar
-                <span className="text-accent">.</span>
-              </h1>
-              <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-2">
-                Escolha o nicho e a região, veja quem tem site com problema ou
-                nenhum site, e abra a conversa pelo canal que aquele negócio
-                realmente tem.
-              </p>
+            <section className="pb-8">
+              <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
+                <div>
+                  <span className="glass glass-d inline-flex items-center gap-3 rounded-full px-5 py-2.5 text-[0.8125rem] text-off/75">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-pulse-dot absolute inline-flex h-full w-full rounded-full bg-accent-lit" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent-lit" />
+                    </span>
+                    {leads.length > 0
+                      ? `${leads.length} negócios na sua lista`
+                      : "Nenhum lead ainda"}
+                  </span>
 
-              <dl className="mt-10 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-4">
+                  <h1 className="h-section mt-7 font-light tracking-tight">
+                    Encontrar, filtrar,
+                    <br />
+                    contatar<span className="text-accent">.</span>
+                  </h1>
+
+                  <p className="mt-6 max-w-lg text-body text-ink-2">
+                    Escolha o nicho e a região. O sistema abre o site de cada
+                    negócio, mede o que está quebrado, e monta a mensagem no
+                    canal que aquele negócio realmente tem.
+                  </p>
+
+                  <div className="mt-9 flex flex-wrap gap-3">
+                    <button
+                      onClick={() => setVista("gerar")}
+                      className="group relative overflow-hidden rounded-btn bg-accent-cta px-7 py-3.5 text-[0.9375rem] font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+                    >
+                      <span className="sheen-sweep" />
+                      <span className="relative">Gerar lista</span>
+                    </button>
+                    <button
+                      onClick={() => setImportando(true)}
+                      className="glass glass-d rounded-btn px-7 py-3.5 text-[0.9375rem] text-off/90 transition hover:text-off"
+                    >
+                      Importar lista
+                    </button>
+                  </div>
+                </div>
+
+                {/* Painel de vidro com a marca: é o que o site usa no topo,
+                    e é o que faz a coluna direita deixar de ser vazio. */}
+                <motion.div
+                  initial={{ opacity: 0, y: 40, filter: "blur(10px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  transition={{ duration: 1.2, delay: 0.25, ease: EASE_GLASS }}
+                  className="glass glass-d glass-fringe relative mx-auto hidden aspect-square w-full max-w-[360px] rounded-panel lg:block"
+                >
+                  <div className="absolute inset-0 grid place-items-center">
+                    <VoultMark className="h-[42%] text-accent" />
+                  </div>
+                  <span className="wordmark absolute bottom-9 left-1/2 -translate-x-1/2 text-[0.6875rem] text-off/50">
+                    Voult
+                  </span>
+                </motion.div>
+              </div>
+
+              <dl className="mt-16 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
                 {(
                   [
                     ["Leads na lista", leads.length],
@@ -399,60 +435,60 @@ export function Painel() {
                     ["Já tratados", tratados],
                   ] as const
                 ).map(([rotulo, valor]) => (
-                  <div key={rotulo} className="bg-graphite-2 px-5 py-6">
+                  <div
+                    key={rotulo}
+                    className="bg-graphite-2/80 px-6 py-7 backdrop-blur-sm"
+                  >
                     <dt className="text-label text-ink-3 uppercase">
                       {rotulo}
                     </dt>
-                    <dd className="tabular mt-2 text-2xl font-light">
+                    <dd className="tabular mt-3 text-4xl font-light">
                       {valor}
                     </dd>
                   </div>
                 ))}
               </dl>
 
-              <div className="mt-8 flex flex-wrap gap-3">
-                <button
-                  onClick={() => setVista("gerar")}
-                  className="rounded-btn bg-accent-cta px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep"
-                >
-                  Gerar lista
-                </button>
-                <button
-                  onClick={() => setImportando(true)}
-                  className="rounded-btn border border-white/15 px-6 py-3 text-sm text-ink-2 transition hover:border-white/25 hover:text-off"
-                >
-                  Importar lista
-                </button>
-              </div>
-
-              <div className="mt-10">
-                <h2 className="text-label text-ink-3 uppercase">
-                  Canais conectados
-                </h2>
-                <ul className="mt-3 space-y-2 text-sm">
-                  <li className="flex items-center gap-2">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${config.whatsappProprio ? "bg-ok" : "bg-ink-3"}`}
-                    />
-                    WhatsApp —{" "}
-                    <span className="text-ink-3">
-                      {config.whatsappProprio
-                        ? "número configurado"
-                        : "não configurado"}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${config.instagramUsername ? "bg-ok" : "bg-ink-3"}`}
-                    />
-                    Instagram —{" "}
-                    <span className="text-ink-3">
-                      {config.instagramUsername
+              <div className="mt-8 grid gap-4 sm:grid-cols-2">
+                {(
+                  [
+                    [
+                      "WhatsApp",
+                      config.whatsappProprio,
+                      config.whatsappProprio
+                        ? "Número configurado"
+                        : "Não configurado",
+                    ],
+                    [
+                      "Instagram",
+                      config.instagramUsername,
+                      config.instagramUsername
                         ? `@${config.instagramUsername}`
-                        : "não conectado"}
+                        : "Não conectado",
+                    ],
+                  ] as const
+                ).map(([nome, ligado, detalhe]) => (
+                  <button
+                    key={nome}
+                    onClick={() => setVista("canais")}
+                    className="glass glass-d rounded-card px-6 py-5 text-left transition hover:border-white/20"
+                  >
+                    <span className="text-label text-ink-3 uppercase">
+                      Canal
                     </span>
-                  </li>
-                </ul>
+                    <span className="mt-2 flex items-center gap-2.5">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${ligado ? "bg-ok" : "bg-ink-3"}`}
+                      />
+                      <span className="text-[0.9375rem] font-medium">
+                        {nome}
+                      </span>
+                    </span>
+                    <span className="mt-1.5 block text-sm text-ink-3">
+                      {detalhe}
+                    </span>
+                  </button>
+                ))}
               </div>
             </section>
           )}
@@ -470,7 +506,7 @@ export function Painel() {
           {vista === "leads" && (
             <section>
               <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 pb-4">
-                <h1 className="text-xl font-medium">Leads</h1>
+                <h1 className="text-3xl font-light tracking-tight">Leads</h1>
                 <span className="tabular text-sm text-ink-3">
                   {visiveis.length} de {leads.length}
                 </span>
@@ -513,7 +549,7 @@ export function Painel() {
                 </p>
               ) : (
                 <>
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {visiveis.map((lead) => (
                       <CardLead
                         key={lead.negocio.placeId}

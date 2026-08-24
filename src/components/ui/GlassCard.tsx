@@ -60,8 +60,14 @@ export function GlassCard({
   const active = useMotionValue(0);
 
   const spring = { stiffness: 170, damping: 22, mass: 0.7 };
-  const rotateX = useSpring(useTransform(py, [-0.5, 0.5], [tilt, -tilt]), spring);
-  const rotateY = useSpring(useTransform(px, [-0.5, 0.5], [-tilt, tilt]), spring);
+  const rotateX = useSpring(
+    useTransform(py, [-0.5, 0.5], [tilt, -tilt]),
+    spring,
+  );
+  const rotateY = useSpring(
+    useTransform(px, [-0.5, 0.5], [-tilt, tilt]),
+    spring,
+  );
   const glowOpacity = useSpring(active, { stiffness: 150, damping: 26 });
 
   const onMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -93,7 +99,11 @@ export function GlassCard({
       ref={ref}
       onPointerMove={onMove}
       onPointerLeave={onLeave}
-      style={interactive ? { rotateX, rotateY, transformPerspective: 1000 } : undefined}
+      style={
+        interactive
+          ? { rotateX, rotateY, transformPerspective: 1000 }
+          : undefined
+      }
       className={cn(
         // `overflow-hidden` recorta a varredura especular do hover ao
         // retângulo arredondado do card. Sem isso a faixa de luz nasce
@@ -119,7 +129,9 @@ export function GlassCard({
             opacity: glowOpacity,
             // Gradiente FIXO: montado uma vez, nunca reescrito.
             background: `radial-gradient(circle, ${
-              tone === "dark" ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.85)"
+              tone === "dark"
+                ? "rgba(255,255,255,.10)"
+                : "rgba(255,255,255,.85)"
             }, transparent 62%)`,
           }}
           className="pointer-events-none absolute left-0 top-0 z-0 mix-blend-soft-light"

@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { linkPerfil } from "@/lib/instagram";
-import { escolherModelo, modelosDoCanal, renderizarMensagem } from "@/lib/mensagem";
+import {
+  escolherModelo,
+  modelosDoCanal,
+  renderizarMensagem,
+} from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
 import { CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
@@ -34,7 +38,9 @@ export function ModalContato({
     [remetente, nomeResponsavel],
   );
 
-  const [texto, setTexto] = useState(() => renderizarMensagem(lead, sugerido, contexto));
+  const [texto, setTexto] = useState(() =>
+    renderizarMensagem(lead, sugerido, contexto),
+  );
 
   useEffect(() => {
     const modelo = disponiveis.find((m) => m.id === modeloId) ?? sugerido;
@@ -84,8 +90,12 @@ export function ModalContato({
       >
         <header className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
           <div className="min-w-0">
-            <p className="text-label text-accent uppercase">{CANAL_LABEL[canal]}</p>
-            <h2 className="mt-2 truncate text-lg font-medium">{lead.negocio.nome}</h2>
+            <p className="text-label text-accent uppercase">
+              {CANAL_LABEL[canal]}
+            </p>
+            <h2 className="mt-2 truncate text-lg font-medium">
+              {lead.negocio.nome}
+            </h2>
             <p className="mt-1 text-sm text-ink-3">
               {canal === "whatsapp" && whats
                 ? formatarTelefone(whats.numero)
@@ -121,7 +131,9 @@ export function ModalContato({
             ))}
           </div>
 
-          <p className="text-label mb-2 text-ink-3 uppercase">Mensagem — revise antes de enviar</p>
+          <p className="text-label mb-2 text-ink-3 uppercase">
+            Mensagem — revise antes de enviar
+          </p>
           <textarea
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
@@ -136,10 +148,16 @@ export function ModalContato({
               href={destino}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={canal === "whatsapp" ? () => onContatado(canal) : copiarECaminhar}
+              onClick={
+                canal === "whatsapp"
+                  ? () => onContatado(canal)
+                  : copiarECaminhar
+              }
               className="block w-full rounded-btn bg-accent-cta px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
             >
-              {canal === "whatsapp" ? "Abrir no WhatsApp" : "Copiar mensagem e abrir o perfil"}
+              {canal === "whatsapp"
+                ? "Abrir no WhatsApp"
+                : "Copiar mensagem e abrir o perfil"}
             </a>
           ) : (
             <p className="rounded-btn border border-white/10 px-4 py-3 text-center text-sm text-ink-3">

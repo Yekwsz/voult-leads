@@ -65,7 +65,8 @@ export function Reveal({
   const preset = states[variant];
   const [done, setDone] = useState(false);
 
-  const useCustom = variant === "lift" && (y !== undefined || blur !== undefined);
+  const useCustom =
+    variant === "lift" && (y !== undefined || blur !== undefined);
 
   // ═══ MOVIMENTO REDUZIDO: reduzir, não remover ═══
   //
@@ -120,7 +121,10 @@ export function Reveal({
       // cada quadro, e é isso que se sente como engasgo. Depois o
       // `reveal-done` devolve `will-change: auto` e o antialiasing
       // subpixel — manter a dica para sempre custaria memória de graça.
-      className={cn(className, done ? "reveal-done" : "will-change-[filter,transform]")}
+      className={cn(
+        className,
+        done ? "reveal-done" : "will-change-[filter,transform]",
+      )}
       variants={variants}
       initial="hidden"
       whileInView="shown"
@@ -189,11 +193,17 @@ export function TextReveal({
   return (
     <span className={cn("block", className)}>
       {lines.map((line, index) => (
-        <span key={index} className={cn("block overflow-hidden pb-[0.06em]", lineClassName)}>
+        <span
+          key={index}
+          className={cn("block overflow-hidden pb-[0.06em]", lineClassName)}
+        >
           <motion.span
             // `reveal-done` devolve o texto à camada normal e recupera
             // o antialiasing subpixel. Sem isso a headline fica macia.
-            className={cn("block", doneLines[index] ? "reveal-done" : "will-change-transform")}
+            className={cn(
+              "block",
+              doneLines[index] ? "reveal-done" : "will-change-transform",
+            )}
             variants={lineVariants}
             initial="hidden"
             {...(onLoad

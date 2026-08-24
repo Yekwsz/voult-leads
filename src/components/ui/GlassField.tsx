@@ -37,7 +37,11 @@ type GlassFieldProps = {
  * ponteiro sobre os painéis agora é só o reflexo especular do
  * `GlassCard`, que é local ao card e não uma mancha solta no fundo.
  */
-export function GlassField({ className, spacing = 26, cores = 3 }: GlassFieldProps) {
+export function GlassField({
+  className,
+  spacing = 26,
+  cores = 3,
+}: GlassFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -133,7 +137,10 @@ export function GlassField({ className, spacing = 26, cores = 3 }: GlassFieldPro
   return (
     <div
       aria-hidden="true"
-      className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden",
+        className,
+      )}
     >
       {/* ═══ O DRIFT INFINITO FOI REMOVIDO ═══
        *

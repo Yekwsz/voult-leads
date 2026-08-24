@@ -20,7 +20,9 @@ export function CardLead({ lead, onProspectar }: Props) {
   return (
     <GlassCard tone="dark" className="p-6">
       <div className="flex-1">
-        <h3 className="text-[0.9375rem] leading-snug font-medium">{lead.negocio.nome}</h3>
+        <h3 className="text-[0.9375rem] leading-snug font-medium">
+          {lead.negocio.nome}
+        </h3>
 
         <p className="mt-1.5 text-sm text-ink-3">
           {lead.negocio.categoria} · {lead.negocio.cidade}
@@ -28,7 +30,11 @@ export function CardLead({ lead, onProspectar }: Props) {
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-          <span className={motivo === "sem_problema_claro" ? "text-ink-3" : "text-accent-lit"}>
+          <span
+            className={
+              motivo === "sem_problema_claro" ? "text-ink-3" : "text-accent-lit"
+            }
+          >
             {MOTIVO_LABEL[motivo]}
           </span>
           {tempo != null && (
@@ -49,7 +55,9 @@ export function CardLead({ lead, onProspectar }: Props) {
           {lead.canais.whatsapp && (
             <div className="flex gap-2">
               <dt className="text-ink-3">WhatsApp:</dt>
-              <dd className="tabular">{formatarTelefone(lead.canais.whatsapp.numero)}</dd>
+              <dd className="tabular">
+                {formatarTelefone(lead.canais.whatsapp.numero)}
+              </dd>
             </div>
           )}
           {lead.canais.instagram && (
@@ -59,7 +67,9 @@ export function CardLead({ lead, onProspectar }: Props) {
             </div>
           )}
           {canais.length === 0 && (
-            <p className="text-ink-3">Sem telefone válido nem Instagram encontrado.</p>
+            <p className="text-ink-3">
+              Sem telefone válido nem Instagram encontrado.
+            </p>
           )}
         </dl>
       </div>

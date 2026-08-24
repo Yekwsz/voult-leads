@@ -92,8 +92,8 @@ export function GerarLista({
   }
 
   return (
-    <section className="max-w-3xl">
-      <h1 className="text-2xl font-medium">Gerar lista</h1>
+    <section className="max-w-4xl">
+      <h1 className="text-3xl font-light tracking-tight">Gerar lista</h1>
       <p className="mt-2 text-sm text-ink-2">
         O sistema busca os negócios da região, abre o site de cada um para medir
         o que está quebrado, e lê dali o Instagram que o próprio negócio

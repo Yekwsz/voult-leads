@@ -16,7 +16,12 @@ const EXEMPLO = `Barbearia do Zé | 51 99999-1234
 Clínica Sorriso | 51 98888-5678 | clinicasorriso.com.br | @clinicasorriso
 Pet Shop Amigo Fiel | | | @petamigofiel`;
 
-export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: Props) {
+export function ModalImportar({
+  cidadePadrao,
+  ufPadrao,
+  onFechar,
+  onImportar,
+}: Props) {
   const [texto, setTexto] = useState("");
   const [categoria, setCategoria] = useState("");
   const [cidade, setCidade] = useState(cidadePadrao);
@@ -29,9 +34,15 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
   }, [onFechar]);
 
   /// Cidade e estado entram na mensagem de abordagem, então não podem ficar vazios.
-  const pronto = texto.trim().length > 0 && cidade.trim().length > 1 && uf.length === 2;
+  const pronto =
+    texto.trim().length > 0 && cidade.trim().length > 1 && uf.length === 2;
   const previa = pronto
-    ? parsearLista(texto, categoria.trim() || "negócio local", cidade.trim(), uf)
+    ? parsearLista(
+        texto,
+        categoria.trim() || "negócio local",
+        cidade.trim(),
+        uf,
+      )
     : [];
 
   return (
@@ -72,7 +83,11 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
               placeholder="Cidade"
               className="campo"
             />
-            <select value={uf} onChange={(e) => setUf(e.target.value)} className="campo">
+            <select
+              value={uf}
+              onChange={(e) => setUf(e.target.value)}
+              className="campo"
+            >
               <option value="">Estado</option>
               {UFS.map((u) => (
                 <option key={u.sigla} value={u.sigla}>
@@ -91,10 +106,11 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
           />
 
           <p className="text-xs leading-relaxed text-ink-3">
-            Ordem das colunas: nome, telefone, site, @. Só o nome é obrigatório — deixe a coluna
-            vazia quando não tiver o dado. Separadores aceitos: barra vertical, tabulação (colar de
-            planilha) ou vírgula. Quem tiver site é testado automaticamente depois de importar, e o
-            Instagram publicado no site entra sozinho.
+            Ordem das colunas: nome, telefone, site, @. Só o nome é obrigatório
+            — deixe a coluna vazia quando não tiver o dado. Separadores aceitos:
+            barra vertical, tabulação (colar de planilha) ou vírgula. Quem tiver
+            site é testado automaticamente depois de importar, e o Instagram
+            publicado no site entra sozinho.
           </p>
 
           {previa.length > 0 ? (
@@ -104,7 +120,11 @@ export function ModalImportar({ cidadePadrao, ufPadrao, onFechar, onImportar }: 
             </p>
           ) : (
             texto.trim().length > 0 &&
-            !pronto && <p className="text-sm text-warn">Preencha a cidade e o estado antes de importar.</p>
+            !pronto && (
+              <p className="text-sm text-warn">
+                Preencha a cidade e o estado antes de importar.
+              </p>
+            )
           )}
         </div>
 

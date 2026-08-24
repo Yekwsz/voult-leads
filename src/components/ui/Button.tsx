@@ -53,7 +53,9 @@ export function Button({
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-white/20 opacity-0 transition-all duration-500 ease-glass group-hover:left-[110%] group-hover:opacity-100"
       />
-      <span className="relative z-[1] inline-flex items-center gap-2">{children}</span>
+      <span className="relative z-[1] inline-flex items-center gap-2">
+        {children}
+      </span>
     </>
   );
 
@@ -68,7 +70,12 @@ export function Button({
       {inner}
     </a>
   ) : (
-    <button type="button" className={classes} onClick={onClick} aria-label={ariaLabel}>
+    <button
+      type="button"
+      className={classes}
+      onClick={onClick}
+      aria-label={ariaLabel}
+    >
       {inner}
     </button>
   );

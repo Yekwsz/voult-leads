@@ -25,7 +25,13 @@ const ROTULO: Record<EstadoConexao, string> = {
   erro: "Erro na conexão",
 };
 
-function Cabecalho({ titulo, estado }: { titulo: string; estado: EstadoConexao }) {
+function Cabecalho({
+  titulo,
+  estado,
+}: {
+  titulo: string;
+  estado: EstadoConexao;
+}) {
   return (
     <div className="flex items-center gap-3">
       <h2 className="text-base font-medium">{titulo}</h2>
@@ -50,26 +56,38 @@ export function Canais({ config, onMudar }: Props) {
     // no cookie httpOnly — não algo que a interface possa afirmar sozinha.
     fetch("/api/canais/instagram/status")
       .then((r) => r.json())
-      .then((d: { configurado: boolean; conta: { username: string; nome: string | null } | null }) => {
-        setInstagramPronto(Boolean(d.configurado));
-        setNomeConta(d.conta?.nome ?? null);
-        if (d.conta?.username !== (config.instagramUsername ?? undefined)) {
-          onMudar({ ...config, instagramUsername: d.conta?.username ?? null });
-        }
-      })
+      .then(
+        (d: {
+          configurado: boolean;
+          conta: { username: string; nome: string | null } | null;
+        }) => {
+          setInstagramPronto(Boolean(d.configurado));
+          setNomeConta(d.conta?.nome ?? null);
+          if (d.conta?.username !== (config.instagramUsername ?? undefined)) {
+            onMudar({
+              ...config,
+              instagramUsername: d.conta?.username ?? null,
+            });
+          }
+        },
+      )
       .catch(() => setInstagramPronto(false));
 
     // O callback do OAuth devolve ?instagram=erro quando a Meta recusa.
     const params = new URLSearchParams(window.location.search);
     if (params.get("instagram") === "erro") {
-      setErroInstagram(params.get("motivo") ?? "A autorização não foi concluída.");
+      setErroInstagram(
+        params.get("motivo") ?? "A autorização não foi concluída.",
+      );
     }
     // Roda uma vez: sincronizar a cada mudança de config viraria laço.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const numeroValido = normalizarTelefone(numero) !== null;
-  const estadoWhats: EstadoConexao = config.whatsappProprio ? "conectado" : "nao_conectado";
+  const estadoWhats: EstadoConexao = config.whatsappProprio
+    ? "conectado"
+    : "nao_conectado";
   const estadoInsta: EstadoConexao = erroInstagram
     ? "erro"
     : config.instagramUsername
@@ -77,29 +95,30 @@ export function Canais({ config, onMudar }: Props) {
       : "nao_conectado";
 
   return (
-    <section className="max-w-3xl space-y-10">
+    <section className="max-w-4xl space-y-10">
       <div>
-        <h1 className="text-2xl font-medium">Conectar canais</h1>
+        <h1 className="text-3xl font-light tracking-tight">Conectar canais</h1>
         <p className="mt-2 text-sm text-ink-2">
           Os canais que você usa para prospectar. Dá para usar só um ou os dois.
         </p>
       </div>
 
       {/* ── WhatsApp ───────────────────────────────────────────── */}
-      <div className="rounded-card border border-white/10 p-6">
+      <div className="glass glass-d rounded-card p-7">
         <Cabecalho titulo="WhatsApp" estado={estadoWhats} />
 
         <div className="mt-5 rounded-btn border-l-2 border-white/15 bg-white/[0.03] px-4 py-3 text-sm leading-relaxed text-ink-2">
-          Não existe login de WhatsApp pessoal para este caso — e você não precisa de um. O botão
-          “Contatar” abre o <strong className="font-medium text-off">seu próprio</strong> WhatsApp
-          com o texto pronto, pelo link oficial <code className="text-xs">wa.me</code>. Nada é
-          enviado sem você.
+          Não existe login de WhatsApp pessoal para este caso — e você não
+          precisa de um. O botão “Contatar” abre o{" "}
+          <strong className="font-medium text-off">seu próprio</strong> WhatsApp
+          com o texto pronto, pelo link oficial{" "}
+          <code className="text-xs">wa.me</code>. Nada é enviado sem você.
           <br />
-          <br />
-          O que existe oficialmente é a WhatsApp Cloud API, que serve para{" "}
-          <em>enviar automaticamente</em>: exige verificação da empresa na Meta, modelos aprovados
-          antes e custo por conversa. Fica de fora por decisão de produto — envio automático é o que
-          derruba conta comercial por spam.
+          <br />O que existe oficialmente é a WhatsApp Cloud API, que serve para{" "}
+          <em>enviar automaticamente</em>: exige verificação da empresa na Meta,
+          modelos aprovados antes e custo por conversa. Fica de fora por decisão
+          de produto — envio automático é o que derruba conta comercial por
+          spam.
           <br />
           <br />
           Aqui você só registra o número que assina as suas mensagens.
@@ -107,7 +126,9 @@ export function Canais({ config, onMudar }: Props) {
 
         <div className="mt-5 flex flex-wrap items-end gap-3">
           <div className="min-w-56 flex-1">
-            <label className="text-label mb-2 block text-ink-3 uppercase">Seu número</label>
+            <label className="text-label mb-2 block text-ink-3 uppercase">
+              Seu número
+            </label>
             <input
               value={numero}
               onChange={(e) => setNumero(e.target.value)}
@@ -141,25 +162,31 @@ export function Canais({ config, onMudar }: Props) {
         {config.whatsappProprio && (
           <p className="mt-3 text-sm text-ink-3">
             Assinando como{" "}
-            <span className="tabular text-off">{formatarTelefone(config.whatsappProprio)}</span>
+            <span className="tabular text-off">
+              {formatarTelefone(config.whatsappProprio)}
+            </span>
           </p>
         )}
       </div>
 
       {/* ── Instagram ──────────────────────────────────────────── */}
-      <div className="rounded-card border border-white/10 p-6">
+      <div className="glass glass-d rounded-card p-7">
         <Cabecalho titulo="Instagram" estado={estadoInsta} />
 
         {config.instagramUsername ? (
           <div className="mt-5">
             <p className="text-sm">
               Conectado como{" "}
-              <span className="font-medium text-off">@{config.instagramUsername}</span>
+              <span className="font-medium text-off">
+                @{config.instagramUsername}
+              </span>
               {nomeConta && <span className="text-ink-3"> · {nomeConta}</span>}
             </p>
             <button
               onClick={async () => {
-                await fetch("/api/canais/instagram/desconectar", { method: "POST" }).catch(() => {});
+                await fetch("/api/canais/instagram/desconectar", {
+                  method: "POST",
+                }).catch(() => {});
                 setNomeConta(null);
                 onMudar({ ...config, instagramUsername: null });
               }}
@@ -171,15 +198,17 @@ export function Canais({ config, onMudar }: Props) {
         ) : (
           <div className="mt-5">
             <div className="rounded-btn border-l-2 border-white/15 bg-white/[0.03] px-4 py-3 text-sm leading-relaxed text-ink-2">
-              A conexão usa o login oficial da Meta para contas profissionais (business ou creator).
-              Sua senha nunca passa por aqui: você autoriza no site do Instagram e volta.
+              A conexão usa o login oficial da Meta para contas profissionais
+              (business ou creator). Sua senha nunca passa por aqui: você
+              autoriza no site do Instagram e volta.
               <br />
               <br />
               Vale saber o que essa conexão dá e o que não dá. Ela identifica a{" "}
               <strong className="font-medium text-off">sua</strong> conta. Ela{" "}
-              <strong className="font-medium text-off">não</strong> permite procurar o perfil de
-              outras empresas nem abrir um direct para quem nunca te escreveu — nenhuma API do
-              Instagram permite isso. O @ dos leads sai do site que eles mesmos publicaram.
+              <strong className="font-medium text-off">não</strong> permite
+              procurar o perfil de outras empresas nem abrir um direct para quem
+              nunca te escreveu — nenhuma API do Instagram permite isso. O @ dos
+              leads sai do site que eles mesmos publicaram.
             </div>
 
             {erroInstagram && (
@@ -193,8 +222,8 @@ export function Canais({ config, onMudar }: Props) {
                 Falta configurar o aplicativo da Meta. Sem{" "}
                 <code className="text-xs">INSTAGRAM_APP_ID</code>,{" "}
                 <code className="text-xs">INSTAGRAM_APP_SECRET</code> e{" "}
-                <code className="text-xs">INSTAGRAM_REDIRECT_URI</code> no ambiente, o botão abaixo
-                não tem para onde mandar você.
+                <code className="text-xs">INSTAGRAM_REDIRECT_URI</code> no
+                ambiente, o botão abaixo não tem para onde mandar você.
               </p>
             )}
 
