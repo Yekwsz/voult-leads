@@ -39,10 +39,16 @@ const CAMPOS_ATMOSFERA = ["places.rating", "places.userRatingCount"];
 
 function camposDaRequisicao(): string {
   const incluirNota = process.env.PLACES_INCLUIR_NOTA === "true";
-  return (incluirNota ? [...CAMPOS_PRO, ...CAMPOS_ATMOSFERA] : CAMPOS_PRO).join(",");
+  return (incluirNota ? [...CAMPOS_PRO, ...CAMPOS_ATMOSFERA] : CAMPOS_PRO).join(
+    ",",
+  );
 }
 
-type ComponenteEndereco = { longText: string; shortText: string; types: string[] };
+type ComponenteEndereco = {
+  longText: string;
+  shortText: string;
+  types: string[];
+};
 
 type PlaceBruto = {
   id: string;
@@ -55,7 +61,11 @@ type PlaceBruto = {
   addressComponents?: ComponenteEndereco[];
 };
 
-function extrair(componentes: ComponenteEndereco[] | undefined, tipo: string, curto = false): string {
+function extrair(
+  componentes: ComponenteEndereco[] | undefined,
+  tipo: string,
+  curto = false,
+): string {
   const achado = componentes?.find((c) => c.types.includes(tipo));
   if (!achado) return "";
   return curto ? achado.shortText : achado.longText;
@@ -98,10 +108,15 @@ export async function buscarNegocios(
 
   if (!resposta.ok) {
     const detalhe = await resposta.text();
-    throw new Error(`Places API respondeu ${resposta.status}: ${detalhe.slice(0, 300)}`);
+    throw new Error(
+      `Places API respondeu ${resposta.status}: ${detalhe.slice(0, 300)}`,
+    );
   }
 
-  const dados = (await resposta.json()) as { places?: PlaceBruto[]; nextPageToken?: string };
+  const dados = (await resposta.json()) as {
+    places?: PlaceBruto[];
+    nextPageToken?: string;
+  };
 
   const negocios: Negocio[] = (dados.places ?? []).map((p) => ({
     placeId: p.id,

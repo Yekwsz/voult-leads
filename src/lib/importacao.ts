@@ -22,7 +22,11 @@ export function parsearLista(
   const negocios: Negocio[] = [];
 
   for (const [i, linha] of linhas.entries()) {
-    const separador = linha.includes("|") ? "|" : linha.includes("\t") ? "\t" : ",";
+    const separador = linha.includes("|")
+      ? "|"
+      : linha.includes("\t")
+        ? "\t"
+        : ",";
     const colunas = linha.split(separador).map((c) => c.trim());
 
     const nome = colunas[0];
@@ -30,7 +34,8 @@ export function parsearLista(
     // Pula um provável cabeçalho de planilha.
     if (i === 0 && /^nome$/i.test(nome)) continue;
 
-    const telefone = colunas[1] && normalizarTelefone(colunas[1]) ? colunas[1] : null;
+    const telefone =
+      colunas[1] && normalizarTelefone(colunas[1]) ? colunas[1] : null;
     const site = colunas[2]?.replace(/^["']|["']$/g, "") || null;
     const instagram = colunas[3] ? normalizarUsername(colunas[3]) : null;
 
@@ -113,7 +118,12 @@ export function paraCSV(leads: Lead[]): string {
 }
 
 export function historicoParaCSV(
-  registros: { leadNome: string; canal: keyof typeof CANAL_LABEL; status: string; em: string }[],
+  registros: {
+    leadNome: string;
+    canal: keyof typeof CANAL_LABEL;
+    status: string;
+    em: string;
+  }[],
 ): string {
   const cabecalho = ["Lead", "Canal", "Status", "Data"];
   const linhas = registros.map((r) =>

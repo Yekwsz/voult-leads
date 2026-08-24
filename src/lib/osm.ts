@@ -38,7 +38,10 @@ const ETIQUETAS: { termos: string[]; filtros: string[] }[] = [
     termos: ["odonto", "dentista", "dentário", "dentario"],
     filtros: ['["amenity"="dentist"]'],
   },
-  { termos: ["fisioterapia", "fisioterapeuta"], filtros: ['["healthcare"="physiotherapist"]'] },
+  {
+    termos: ["fisioterapia", "fisioterapeuta"],
+    filtros: ['["healthcare"="physiotherapist"]'],
+  },
   {
     termos: ["pet", "veterinár", "veterinar"],
     filtros: ['["shop"="pet"]', '["amenity"="veterinary"]'],
@@ -47,7 +50,10 @@ const ETIQUETAS: { termos: string[]; filtros: string[] }[] = [
     termos: ["oficina", "mecânic", "mecanic", "auto center"],
     filtros: ['["shop"="car_repair"]'],
   },
-  { termos: ["advocacia", "advogad", "jurídic", "juridic"], filtros: ['["office"="lawyer"]'] },
+  {
+    termos: ["advocacia", "advogad", "jurídic", "juridic"],
+    filtros: ['["office"="lawyer"]'],
+  },
   {
     termos: ["contabilidade", "contador", "contábil", "contabil"],
     filtros: ['["office"="accountant"]'],
@@ -56,7 +62,10 @@ const ETIQUETAS: { termos: string[]; filtros: string[] }[] = [
     termos: ["academia", "musculação", "musculacao", "crossfit"],
     filtros: ['["leisure"="fitness_centre"]'],
   },
-  { termos: ["restaurante", "lanchonete"], filtros: ['["amenity"="restaurant"]'] },
+  {
+    termos: ["restaurante", "lanchonete"],
+    filtros: ['["amenity"="restaurant"]'],
+  },
   { termos: ["farmácia", "farmacia"], filtros: ['["amenity"="pharmacy"]'] },
   {
     termos: ["clínica", "clinica", "consultório", "consultorio"],
@@ -87,11 +96,16 @@ export class CidadeNaoEncontrada extends Error {
 
 export class OverpassIndisponivel extends Error {
   constructor() {
-    super("O servidor do OpenStreetMap está ocupado. Tente de novo em alguns minutos.");
+    super(
+      "O servidor do OpenStreetMap está ocupado. Tente de novo em alguns minutos.",
+    );
   }
 }
 
-export async function localizarCidade(cidade: string, uf: string): Promise<Caixa> {
+export async function localizarCidade(
+  cidade: string,
+  uf: string,
+): Promise<Caixa> {
   const params = new URLSearchParams({
     city: cidade,
     state: uf,
@@ -105,7 +119,9 @@ export async function localizarCidade(cidade: string, uf: string): Promise<Caixa
   });
   if (!resposta.ok) throw new CidadeNaoEncontrada(cidade);
 
-  const dados = (await resposta.json()) as { boundingbox?: [string, string, string, string] }[];
+  const dados = (await resposta.json()) as {
+    boundingbox?: [string, string, string, string];
+  }[];
   const caixa = dados[0]?.boundingbox;
   if (!caixa) throw new CidadeNaoEncontrada(cidade);
 
@@ -124,7 +140,13 @@ type Elemento = {
 };
 
 function telefoneDe(tags: Record<string, string>): string | null {
-  return tags["contact:phone"] ?? tags.phone ?? tags["contact:mobile"] ?? tags.mobile ?? null;
+  return (
+    tags["contact:phone"] ??
+    tags.phone ??
+    tags["contact:mobile"] ??
+    tags.mobile ??
+    null
+  );
 }
 
 function siteDe(tags: Record<string, string>): string | null {
@@ -139,13 +161,19 @@ function instagramDe(tags: Record<string, string>): string | null {
   return bruto ? normalizarUsername(bruto.split(";")[0]) : null;
 }
 
-function enderecoDe(tags: Record<string, string>, cidade: string, uf: string): string {
+function enderecoDe(
+  tags: Record<string, string>,
+  cidade: string,
+  uf: string,
+): string {
   const rua = tags["addr:street"];
   const numero = tags["addr:housenumber"];
   const bairro = tags["addr:suburb"] ?? tags["addr:neighbourhood"];
-  const partes = [rua && numero ? `${rua}, ${numero}` : rua, bairro, `${cidade} — ${uf}`].filter(
-    Boolean,
-  );
+  const partes = [
+    rua && numero ? `${rua}, ${numero}` : rua,
+    bairro,
+    `${cidade} — ${uf}`,
+  ].filter(Boolean);
   return partes.join(", ");
 }
 

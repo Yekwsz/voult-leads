@@ -26,17 +26,26 @@ export const MOTIVO_FRASE: Record<Motivo, string> = {
 const LENTO_MS = 3000;
 
 /// Ordem de prioridade: o problema mais fácil de provar e mais fácil de vender vem primeiro.
-export function detectarMotivo(negocio: Negocio, diagnostico: Diagnostico | null): Motivo {
+export function detectarMotivo(
+  negocio: Negocio,
+  diagnostico: Diagnostico | null,
+): Motivo {
   if (!negocio.site) return "sem_site";
   if (!diagnostico) return "sem_problema_claro";
   if (!diagnostico.alcancavel) return "site_fora_do_ar";
-  if (diagnostico.tempoCarregamentoMs !== null && diagnostico.tempoCarregamentoMs > LENTO_MS) {
+  if (
+    diagnostico.tempoCarregamentoMs !== null &&
+    diagnostico.tempoCarregamentoMs > LENTO_MS
+  ) {
     return "site_lento";
   }
   if (diagnostico.temViewport === false) return "site_sem_mobile";
   if (diagnostico.temHttps === false) return "site_sem_https";
   if (diagnostico.temWhatsapp === false) return "site_sem_whatsapp";
-  if (diagnostico.temTitle === false || diagnostico.temMetaDescription === false) {
+  if (
+    diagnostico.temTitle === false ||
+    diagnostico.temMetaDescription === false
+  ) {
     return "site_sem_seo";
   }
   return "sem_problema_claro";

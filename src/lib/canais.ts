@@ -5,7 +5,10 @@ import { normalizarTelefone } from "./whatsapp";
 /// canal REALMENTE existe: telefone que não vira número de WhatsApp válido
 /// não gera canal, e @ ausente não gera canal. É isso que garante que o
 /// card nunca ofereça um botão que não leva a lugar nenhum.
-export function montarCanais(negocio: Negocio, anteriores?: CanaisDoLead): CanaisDoLead {
+export function montarCanais(
+  negocio: Negocio,
+  anteriores?: CanaisDoLead,
+): CanaisDoLead {
   const canais: CanaisDoLead = {};
 
   const numero = normalizarTelefone(negocio.telefone);
@@ -18,7 +21,11 @@ export function montarCanais(negocio: Negocio, anteriores?: CanaisDoLead): Canai
   if (negocio.instagram) {
     canais.instagram = anteriores?.instagram
       ? { ...anteriores.instagram, username: negocio.instagram }
-      : { username: negocio.instagram, status: "nao_contatado", contatadoEm: null };
+      : {
+          username: negocio.instagram,
+          status: "nao_contatado",
+          contatadoEm: null,
+        };
   }
 
   return canais;

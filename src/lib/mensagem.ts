@@ -7,7 +7,10 @@ function formatarSegundos(ms: number | null): string {
   return `${(ms / 1000).toFixed(1).replace(".", ",")} segundos`;
 }
 
-export function modelosDoCanal(canal: CanalId, modelos: ModeloMensagem[] = MODELOS_PADRAO) {
+export function modelosDoCanal(
+  canal: CanalId,
+  modelos: ModeloMensagem[] = MODELOS_PADRAO,
+) {
   return modelos.filter((m) => m.canal === canal);
 }
 
@@ -18,7 +21,9 @@ export function escolherModelo(
 ): ModeloMensagem {
   const doCanal = modelosDoCanal(canal, modelos);
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
-  return doCanal.find((m) => m.motivo === motivo) ?? doCanal[doCanal.length - 1];
+  return (
+    doCanal.find((m) => m.motivo === motivo) ?? doCanal[doCanal.length - 1]
+  );
 }
 
 export type ContextoMensagem = {
@@ -39,7 +44,9 @@ export function renderizarMensagem(
     segmento: lead.negocio.categoria,
     cidade: lead.negocio.cidade,
     motivo: MOTIVO_FRASE[motivo],
-    tempo_carregamento: formatarSegundos(lead.diagnostico?.tempoCarregamentoMs ?? null),
+    tempo_carregamento: formatarSegundos(
+      lead.diagnostico?.tempoCarregamentoMs ?? null,
+    ),
     remetente: contexto.remetente,
     nome_responsavel: contexto.nomeResponsavel ?? "",
   };

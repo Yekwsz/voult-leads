@@ -82,7 +82,9 @@ export function carregarBusca(): Busca {
   return {
     cidade: typeof bruto.cidade === "string" ? bruto.cidade : "",
     uf: typeof bruto.uf === "string" ? bruto.uf : "",
-    nichos: Array.isArray(bruto.nichos) ? bruto.nichos.filter((n) => typeof n === "string") : [],
+    nichos: Array.isArray(bruto.nichos)
+      ? bruto.nichos.filter((n) => typeof n === "string")
+      : [],
     quantidade: typeof bruto.quantidade === "number" ? bruto.quantidade : 20,
     alvo: bruto.alvo ?? "qualquer",
   };
@@ -119,9 +121,12 @@ export function carregarConfig(): Config {
   const bruto = ler<Partial<Config>>(CHAVE_CONFIG, {});
   return {
     remetente: typeof bruto.remetente === "string" ? bruto.remetente : "",
-    whatsappProprio: typeof bruto.whatsappProprio === "string" ? bruto.whatsappProprio : "",
+    whatsappProprio:
+      typeof bruto.whatsappProprio === "string" ? bruto.whatsappProprio : "",
     instagramUsername:
-      typeof bruto.instagramUsername === "string" ? bruto.instagramUsername : null,
+      typeof bruto.instagramUsername === "string"
+        ? bruto.instagramUsername
+        : null,
     canalPreferido: bruto.canalPreferido ?? "perguntar",
     modelosCustomizados:
       bruto.modelosCustomizados && typeof bruto.modelosCustomizados === "object"

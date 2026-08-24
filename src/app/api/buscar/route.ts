@@ -5,7 +5,11 @@ import { diagnosticarSite } from "@/lib/diagnostico";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
 import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
-import { CidadeNaoEncontrada, OverpassIndisponivel, buscarNegociosOSM } from "@/lib/osm";
+import {
+  CidadeNaoEncontrada,
+  OverpassIndisponivel,
+  buscarNegociosOSM,
+} from "@/lib/osm";
 import { PlacesSemChave, buscarNegocios } from "@/lib/places";
 import type { Lead, Negocio } from "@/lib/tipos";
 
@@ -26,12 +30,19 @@ const DIAGNOSTICOS_SIMULTANEOS = 6;
 /// descobrir a URL consegue esvaziar a cota do Google em minutos.
 const BUSCAS_POR_HORA = 20;
 
-async function coletarTodasPaginas(categoria: string, local: string): Promise<Negocio[]> {
+async function coletarTodasPaginas(
+  categoria: string,
+  local: string,
+): Promise<Negocio[]> {
   const todos: Negocio[] = [];
   let token: string | undefined;
 
   for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
-    const { negocios, proximaPagina } = await buscarNegocios(categoria, local, token);
+    const { negocios, proximaPagina } = await buscarNegocios(
+      categoria,
+      local,
+      token,
+    );
     todos.push(...negocios);
     if (!proximaPagina) break;
     token = proximaPagina;
@@ -74,31 +85,49 @@ async function montarLeads(negocios: Negocio[]): Promise<Lead[]> {
 /// mesma pessoa.
 function deduplicar(negocios: Negocio[]): Negocio[] {
   const vistos = new Map<string, Negocio>();
-  for (const n of negocios) if (!vistos.has(n.placeId)) vistos.set(n.placeId, n);
+  for (const n of negocios)
+    if (!vistos.has(n.placeId)) vistos.set(n.placeId, n);
   return [...vistos.values()];
 }
 
 export async function POST(request: Request) {
-  const limite = verificarLimite(`buscar:${ipDaRequisicao(request)}`, BUSCAS_POR_HORA, 3_600_000);
+  const limite = verificarLimite(
+    `buscar:${ipDaRequisicao(request)}`,
+    BUSCAS_POR_HORA,
+    3_600_000,
+  );
   if (!limite.permitido) {
     return NextResponse.json(
-      { erro: `Limite de buscas atingido. Tente de novo em ${limite.esperarSegundos}s.` },
-      { status: 429, headers: { "Retry-After": String(limite.esperarSegundos) } },
+      {
+        erro: `Limite de buscas atingido. Tente de novo em ${limite.esperarSegundos}s.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limite.esperarSegundos) },
+      },
     );
   }
 
   const corpo = Entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
-    return NextResponse.json({ erro: "Informe nicho, cidade e estado." }, { status: 400 });
+    return NextResponse.json(
+      { erro: "Informe nicho, cidade e estado." },
+      { status: 400 },
+    );
   }
 
   const { categorias, cidade, uf, quantidade } = corpo.data;
   const local = `${cidade}, ${uf}`;
 
   try {
-    const porNicho = await Promise.all(categorias.map((c) => coletarTodasPaginas(c, local)));
+    const porNicho = await Promise.all(
+      categorias.map((c) => coletarTodasPaginas(c, local)),
+    );
     const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
-    return NextResponse.json({ leads: await montarLeads(negocios), origem: "places" });
+    return NextResponse.json({
+      leads: await montarLeads(negocios),
+      origem: "places",
+    });
   } catch (e) {
     if (!(e instanceof PlacesSemChave)) {
       const mensagem = e instanceof Error ? e.message : "Falha na busca";
@@ -109,22 +138,32 @@ export async function POST(request: Request) {
     // Acha bem menos — ver o comentário no topo de src/lib/osm.ts — mas é
     // dado verdadeiro, e vale mais que uma lista inventada.
     try {
-      const porNicho = await Promise.all(categorias.map((c) => buscarNegociosOSM(c, cidade, uf)));
+      const porNicho = await Promise.all(
+        categorias.map((c) => buscarNegociosOSM(c, cidade, uf)),
+      );
       const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
       if (negocios.length > 0) {
-        return NextResponse.json({ leads: await montarLeads(negocios), origem: "osm" });
+        return NextResponse.json({
+          leads: await montarLeads(negocios),
+          origem: "osm",
+        });
       }
     } catch (osmErro) {
-      if (osmErro instanceof CidadeNaoEncontrada || osmErro instanceof OverpassIndisponivel) {
+      if (
+        osmErro instanceof CidadeNaoEncontrada ||
+        osmErro instanceof OverpassIndisponivel
+      ) {
         return NextResponse.json({ erro: osmErro.message }, { status: 502 });
       }
     }
 
     // Última opção: dados de demonstração, sempre rotulados como tal.
-    const exemplos = deduplicar(categorias.flatMap((c) => negociosExemplo(c, cidade, uf))).slice(
-      0,
-      quantidade,
-    );
-    return NextResponse.json({ leads: await montarLeads(exemplos), origem: "exemplo" });
+    const exemplos = deduplicar(
+      categorias.flatMap((c) => negociosExemplo(c, cidade, uf)),
+    ).slice(0, quantidade);
+    return NextResponse.json({
+      leads: await montarLeads(exemplos),
+      origem: "exemplo",
+    });
   }
 }

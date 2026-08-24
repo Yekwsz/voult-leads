@@ -1,4 +1,5 @@
-export type ClassValue = string | number | null | undefined | false | ClassValue[];
+export type ClassValue =
+  string | number | null | undefined | false | ClassValue[];
 
 /** Concatena classes ignorando valores falsy. */
 export function cn(...inputs: ClassValue[]): string {
@@ -64,7 +65,12 @@ export const STAGGER = 0.07;
 export const TILT = 2;
 
 /** Mola padrão das interações de ponteiro. */
-export const SPRING = { type: "spring" as const, stiffness: 260, damping: 26, mass: 0.6 };
+export const SPRING = {
+  type: "spring" as const,
+  stiffness: 260,
+  damping: 26,
+  mass: 0.6,
+};
 
 /** Monta a URL do WhatsApp com mensagem pré-preenchida. */
 export function whatsappUrl(phone: string, message: string): string {

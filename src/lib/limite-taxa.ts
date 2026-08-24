@@ -12,15 +12,24 @@ const janelas = new Map<string, Janela>();
 /// Impede que o mapa cresça sem fim com IPs que nunca voltam.
 const MAX_CHAVES = 10_000;
 
-export type Limite = { permitido: boolean; restantes: number; esperarSegundos: number };
+export type Limite = {
+  permitido: boolean;
+  restantes: number;
+  esperarSegundos: number;
+};
 
-export function verificarLimite(chave: string, maximo: number, janelaMs: number): Limite {
+export function verificarLimite(
+  chave: string,
+  maximo: number,
+  janelaMs: number,
+): Limite {
   const agora = Date.now();
   const atual = janelas.get(chave);
 
   if (!atual || agora - atual.inicio >= janelaMs) {
     if (janelas.size >= MAX_CHAVES) {
-      for (const [k, v] of janelas) if (agora - v.inicio >= janelaMs) janelas.delete(k);
+      for (const [k, v] of janelas)
+        if (agora - v.inicio >= janelaMs) janelas.delete(k);
     }
     janelas.set(chave, { inicio: agora, contagem: 1 });
     return { permitido: true, restantes: maximo - 1, esperarSegundos: 0 };
@@ -35,7 +44,11 @@ export function verificarLimite(chave: string, maximo: number, janelaMs: number)
   }
 
   atual.contagem += 1;
-  return { permitido: true, restantes: maximo - atual.contagem, esperarSegundos: 0 };
+  return {
+    permitido: true,
+    restantes: maximo - atual.contagem,
+    esperarSegundos: 0,
+  };
 }
 
 /// Atrás da Vercel, o IP real é o primeiro item de x-forwarded-for.

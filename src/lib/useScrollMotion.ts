@@ -1,6 +1,12 @@
 "use client";
 
-import { useScroll, useSpring, useTransform, useVelocity, type MotionValue } from "framer-motion";
+import {
+  useScroll,
+  useSpring,
+  useTransform,
+  useVelocity,
+  type MotionValue,
+} from "framer-motion";
 
 /**
  * Inclinação a partir da VELOCIDADE do scroll.
@@ -13,9 +19,15 @@ import { useScroll, useSpring, useTransform, useVelocity, type MotionValue } fro
 export function useScrollSkew(max = 4): MotionValue<number> {
   const { scrollY } = useScroll();
   const velocity = useVelocity(scrollY);
-  const smooth = useSpring(velocity, { stiffness: 180, damping: 42, mass: 0.4 });
+  const smooth = useSpring(velocity, {
+    stiffness: 180,
+    damping: 42,
+    mass: 0.4,
+  });
 
-  return useTransform(smooth, [-2400, 0, 2400], [-max, 0, max], { clamp: true });
+  return useTransform(smooth, [-2400, 0, 2400], [-max, 0, max], {
+    clamp: true,
+  });
 }
 
 /** Velocidade suavizada crua, para quem precisa do número. */

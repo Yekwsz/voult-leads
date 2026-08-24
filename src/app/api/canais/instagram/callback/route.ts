@@ -1,7 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { lerConta, lerCredenciais, trocarCodigoPorToken } from "@/lib/instagram-oauth";
+import {
+  lerConta,
+  lerCredenciais,
+  trocarCodigoPorToken,
+} from "@/lib/instagram-oauth";
 
 function iguais(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -22,20 +26,26 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const origem = url.origin;
 
-  const erroMeta = url.searchParams.get("error_description") ?? url.searchParams.get("error");
+  const erroMeta =
+    url.searchParams.get("error_description") ?? url.searchParams.get("error");
   if (erroMeta) return voltarComErro(origem, erroMeta);
 
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  if (!code || !state) return voltarComErro(origem, "A Meta não devolveu código de autorização.");
+  if (!code || !state)
+    return voltarComErro(origem, "A Meta não devolveu código de autorização.");
 
   const guardado = (await cookies()).get("ig_state")?.value;
   if (!guardado || !iguais(guardado, state)) {
-    return voltarComErro(origem, "Verificação de segurança falhou. Tente conectar de novo.");
+    return voltarComErro(
+      origem,
+      "Verificação de segurança falhou. Tente conectar de novo.",
+    );
   }
 
   const cred = lerCredenciais();
-  if (!cred) return voltarComErro(origem, "Integração não configurada no servidor.");
+  if (!cred)
+    return voltarComErro(origem, "Integração não configurada no servidor.");
 
   try {
     const token = await trocarCodigoPorToken(cred, code);
@@ -43,7 +53,9 @@ export async function GET(request: Request) {
     // deixaria a interface dizendo "conectado" sobre nada.
     await lerConta(token);
 
-    const resposta = NextResponse.redirect(new URL("/?instagram=conectado", origem));
+    const resposta = NextResponse.redirect(
+      new URL("/?instagram=conectado", origem),
+    );
     resposta.cookies.set("ig_token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -54,6 +66,9 @@ export async function GET(request: Request) {
     resposta.cookies.delete("ig_state");
     return resposta;
   } catch (e) {
-    return voltarComErro(origem, e instanceof Error ? e.message : "Falha ao conectar.");
+    return voltarComErro(
+      origem,
+      e instanceof Error ? e.message : "Falha ao conectar.",
+    );
   }
 }

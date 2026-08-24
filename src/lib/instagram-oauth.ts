@@ -40,7 +40,10 @@ export function lerCredenciais(): CredenciaisInstagram | null {
   return { appId, appSecret, redirectUri };
 }
 
-export function urlDeAutorizacao(cred: CredenciaisInstagram, state: string): string {
+export function urlDeAutorizacao(
+  cred: CredenciaisInstagram,
+  state: string,
+): string {
   const params = new URLSearchParams({
     client_id: cred.appId,
     redirect_uri: cred.redirectUri,
@@ -51,7 +54,11 @@ export function urlDeAutorizacao(cred: CredenciaisInstagram, state: string): str
   return `${AUTORIZAR}?${params}`;
 }
 
-export type ContaInstagram = { id: string; username: string; nome: string | null };
+export type ContaInstagram = {
+  id: string;
+  username: string;
+  nome: string | null;
+};
 
 export async function trocarCodigoPorToken(
   cred: CredenciaisInstagram,
@@ -72,20 +79,29 @@ export async function trocarCodigoPorToken(
   });
 
   if (!resposta.ok) {
-    throw new Error(`A Meta recusou a troca do código (HTTP ${resposta.status}).`);
+    throw new Error(
+      `A Meta recusou a troca do código (HTTP ${resposta.status}).`,
+    );
   }
 
   const dados = (await resposta.json()) as { access_token?: string };
-  if (!dados.access_token) throw new Error("A Meta não devolveu token de acesso.");
+  if (!dados.access_token)
+    throw new Error("A Meta não devolveu token de acesso.");
   return dados.access_token;
 }
 
 export async function lerConta(token: string): Promise<ContaInstagram> {
   const url = `${GRAPH}/me?fields=id,username,name&access_token=${encodeURIComponent(token)}`;
   const resposta = await fetch(url);
-  if (!resposta.ok) throw new Error(`Não foi possível ler a conta (HTTP ${resposta.status}).`);
+  if (!resposta.ok)
+    throw new Error(`Não foi possível ler a conta (HTTP ${resposta.status}).`);
 
-  const dados = (await resposta.json()) as { id?: string; username?: string; name?: string };
-  if (!dados.id || !dados.username) throw new Error("Resposta da Meta sem id ou username.");
+  const dados = (await resposta.json()) as {
+    id?: string;
+    username?: string;
+    name?: string;
+  };
+  if (!dados.id || !dados.username)
+    throw new Error("Resposta da Meta sem id ou username.");
   return { id: dados.id, username: dados.username, nome: dados.name ?? null };
 }

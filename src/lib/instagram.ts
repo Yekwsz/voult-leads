@@ -39,7 +39,8 @@ const RESERVADOS = new Set([
   "sharer",
 ]);
 
-const PADRAO = /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:#!\/)?([A-Za-z0-9._]{1,30})(?:\/)?/gi;
+const PADRAO =
+  /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:#!\/)?([A-Za-z0-9._]{1,30})(?:\/)?/gi;
 
 function ehUsernamePlausivel(bruto: string): boolean {
   const u = bruto.toLowerCase();

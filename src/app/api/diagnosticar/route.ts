@@ -19,7 +19,10 @@ const SIMULTANEOS = 6;
 /// proteção anti-SSRF, sem teto ela vira ferramenta de varredura para terceiros.
 const LOTES_POR_HORA = 30;
 
-export type ItemDiagnostico = { diagnostico: Diagnostico; instagram: string | null };
+export type ItemDiagnostico = {
+  diagnostico: Diagnostico;
+  instagram: string | null;
+};
 
 export async function POST(request: Request) {
   const limite = verificarLimite(
@@ -29,14 +32,22 @@ export async function POST(request: Request) {
   );
   if (!limite.permitido) {
     return NextResponse.json(
-      { erro: `Limite de diagnósticos atingido. Tente de novo em ${limite.esperarSegundos}s.` },
-      { status: 429, headers: { "Retry-After": String(limite.esperarSegundos) } },
+      {
+        erro: `Limite de diagnósticos atingido. Tente de novo em ${limite.esperarSegundos}s.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limite.esperarSegundos) },
+      },
     );
   }
 
   const corpo = Entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
-    return NextResponse.json({ erro: "Nada para diagnosticar." }, { status: 400 });
+    return NextResponse.json(
+      { erro: "Nada para diagnosticar." },
+      { status: 400 },
+    );
   }
 
   const { negocios } = corpo.data;
@@ -44,7 +55,11 @@ export async function POST(request: Request) {
 
   for (let i = 0; i < negocios.length; i += SIMULTANEOS) {
     const lote = negocios.slice(i, i + SIMULTANEOS);
-    itens.push(...(await Promise.all(lote.map((n) => diagnosticarSite(n.placeId, n.site)))));
+    itens.push(
+      ...(await Promise.all(
+        lote.map((n) => diagnosticarSite(n.placeId, n.site)),
+      )),
+    );
   }
 
   return NextResponse.json({ itens });

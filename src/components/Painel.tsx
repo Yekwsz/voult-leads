@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { clienteNavegador } from "@/lib/supabase/navegador";
 import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
 import { ModalContato } from "./ModalContato";
@@ -65,7 +67,10 @@ function baixarCSV(leads: Lead[]) {
   URL.revokeObjectURL(url);
 }
 
-export function Painel() {
+type PainelProps = { email: string; nome: string };
+
+export function Painel({ email, nome }: PainelProps) {
+  const router = useRouter();
   const [vista, setVista] = useState<Vista>("dashboard");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [historico, setHistorico] = useState<RegistroHistorico[]>([]);
@@ -94,6 +99,14 @@ export function Painel() {
   function guardarLeads(novos: Lead[]) {
     setLeads(novos);
     salvarLeads(novos);
+  }
+
+  async function sair() {
+    await clienteNavegador().auth.signOut();
+    // `refresh` para o servidor reavaliar a sessão: sem ele o Next serve a
+    // página do cache e a pessoa continua vendo o painel depois de sair.
+    router.push("/entrar");
+    router.refresh();
   }
 
   function atualizarBusca(nova: Busca) {
@@ -315,11 +328,22 @@ export function Painel() {
             ))}
           </nav>
 
-          {leads.length > 0 && (
-            <span className="tabular hidden text-xs text-ink-3 sm:block">
-              {leads.length} leads
+          <div className="flex items-center gap-4">
+            {leads.length > 0 && (
+              <span className="tabular hidden text-xs text-ink-3 lg:block">
+                {leads.length} leads
+              </span>
+            )}
+            <span className="hidden max-w-[14rem] truncate text-xs text-ink-3 sm:block">
+              {nome || email}
             </span>
-          )}
+            <button
+              onClick={sair}
+              className="rounded-btn border border-white/10 px-3 py-1.5 text-xs text-ink-3 transition hover:border-white/25 hover:text-off"
+            >
+              Sair
+            </button>
+          </div>
         </div>
       </header>
 

@@ -13,7 +13,8 @@ const MAX_BYTES = 512 * 1024;
 function ehEnderecoPrivado(ip: string): boolean {
   if (ip.includes(":")) {
     const normalizado = ip.toLowerCase();
-    if (normalizado.startsWith("::ffff:")) return ehEnderecoPrivado(normalizado.slice(7));
+    if (normalizado.startsWith("::ffff:"))
+      return ehEnderecoPrivado(normalizado.slice(7));
     return (
       normalizado === "::1" ||
       normalizado === "::" ||
@@ -38,7 +39,10 @@ function ehEnderecoPrivado(ip: string): boolean {
 async function hostEhPublico(hostname: string): Promise<boolean> {
   try {
     const enderecos = await lookup(hostname, { all: true });
-    return enderecos.length > 0 && enderecos.every((e) => !ehEnderecoPrivado(e.address));
+    return (
+      enderecos.length > 0 &&
+      enderecos.every((e) => !ehEnderecoPrivado(e.address))
+    );
   } catch {
     return false;
   }
@@ -73,7 +77,9 @@ async function lerLimitado(resposta: Response): Promise<string> {
   }
 
   if (pedacos.length === 0) return "";
-  return new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(pedacos));
+  return new TextDecoder("utf-8", { fatal: false }).decode(
+    Buffer.concat(pedacos),
+  );
 }
 
 /// Segue redirecionamentos manualmente, revalidando o host a cada salto.
@@ -105,7 +111,8 @@ async function buscarSeguindoRedirects(
     if (!ehRedirect || !destino) return { resposta, urlFinal: url };
 
     const proxima = normalizarUrl(new URL(destino, url).href);
-    if (!proxima) throw new Error("Redirecionamento para protocolo não permitido");
+    if (!proxima)
+      throw new Error("Redirecionamento para protocolo não permitido");
     await resposta.body?.cancel().catch(() => {});
     url = proxima;
   }
@@ -116,9 +123,15 @@ async function buscarSeguindoRedirects(
 /// O diagnóstico devolve o @ junto porque já tem o HTML na mão — baixar o
 /// site duas vezes para o mesmo lead seria desperdício e mais uma
 /// requisição na porta de alguém.
-export type ResultadoDiagnostico = { diagnostico: Diagnostico; instagram: string | null };
+export type ResultadoDiagnostico = {
+  diagnostico: Diagnostico;
+  instagram: string | null;
+};
 
-export async function diagnosticarSite(placeId: string, site: string): Promise<ResultadoDiagnostico> {
+export async function diagnosticarSite(
+  placeId: string,
+  site: string,
+): Promise<ResultadoDiagnostico> {
   const base: Diagnostico = {
     placeId,
     alcancavel: false,
@@ -132,14 +145,18 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<R
   };
 
   const url = normalizarUrl(site);
-  if (!url) return { diagnostico: { ...base, erro: "URL inválida" }, instagram: null };
+  if (!url)
+    return { diagnostico: { ...base, erro: "URL inválida" }, instagram: null };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const inicio = Date.now();
 
   try {
-    const { resposta, urlFinal } = await buscarSeguindoRedirects(url, controller.signal);
+    const { resposta, urlFinal } = await buscarSeguindoRedirects(
+      url,
+      controller.signal,
+    );
     const html = await lerLimitado(resposta);
     const tempo = Date.now() - inicio;
 
@@ -151,7 +168,10 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<R
         temHttps: urlFinal.protocol === "https:",
         temViewport: /<meta[^>]+name=["']?viewport/i.test(html),
         temTitle: /<title[^>]*>\s*\S/i.test(html),
-        temMetaDescription: /<meta[^>]+name=["']?description["']?[^>]+content=["']\s*\S/i.test(html),
+        temMetaDescription:
+          /<meta[^>]+name=["']?description["']?[^>]+content=["']\s*\S/i.test(
+            html,
+          ),
         temWhatsapp: /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(html),
         erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
       },
@@ -161,12 +181,19 @@ export async function diagnosticarSite(placeId: string, site: string): Promise<R
     let motivo = "Não respondeu";
     if (e instanceof Error) {
       if (e.name === "AbortError") motivo = "Tempo esgotado";
-      else if (e.message.includes("público") || e.message.includes("Redirecionamento")) {
+      else if (
+        e.message.includes("público") ||
+        e.message.includes("Redirecionamento")
+      ) {
         motivo = e.message;
       }
     }
     return {
-      diagnostico: { ...base, tempoCarregamentoMs: Date.now() - inicio, erro: motivo },
+      diagnostico: {
+        ...base,
+        tempoCarregamentoMs: Date.now() - inicio,
+        erro: motivo,
+      },
       instagram: null,
     };
   } finally {

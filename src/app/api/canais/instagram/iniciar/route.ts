@@ -15,7 +15,9 @@ export async function GET(request: Request) {
     const motivo = encodeURIComponent(
       "Integração não configurada: faltam INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET e INSTAGRAM_REDIRECT_URI.",
     );
-    return NextResponse.redirect(new URL(`/?instagram=erro&motivo=${motivo}`, origem));
+    return NextResponse.redirect(
+      new URL(`/?instagram=erro&motivo=${motivo}`, origem),
+    );
   }
 
   const state = randomBytes(32).toString("base64url");

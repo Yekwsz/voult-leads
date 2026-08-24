@@ -22,7 +22,10 @@ export function pareceCelular(bruto: string | null): boolean {
   return semPais.length === 11 && semPais[2] === "9";
 }
 
-export function linkWhatsapp(telefone: string | null, mensagem: string): string | null {
+export function linkWhatsapp(
+  telefone: string | null,
+  mensagem: string,
+): string | null {
   const numero = normalizarTelefone(telefone);
   if (!numero) return null;
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
