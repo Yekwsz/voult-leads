@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { montarCanais } from "@/lib/canais";
-import { diagnosticarSite } from "@/lib/diagnostico";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
 import { verificarLimite } from "@/lib/limite-taxa";
@@ -26,7 +25,6 @@ const Entrada = z.object({
 
 /// Places (New) devolve no máximo 20 por página e 3 páginas por consulta.
 const MAX_PAGINAS = 3;
-const DIAGNOSTICOS_SIMULTANEOS = 6;
 
 /// Cada busca custa dinheiro real na Places API. Sem esse teto, quem
 /// descobrir a URL consegue esvaziar a cota do Google em minutos.
@@ -52,34 +50,27 @@ async function coletarTodasPaginas(
   return todos;
 }
 
-/// O diagnóstico é também o que descobre o @ do Instagram: ele já baixa o
-/// HTML do site, e é de lá que o perfil sai (ver src/lib/instagram.ts).
-async function montarLeads(negocios: Negocio[]): Promise<Lead[]> {
-  const leads: Lead[] = negocios.map((negocio) => ({
+/// ══════════════════════════════════════════════════════════════
+///  A BUSCA NÃO ESPERA O DIAGNÓSTICO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Antes, esta função abria o site de CADA lead antes de devolver
+///  qualquer coisa: em lotes de 6, com até 12s de espera por site. Dez
+///  sites davam 24 segundos de tela parada, e sessenta estouravam o
+///  `maxDuration` de 60s — a requisição morria no meio e a pessoa não
+///  recebia nada, nem os leads que já estavam prontos.
+///
+///  Agora a lista volta imediatamente com `diagnostico: null`, e o
+///  navegador pede o diagnóstico depois, em segundo plano, atualizando
+///  card por card. Os dados que importam para decidir contato (nome,
+///  telefone, se tem site) já vêm na primeira resposta.
+function montarLeads(negocios: Negocio[]): Lead[] {
+  return negocios.map((negocio) => ({
     negocio,
     diagnostico: null,
-    canais: {},
+    canais: montarCanais(negocio),
     anotacao: "",
   }));
-
-  const comSite = leads.filter((l) => l.negocio.site);
-
-  for (let i = 0; i < comSite.length; i += DIAGNOSTICOS_SIMULTANEOS) {
-    const lote = comSite.slice(i, i + DIAGNOSTICOS_SIMULTANEOS);
-    await Promise.all(
-      lote.map(async (lead) => {
-        const { diagnostico, instagram } = await diagnosticarSite(
-          lead.negocio.placeId,
-          lead.negocio.site!,
-        );
-        lead.diagnostico = diagnostico;
-        if (instagram) lead.negocio.instagram = instagram;
-      }),
-    );
-  }
-
-  for (const lead of leads) lead.canais = montarCanais(lead.negocio);
-  return leads;
 }
 
 /// O mesmo negócio aparece em nichos parecidos ("estética" e "clínica de
@@ -132,7 +123,7 @@ export async function POST(request: Request) {
     );
     const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
     return NextResponse.json({
-      leads: await montarLeads(negocios),
+      leads: montarLeads(negocios),
       origem: "places",
     });
   } catch (e) {
@@ -178,7 +169,7 @@ export async function POST(request: Request) {
       const negocios = deduplicar(encontrados).slice(0, quantidade);
       if (negocios.length > 0) {
         return NextResponse.json({
-          leads: await montarLeads(negocios),
+          leads: montarLeads(negocios),
           origem: "osm",
         });
       }
@@ -194,7 +185,7 @@ export async function POST(request: Request) {
       categorias.flatMap((c) => negociosExemplo(c, cidade, uf)),
     ).slice(0, quantidade);
     return NextResponse.json({
-      leads: await montarLeads(exemplos),
+      leads: montarLeads(exemplos),
       origem: "exemplo",
     });
   }

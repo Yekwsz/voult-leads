@@ -86,6 +86,8 @@ export function Painel({ email, nome }: PainelProps) {
     lead: Lead;
     canal: CanalId;
   } | null>(null);
+  /// Quantos sites ainda estão sendo abertos em segundo plano.
+  const [analisando, setAnalisando] = useState(0);
   const [soSemSite, setSoSemSite] = useState(false);
   const [escondeTratados, setEscondeTratados] = useState(false);
 
@@ -215,10 +217,78 @@ export function Painel({ email, nome }: PainelProps) {
       acrescentar(dados.leads);
       setOrigem(dados.origem);
       setVista("leads");
+      // Não espera: a lista já está na tela, o diagnóstico chega depois.
+      void diagnosticarEmSegundoPlano(dados.leads as Lead[]);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha na busca");
     } finally {
       setCarregando(false);
+    }
+  }
+
+  /// ══════════════════════════════════════════════════════════════
+  ///  DIAGNÓSTICO EM SEGUNDO PLANO
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  A busca devolve os leads na hora, sem abrir site nenhum. Aqui os
+  ///  sites são abertos em lotes pequenos, e cada lote que volta já
+  ///  atualiza os cards correspondentes.
+  ///
+  ///  Lotes de 8 e não todos de uma vez: a rota tem teto de 60 por
+  ///  chamada e 60 segundos de execução. Lote pequeno também faz o
+  ///  primeiro resultado aparecer em segundos em vez de no fim.
+  async function diagnosticarEmSegundoPlano(leadsParaAnalisar: Lead[]) {
+    const comSite = leadsParaAnalisar.filter((l) => l.negocio.site);
+    if (comSite.length === 0) return;
+
+    setAnalisando(comSite.length);
+
+    const TAMANHO_LOTE = 8;
+    for (let i = 0; i < comSite.length; i += TAMANHO_LOTE) {
+      const lote = comSite.slice(i, i + TAMANHO_LOTE);
+      try {
+        const resposta = await fetch("/api/diagnosticar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            negocios: lote.map((l) => ({
+              placeId: l.negocio.placeId,
+              site: l.negocio.site,
+            })),
+          }),
+        });
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro ?? "Falha no diagnóstico");
+
+        type Item = { diagnostico: Diagnostico; instagram: string | null };
+        const porId = new Map<string, Item>(
+          (dados.itens as Item[]).map((it) => [it.diagnostico.placeId, it]),
+        );
+
+        setLeads((atuais) => {
+          const atualizados = atuais.map((l) => {
+            const item = porId.get(l.negocio.placeId);
+            if (!item) return l;
+            const negocio = item.instagram
+              ? { ...l.negocio, instagram: item.instagram }
+              : l.negocio;
+            return {
+              ...l,
+              negocio,
+              diagnostico: item.diagnostico,
+              canais: montarCanais(negocio, l.canais),
+            };
+          });
+          salvarLeads(atualizados);
+          return atualizados;
+        });
+      } catch (e) {
+        // Um lote que falha não interrompe os seguintes: o lead fica sem
+        // diagnóstico, mas continua contatável pelo telefone que já veio.
+        console.warn("Lote de diagnóstico falhou:", e);
+      } finally {
+        setAnalisando((n) => Math.max(0, n - lote.length));
+      }
     }
   }
 
@@ -232,52 +302,7 @@ export function Painel({ email, nome }: PainelProps) {
     }));
     acrescentar(novos);
     setVista("leads");
-
-    const comSite = novos.filter((l) => l.negocio.site);
-    if (comSite.length === 0) return;
-
-    setCarregando(true);
-    try {
-      const resposta = await fetch("/api/diagnosticar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          negocios: comSite.map((l) => ({
-            placeId: l.negocio.placeId,
-            site: l.negocio.site,
-          })),
-        }),
-      });
-      const dados = await resposta.json();
-      if (!resposta.ok) throw new Error(dados.erro ?? "Falha no diagnóstico");
-
-      type Item = { diagnostico: Diagnostico; instagram: string | null };
-      const porId = new Map<string, Item>(
-        (dados.itens as Item[]).map((i) => [i.diagnostico.placeId, i]),
-      );
-
-      setLeads((atuais) => {
-        const atualizados = atuais.map((l) => {
-          const item = porId.get(l.negocio.placeId);
-          if (!item) return l;
-          const negocio = item.instagram
-            ? { ...l.negocio, instagram: item.instagram }
-            : l.negocio;
-          return {
-            ...l,
-            negocio,
-            diagnostico: item.diagnostico,
-            canais: montarCanais(negocio, l.canais),
-          };
-        });
-        salvarLeads(atualizados);
-        return atualizados;
-      });
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha no diagnóstico");
-    } finally {
-      setCarregando(false);
-    }
+    void diagnosticarEmSegundoPlano(novos);
   }
 
   const visiveis = useMemo(() => {
@@ -555,6 +580,15 @@ export function Painel({ email, nome }: PainelProps) {
                 <h1 className="text-3xl font-light tracking-tight">Leads</h1>
                 <span className="tabular text-sm text-ink-3">
                   {visiveis.length} de {leads.length}
+                </span>
+                <span className="text-sm text-ink-3">
+                  {analisando > 0 && (
+                    <span className="flex items-center gap-2 text-accent-lit">
+                      <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-accent-lit" />
+                      analisando {analisando}{" "}
+                      {analisando === 1 ? "site" : "sites"}
+                    </span>
+                  )}
                 </span>
                 <span className="flex-1" />
                 <button
