@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { CardLead } from "./CardLead";
+import { GlassField } from "./ui/GlassField";
 import { ModalContato } from "./ModalContato";
 import { ModalImportar } from "./ModalImportar";
 import { VoultMark } from "./VoultMark";
@@ -24,9 +26,24 @@ import {
 import type { Busca, Config } from "@/lib/armazenamento";
 import { atendeAlvo, montarCanais } from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
-import type { CanalId, Diagnostico, Lead, Negocio, RegistroHistorico, StatusCanal } from "@/lib/tipos";
+import { DUR, EASE_GLASS } from "@/lib/utils";
+import type {
+  CanalId,
+  Diagnostico,
+  Lead,
+  Negocio,
+  RegistroHistorico,
+  StatusCanal,
+} from "@/lib/tipos";
 
-const VISTAS = ["dashboard", "gerar", "leads", "historico", "canais", "config"] as const;
+const VISTAS = [
+  "dashboard",
+  "gerar",
+  "leads",
+  "historico",
+  "canais",
+  "config",
+] as const;
 type Vista = (typeof VISTAS)[number];
 
 const VISTA_LABEL: Record<Vista, string> = {
@@ -56,9 +73,14 @@ export function Painel() {
   const [config, setConfig] = useState<Config>(CONFIG_VAZIA);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [origem, setOrigem] = useState<"places" | "osm" | "exemplo" | null>(null);
+  const [origem, setOrigem] = useState<"places" | "osm" | "exemplo" | null>(
+    null,
+  );
   const [importando, setImportando] = useState(false);
-  const [prospectando, setProspectando] = useState<{ lead: Lead; canal: CanalId } | null>(null);
+  const [prospectando, setProspectando] = useState<{
+    lead: Lead;
+    canal: CanalId;
+  } | null>(null);
   const [soSemSite, setSoSemSite] = useState(false);
   const [escondeTratados, setEscondeTratados] = useState(false);
 
@@ -144,8 +166,10 @@ export function Painel() {
     salvarHistorico(novoHistorico);
   }
 
-  async function buscar() {
-    if (busca.nichos.length === 0 || !busca.cidade.trim() || !busca.uf) {
+  /// Os nichos vêm da tela, não do estado guardado: quem digitou e clicou
+  /// direto em Buscar tem o texto pendente incluído por GerarLista.
+  async function buscar(nichos: string[]) {
+    if (nichos.length === 0 || !busca.cidade.trim() || !busca.uf) {
       setErro("Escolha ao menos um nicho, a cidade e o estado.");
       return;
     }
@@ -156,7 +180,7 @@ export function Painel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          categorias: busca.nichos,
+          categorias: nichos,
           cidade: busca.cidade,
           uf: busca.uf,
           quantidade: busca.quantidade,
@@ -194,7 +218,10 @@ export function Painel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          negocios: comSite.map((l) => ({ placeId: l.negocio.placeId, site: l.negocio.site })),
+          negocios: comSite.map((l) => ({
+            placeId: l.negocio.placeId,
+            site: l.negocio.site,
+          })),
         }),
       });
       const dados = await resposta.json();
@@ -209,7 +236,9 @@ export function Painel() {
         const atualizados = atuais.map((l) => {
           const item = porId.get(l.negocio.placeId);
           if (!item) return l;
-          const negocio = item.instagram ? { ...l.negocio, instagram: item.instagram } : l.negocio;
+          const negocio = item.instagram
+            ? { ...l.negocio, instagram: item.instagram }
+            : l.negocio;
           return {
             ...l,
             negocio,
@@ -232,7 +261,9 @@ export function Painel() {
       if (!atendeAlvo(lead, busca.alvo)) return false;
       if (soSemSite && lead.negocio.site) return false;
       if (escondeTratados) {
-        const algum = Object.values(lead.canais).some((c) => c.status !== "nao_contatado");
+        const algum = Object.values(lead.canais).some(
+          (c) => c.status !== "nao_contatado",
+        );
         if (algum) return false;
       }
       return true;
@@ -246,212 +277,284 @@ export function Painel() {
   ).length;
 
   return (
-    <div className="min-h-full">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-graphite/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
+    <div className="relative min-h-full">
+      {/* O campo é o que dá matéria ao vidro: sobre cor chapada não existe
+          painel translúcido, existe retângulo. Pintado uma vez, sem loop. */}
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <GlassField spacing={30} cores={3} />
+        <div
+          aria-hidden="true"
+          className="absolute -top-40 left-1/2 h-[42rem] w-[42rem] -translate-x-1/2 rounded-full opacity-[0.14] blur-[130px]"
+          style={{
+            background:
+              "radial-gradient(circle, var(--accent-lit), transparent 68%)",
+          }}
+        />
+      </div>
+
+      <header className="glass glass-d sticky top-0 z-40 border-x-0 border-t-0 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5 sm:px-8">
           <span className="flex items-center gap-3">
-            <VoultMark className="h-6 text-accent" title="VOULT" />
-            <span className="wordmark text-[0.9375rem] leading-none">Voult</span>
-            <span className="h-4 w-px bg-white/15" />
+            <VoultMark className="h-[1.375rem] text-accent" title="VOULT" />
+            <span className="wordmark text-[0.875rem] leading-none">Voult</span>
+            <span className="h-3.5 w-px bg-white/15" />
             <span className="text-sm text-ink-3">Leads</span>
           </span>
 
-          <nav className="flex flex-wrap gap-1">
+          <nav className="-mx-1 flex flex-1 flex-wrap items-center gap-0.5">
             {VISTAS.map((v) => (
               <button
                 key={v}
                 onClick={() => setVista(v)}
-                className={`rounded-btn px-3 py-1.5 text-sm transition ${
-                  vista === v ? "bg-white/10 text-off" : "text-ink-3 hover:text-off"
-                }`}
+                className="relative rounded-btn px-3 py-1.5 text-sm transition-colors duration-200"
               >
-                {VISTA_LABEL[v]}
+                {/* A pastilha desliza entre as abas em vez de piscar em
+                    cada uma: o olho acompanha o movimento e entende que é
+                    o mesmo lugar mudando de conteúdo. */}
+                {vista === v && (
+                  <motion.span
+                    layoutId="aba-ativa"
+                    className="absolute inset-0 rounded-btn bg-white/[0.09]"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  />
+                )}
+                <span
+                  className={`relative ${vista === v ? "text-off" : "text-ink-3"}`}
+                >
+                  {VISTA_LABEL[v]}
+                </span>
               </button>
             ))}
           </nav>
+
+          {leads.length > 0 && (
+            <span className="tabular hidden text-xs text-ink-3 sm:block">
+              {leads.length} leads
+            </span>
+          )}
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
         {erro && (
-          <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">{erro}</div>
+          <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">
+            {erro}
+          </div>
         )}
 
         {origem === "osm" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
-            Empresas reais do <strong className="text-off">OpenStreetMap</strong> — de graça, sem
-            chave. A cobertura é bem menor que a do Google: muitos negócios não estão mapeados e a
-            maioria não tem telefone cadastrado. Para volume, configure
-            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">GOOGLE_PLACES_API_KEY</code>.
+            Empresas reais do{" "}
+            <strong className="text-off">OpenStreetMap</strong> — de graça, sem
+            chave. A cobertura é bem menor que a do Google: muitos negócios não
+            estão mapeados e a maioria não tem telefone cadastrado. Para volume,
+            configure
+            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">
+              GOOGLE_PLACES_API_KEY
+            </code>
+            .
           </div>
         )}
 
         {origem === "exemplo" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-warn bg-warn/8 px-4 py-3 text-sm text-warn">
-            Dados de demonstração — inventados, telefones inválidos. Nem o Google nem o
-            OpenStreetMap devolveram resultado para esta busca.
+            Dados de demonstração — inventados, telefones inválidos. Nem o
+            Google nem o OpenStreetMap devolveram resultado para esta busca.
           </div>
         )}
 
-        {vista === "dashboard" && (
-          <section>
-            <h1 className="text-3xl font-light tracking-tight sm:text-4xl">
-              Encontrar, filtrar, contatar
-              <span className="text-accent">.</span>
-            </h1>
-            <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-2">
-              Escolha o nicho e a região, veja quem tem site com problema ou nenhum site, e abra a
-              conversa pelo canal que aquele negócio realmente tem.
-            </p>
+        {/* A troca de `key` faz o React remontar: a vista nova entra com
+            fade e sobe 8px.
 
-            <dl className="mt-10 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-4">
-              {(
-                [
-                  ["Leads na lista", leads.length],
-                  ["Com WhatsApp", comWhats],
-                  ["Com Instagram", comInsta],
-                  ["Já tratados", tratados],
-                ] as const
-              ).map(([rotulo, valor]) => (
-                <div key={rotulo} className="bg-graphite-2 px-5 py-6">
-                  <dt className="text-label text-ink-3 uppercase">{rotulo}</dt>
-                  <dd className="tabular mt-2 text-2xl font-light">{valor}</dd>
-                </div>
-              ))}
-            </dl>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <button
-                onClick={() => setVista("gerar")}
-                className="rounded-btn bg-accent-cta px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep"
-              >
-                Gerar lista
-              </button>
-              <button
-                onClick={() => setImportando(true)}
-                className="rounded-btn border border-white/15 px-6 py-3 text-sm text-ink-2 transition hover:border-white/25 hover:text-off"
-              >
-                Importar lista
-              </button>
-            </div>
-
-            <div className="mt-10">
-              <h2 className="text-label text-ink-3 uppercase">Canais conectados</h2>
-              <ul className="mt-3 space-y-2 text-sm">
-                <li className="flex items-center gap-2">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${config.whatsappProprio ? "bg-ok" : "bg-ink-3"}`}
-                  />
-                  WhatsApp —{" "}
-                  <span className="text-ink-3">
-                    {config.whatsappProprio ? "número configurado" : "não configurado"}
-                  </span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${config.instagramUsername ? "bg-ok" : "bg-ink-3"}`}
-                  />
-                  Instagram —{" "}
-                  <span className="text-ink-3">
-                    {config.instagramUsername ? `@${config.instagramUsername}` : "não conectado"}
-                  </span>
-                </li>
-              </ul>
-            </div>
-          </section>
-        )}
-
-        {vista === "gerar" && (
-          <GerarLista
-            busca={busca}
-            carregando={carregando}
-            onMudar={atualizarBusca}
-            onBuscar={buscar}
-            onImportar={() => setImportando(true)}
-          />
-        )}
-
-        {vista === "leads" && (
-          <section>
-            <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 pb-4">
-              <h1 className="text-xl font-medium">Leads</h1>
-              <span className="tabular text-sm text-ink-3">
-                {visiveis.length} de {leads.length}
-              </span>
-              <span className="flex-1" />
-              <button
-                onClick={() => setSoSemSite((v) => !v)}
-                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                  soSemSite
-                    ? "border-accent bg-accent/12"
-                    : "border-white/10 text-ink-3 hover:text-off"
-                }`}
-              >
-                Só sem site
-              </button>
-              <button
-                onClick={() => setEscondeTratados((v) => !v)}
-                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                  escondeTratados
-                    ? "border-accent bg-accent/12"
-                    : "border-white/10 text-ink-3 hover:text-off"
-                }`}
-              >
-                Esconder tratados
-              </button>
-              {leads.length > 0 && (
-                <button
-                  onClick={() => baixarCSV(leads)}
-                  className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
-                >
-                  Exportar CSV
-                </button>
-              )}
-            </div>
-
-            {visiveis.length === 0 ? (
-              <p className="py-16 text-center text-sm text-ink-3">
-                {leads.length === 0
-                  ? "Nenhum lead ainda. Gere uma lista ou importe a sua."
-                  : "Nenhum lead com os filtros atuais."}
+            Aqui havia um <AnimatePresence mode="wait"> para a vista antiga
+            sair antes de a nova entrar. Ele SEGURAVA a antiga e nunca
+            montava a próxima — clicar numa aba parecia não fazer nada, e a
+            tela só trocava quando outra coisa forçava re-render (abrir um
+            modal, por exemplo). Não reintroduzir sem testar a troca de aba
+            clicando de verdade. */}
+        <motion.div
+          key={vista}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: DUR.state, ease: EASE_GLASS }}
+        >
+          {vista === "dashboard" && (
+            <section>
+              <h1 className="text-3xl font-light tracking-tight sm:text-4xl">
+                Encontrar, filtrar, contatar
+                <span className="text-accent">.</span>
+              </h1>
+              <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-2">
+                Escolha o nicho e a região, veja quem tem site com problema ou
+                nenhum site, e abra a conversa pelo canal que aquele negócio
+                realmente tem.
               </p>
-            ) : (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {visiveis.map((lead) => (
-                    <CardLead
-                      key={lead.negocio.placeId}
-                      lead={lead}
-                      onProspectar={(canal) => setProspectando({ lead, canal })}
+
+              <dl className="mt-10 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-4">
+                {(
+                  [
+                    ["Leads na lista", leads.length],
+                    ["Com WhatsApp", comWhats],
+                    ["Com Instagram", comInsta],
+                    ["Já tratados", tratados],
+                  ] as const
+                ).map(([rotulo, valor]) => (
+                  <div key={rotulo} className="bg-graphite-2 px-5 py-6">
+                    <dt className="text-label text-ink-3 uppercase">
+                      {rotulo}
+                    </dt>
+                    <dd className="tabular mt-2 text-2xl font-light">
+                      {valor}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="mt-8 flex flex-wrap gap-3">
+                <button
+                  onClick={() => setVista("gerar")}
+                  className="rounded-btn bg-accent-cta px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep"
+                >
+                  Gerar lista
+                </button>
+                <button
+                  onClick={() => setImportando(true)}
+                  className="rounded-btn border border-white/15 px-6 py-3 text-sm text-ink-2 transition hover:border-white/25 hover:text-off"
+                >
+                  Importar lista
+                </button>
+              </div>
+
+              <div className="mt-10">
+                <h2 className="text-label text-ink-3 uppercase">
+                  Canais conectados
+                </h2>
+                <ul className="mt-3 space-y-2 text-sm">
+                  <li className="flex items-center gap-2">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${config.whatsappProprio ? "bg-ok" : "bg-ink-3"}`}
                     />
-                  ))}
-                </div>
+                    WhatsApp —{" "}
+                    <span className="text-ink-3">
+                      {config.whatsappProprio
+                        ? "número configurado"
+                        : "não configurado"}
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${config.instagramUsername ? "bg-ok" : "bg-ink-3"}`}
+                    />
+                    Instagram —{" "}
+                    <span className="text-ink-3">
+                      {config.instagramUsername
+                        ? `@${config.instagramUsername}`
+                        : "não conectado"}
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+          )}
 
-                {/* A licença ODbL do OpenStreetMap exige crédito visível. */}
-                {origem === "osm" && (
-                  <p className="mt-8 text-xs text-ink-3">
-                    Dados ©{" "}
-                    <a
-                      href="https://www.openstreetmap.org/copyright"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline transition hover:text-off"
-                    >
-                      colaboradores do OpenStreetMap
-                    </a>
-                    , sob licença ODbL.
-                  </p>
+          {vista === "gerar" && (
+            <GerarLista
+              busca={busca}
+              carregando={carregando}
+              onMudar={atualizarBusca}
+              onBuscar={buscar}
+              onImportar={() => setImportando(true)}
+            />
+          )}
+
+          {vista === "leads" && (
+            <section>
+              <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 pb-4">
+                <h1 className="text-xl font-medium">Leads</h1>
+                <span className="tabular text-sm text-ink-3">
+                  {visiveis.length} de {leads.length}
+                </span>
+                <span className="flex-1" />
+                <button
+                  onClick={() => setSoSemSite((v) => !v)}
+                  className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                    soSemSite
+                      ? "border-accent bg-accent/12"
+                      : "border-white/10 text-ink-3 hover:text-off"
+                  }`}
+                >
+                  Só sem site
+                </button>
+                <button
+                  onClick={() => setEscondeTratados((v) => !v)}
+                  className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                    escondeTratados
+                      ? "border-accent bg-accent/12"
+                      : "border-white/10 text-ink-3 hover:text-off"
+                  }`}
+                >
+                  Esconder tratados
+                </button>
+                {leads.length > 0 && (
+                  <button
+                    onClick={() => baixarCSV(leads)}
+                    className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+                  >
+                    Exportar CSV
+                  </button>
                 )}
-              </>
-            )}
-          </section>
-        )}
+              </div>
 
-        {vista === "historico" && <Historico registros={historico} />}
+              {visiveis.length === 0 ? (
+                <p className="py-16 text-center text-sm text-ink-3">
+                  {leads.length === 0
+                    ? "Nenhum lead ainda. Gere uma lista ou importe a sua."
+                    : "Nenhum lead com os filtros atuais."}
+                </p>
+              ) : (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {visiveis.map((lead) => (
+                      <CardLead
+                        key={lead.negocio.placeId}
+                        lead={lead}
+                        onProspectar={(canal) =>
+                          setProspectando({ lead, canal })
+                        }
+                      />
+                    ))}
+                  </div>
 
-        {vista === "canais" && <Canais config={config} onMudar={atualizarConfig} />}
+                  {/* A licença ODbL do OpenStreetMap exige crédito visível. */}
+                  {origem === "osm" && (
+                    <p className="mt-8 text-xs text-ink-3">
+                      Dados ©{" "}
+                      <a
+                        href="https://www.openstreetmap.org/copyright"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline transition hover:text-off"
+                      >
+                        colaboradores do OpenStreetMap
+                      </a>
+                      , sob licença ODbL.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
 
-        {vista === "config" && <Configuracoes config={config} onMudar={atualizarConfig} />}
+          {vista === "historico" && <Historico registros={historico} />}
+
+          {vista === "canais" && (
+            <Canais config={config} onMudar={atualizarConfig} />
+          )}
+
+          {vista === "config" && (
+            <Configuracoes config={config} onMudar={atualizarConfig} />
+          )}
+        </motion.div>
       </main>
 
       {importando && (
@@ -470,7 +573,11 @@ export function Painel() {
           remetente={config.remetente}
           onFechar={() => setProspectando(null)}
           onContatado={(canal) => {
-            marcarCanal(prospectando.lead.negocio.placeId, canal, "contato_iniciado");
+            marcarCanal(
+              prospectando.lead.negocio.placeId,
+              canal,
+              "contato_iniciado",
+            );
             setProspectando(null);
           }}
         />
