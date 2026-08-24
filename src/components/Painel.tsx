@@ -56,7 +56,7 @@ export function Painel() {
   const [config, setConfig] = useState<Config>(CONFIG_VAZIA);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [origem, setOrigem] = useState<"places" | "exemplo" | null>(null);
+  const [origem, setOrigem] = useState<"places" | "osm" | "exemplo" | null>(null);
   const [importando, setImportando] = useState(false);
   const [prospectando, setProspectando] = useState<{ lead: Lead; canal: CanalId } | null>(null);
   const [soSemSite, setSoSemSite] = useState(false);
@@ -277,11 +277,19 @@ export function Painel() {
           <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">{erro}</div>
         )}
 
+        {origem === "osm" && vista === "leads" && (
+          <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
+            Empresas reais do <strong className="text-off">OpenStreetMap</strong> — de graça, sem
+            chave. A cobertura é bem menor que a do Google: muitos negócios não estão mapeados e a
+            maioria não tem telefone cadastrado. Para volume, configure
+            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">GOOGLE_PLACES_API_KEY</code>.
+          </div>
+        )}
+
         {origem === "exemplo" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-warn bg-warn/8 px-4 py-3 text-sm text-warn">
-            Dados de demonstração — inventados, telefones inválidos. Configure
-            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">GOOGLE_PLACES_API_KEY</code>
-            para buscar negócios de verdade, ou use “Importar lista”.
+            Dados de demonstração — inventados, telefones inválidos. Nem o Google nem o
+            OpenStreetMap devolveram resultado para esta busca.
           </div>
         )}
 
@@ -408,15 +416,33 @@ export function Painel() {
                   : "Nenhum lead com os filtros atuais."}
               </p>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visiveis.map((lead) => (
-                  <CardLead
-                    key={lead.negocio.placeId}
-                    lead={lead}
-                    onProspectar={(canal) => setProspectando({ lead, canal })}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {visiveis.map((lead) => (
+                    <CardLead
+                      key={lead.negocio.placeId}
+                      lead={lead}
+                      onProspectar={(canal) => setProspectando({ lead, canal })}
+                    />
+                  ))}
+                </div>
+
+                {/* A licença ODbL do OpenStreetMap exige crédito visível. */}
+                {origem === "osm" && (
+                  <p className="mt-8 text-xs text-ink-3">
+                    Dados ©{" "}
+                    <a
+                      href="https://www.openstreetmap.org/copyright"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline transition hover:text-off"
+                    >
+                      colaboradores do OpenStreetMap
+                    </a>
+                    , sob licença ODbL.
+                  </p>
+                )}
+              </>
             )}
           </section>
         )}

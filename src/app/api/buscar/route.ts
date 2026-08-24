@@ -5,6 +5,7 @@ import { diagnosticarSite } from "@/lib/diagnostico";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
 import { ipDaRequisicao, verificarLimite } from "@/lib/limite-taxa";
+import { CidadeNaoEncontrada, OverpassIndisponivel, buscarNegociosOSM } from "@/lib/osm";
 import { PlacesSemChave, buscarNegocios } from "@/lib/places";
 import type { Lead, Negocio } from "@/lib/tipos";
 
@@ -99,14 +100,31 @@ export async function POST(request: Request) {
     const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
     return NextResponse.json({ leads: await montarLeads(negocios), origem: "places" });
   } catch (e) {
-    if (e instanceof PlacesSemChave) {
-      const exemplos = deduplicar(categorias.flatMap((c) => negociosExemplo(c, cidade, uf))).slice(
-        0,
-        quantidade,
-      );
-      return NextResponse.json({ leads: await montarLeads(exemplos), origem: "exemplo" });
+    if (!(e instanceof PlacesSemChave)) {
+      const mensagem = e instanceof Error ? e.message : "Falha na busca";
+      return NextResponse.json({ erro: mensagem }, { status: 502 });
     }
-    const mensagem = e instanceof Error ? e.message : "Falha na busca";
-    return NextResponse.json({ erro: mensagem }, { status: 502 });
+
+    // Sem chave do Google, o OpenStreetMap devolve empresas REAIS de graça.
+    // Acha bem menos — ver o comentário no topo de src/lib/osm.ts — mas é
+    // dado verdadeiro, e vale mais que uma lista inventada.
+    try {
+      const porNicho = await Promise.all(categorias.map((c) => buscarNegociosOSM(c, cidade, uf)));
+      const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
+      if (negocios.length > 0) {
+        return NextResponse.json({ leads: await montarLeads(negocios), origem: "osm" });
+      }
+    } catch (osmErro) {
+      if (osmErro instanceof CidadeNaoEncontrada || osmErro instanceof OverpassIndisponivel) {
+        return NextResponse.json({ erro: osmErro.message }, { status: 502 });
+      }
+    }
+
+    // Última opção: dados de demonstração, sempre rotulados como tal.
+    const exemplos = deduplicar(categorias.flatMap((c) => negociosExemplo(c, cidade, uf))).slice(
+      0,
+      quantidade,
+    );
+    return NextResponse.json({ leads: await montarLeads(exemplos), origem: "exemplo" });
   }
 }
