@@ -114,7 +114,7 @@ export function GerarLista({
                 adicionar(digitado);
               }
             }}
-            placeholder="Ex: clínicas de estética — Enter para somar outro"
+            placeholder="Ex: clínicas de estética (Enter para somar outro)"
             className="campo w-full"
           />
 
@@ -173,7 +173,7 @@ export function GerarLista({
               onChange={(e) => onMudar({ ...busca, uf: e.target.value })}
               className="campo w-full"
             >
-              <option value="">—</option>
+              <option value="">Estado</option>
               {UFS.map((u) => (
                 <option key={u.sigla} value={u.sigla}>
                   {u.sigla}

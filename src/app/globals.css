@@ -13,6 +13,26 @@
    triplos continuam em tokens.css porque o arquivo é cópia literal do
    site: manter os dois idênticos vale mais que enxugar este.
    ═══════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════
+   OS TOKENS --ink SÃO PARA FUNDO CLARO. AQUI O FUNDO É ESCURO.
+
+   Em tokens.css, `--ink`, `--ink-2` e `--ink-3` estão sob o título
+   "Texto sobre claro": o site alterna seções claras e escuras, e essa
+   família serve às claras.
+
+   Este painel é escuro do começo ao fim. Usar `--ink-2` (#4c4f57) sobre
+   grafite (#101114) dá contraste de 2,2:1, abaixo de qualquer mínimo
+   legível. Foi exatamente o que apareceu como "não dá pra ler" na aba
+   Canais.
+
+   Então a família é redefinida para fundo escuro, mantendo os nomes.
+   Quem reaproveitar isto num fundo claro precisa desfazer este bloco.
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  --ink-2: #b4b8c0;
+  --ink-3: #8c909a;
+}
+
 @theme inline {
   --color-off: var(--off);
   --color-off-2: var(--off-2);
@@ -303,6 +323,37 @@
       var(--accent-lit) 78%,
       transparent
     );
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     PAINEL SEM VIDRO — o que a lista de leads usa
+
+     `backdrop-filter` é caro por ELEMENTO: o navegador precisa
+     rasterizar de novo tudo que está atrás de cada painel. O próprio
+     site da VOULT registra a medição: dez painéis de vidro custaram
+     25 fps e 62 de 87 quadros perdidos no scroll.
+
+     Uma busca traz até 60 leads. Sessenta painéis de vidro na mesma
+     tela é ordem de grandeza acima do que derrubou o site.
+
+     Então o vidro fica só onde é poucos e grandes (cabeçalho, painel
+     do topo, cartões de canal) e a lista usa isto: mesma borda, mesmo
+     brilho interno, mesma cor. A diferença visual é quase nenhuma
+     porque atrás do card há fundo escuro, não conteúdo — não há o que
+     desfocar. A diferença de fluidez é a tela inteira.
+     ═══════════════════════════════════════════════════════ */
+  .painel {
+    background-color: var(--graphite-2);
+    border: 1px solid var(--glass-d-brd);
+    border-radius: 20px;
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.14),
+      0 20px 50px -35px rgba(0, 0, 0, 0.9);
+    transition: border-color 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .painel:hover {
+    border-color: rgba(255, 255, 255, 0.2);
   }
 
   /* Campo de formulário: filete, não caixa. */

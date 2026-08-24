@@ -1,6 +1,5 @@
 "use client";
 
-import { GlassCard } from "./ui/GlassCard";
 import { canaisDisponiveis } from "@/lib/canais";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
 import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
@@ -18,7 +17,10 @@ export function CardLead({ lead, onProspectar }: Props) {
   const tempo = lead.diagnostico?.tempoCarregamentoMs;
 
   return (
-    <GlassCard tone="dark" className="p-6">
+    // `.painel` no lugar de <GlassCard>: uma busca traz até 60 cards, e
+    // 60 backdrop-filter na mesma tela derrubam o quadro. Ver o comentário
+    // sobre `.painel` em globals.css.
+    <article className="painel flex flex-col p-6">
       <div className="flex-1">
         <h3 className="text-[0.9375rem] leading-snug font-medium">
           {lead.negocio.nome}
@@ -26,7 +28,7 @@ export function CardLead({ lead, onProspectar }: Props) {
 
         <p className="mt-1.5 text-sm text-ink-3">
           {lead.negocio.categoria} · {lead.negocio.cidade}
-          {lead.negocio.uf && ` — ${lead.negocio.uf}`}
+          {lead.negocio.uf && `, ${lead.negocio.uf}`}
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
@@ -98,6 +100,6 @@ export function CardLead({ lead, onProspectar }: Props) {
           })}
         </div>
       )}
-    </GlassCard>
+    </article>
   );
 }

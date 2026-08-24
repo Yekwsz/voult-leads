@@ -44,7 +44,7 @@ export function Configuracoes({ config, onMudar }: Props) {
         <h1 className="text-3xl font-light tracking-tight">Configurações</h1>
       </div>
 
-      <div className="glass glass-d rounded-card p-7">
+      <div className="painel p-7">
         <h2 className="text-base font-medium">Quem assina</h2>
         <p className="mt-1 text-sm text-ink-3">
           Substitui <code className="text-xs">{"{remetente}"}</code> em toda
@@ -58,7 +58,7 @@ export function Configuracoes({ config, onMudar }: Props) {
         />
       </div>
 
-      <div className="glass glass-d rounded-card p-7">
+      <div className="painel p-7">
         <h2 className="text-base font-medium">Canal preferencial</h2>
         <p className="mt-1 text-sm text-ink-3">
           Quando um lead tem os dois canais, qual abrir primeiro.
@@ -80,7 +80,7 @@ export function Configuracoes({ config, onMudar }: Props) {
         </div>
       </div>
 
-      <div className="glass glass-d rounded-card p-7">
+      <div className="painel p-7">
         <h2 className="text-base font-medium">Mensagens por canal</h2>
         <p className="mt-1 text-sm text-ink-3">
           Cada modelo é sugerido conforme o problema encontrado no lead. Editar
@@ -107,7 +107,7 @@ export function Configuracoes({ config, onMudar }: Props) {
           Variáveis: {VARIAVEIS.join(" · ")}
           <br />
           <code className="text-xs">{"{nome_responsavel}"}</code> só é
-          preenchido quando você anota o nome à mão — nem o Google nem o site
+          preenchido quando você anota o nome à mão. Nem o Google nem o site
           trazem isso de forma confiável, e chutar o nome de uma pessoa na
           primeira mensagem queima o contato.
         </p>

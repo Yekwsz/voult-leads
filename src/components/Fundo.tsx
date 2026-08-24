@@ -23,7 +23,7 @@ export function Fundo() {
       <GlassField spacing={28} cores={3} />
 
       <div
-        className="absolute -top-56 left-1/3 h-[46rem] w-[46rem] -translate-x-1/2 rounded-full opacity-[0.16] blur-[140px]"
+        className="absolute -top-56 left-1/3 h-[46rem] w-[46rem] -translate-x-1/2 rounded-full opacity-[0.30] blur-[140px]"
         style={{
           background:
             "radial-gradient(circle, var(--accent-lit), transparent 70%)",

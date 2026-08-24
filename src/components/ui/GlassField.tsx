@@ -94,16 +94,19 @@ export function GlassField({
 
           const suave = calor * calor;
 
+          // Intensidade acima da do site: lá o campo aparece atrás de
+          // seções com muito conteúdo, aqui ele é o fundo de uma tela de
+          // trabalho e precisa ser percebido sem competir com a leitura.
           if (suave > 0.04) {
-            const len = 2 + suave * 4;
-            ctx.strokeStyle = `rgba(255,255,255,${0.05 + suave * 0.28})`;
+            const len = 2 + suave * 5;
+            ctx.strokeStyle = `rgba(255,255,255,${0.08 + suave * 0.4})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(x - len / 2, y);
             ctx.lineTo(x + len / 2, y);
             ctx.stroke();
           } else {
-            ctx.fillStyle = "rgba(255,255,255,0.05)";
+            ctx.fillStyle = "rgba(255,255,255,0.075)";
             ctx.fillRect(x, y, 1, 1);
           }
         }

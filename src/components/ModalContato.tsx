@@ -101,7 +101,7 @@ export function ModalContato({
                 ? formatarTelefone(whats.numero)
                 : insta
                   ? `@${insta.username}`
-                  : "—"}{" "}
+                  : "sem contato"}{" "}
               · {MOTIVO_LABEL[motivo]}
             </p>
           </div>
@@ -132,7 +132,7 @@ export function ModalContato({
           </div>
 
           <p className="text-label mb-2 text-ink-3 uppercase">
-            Mensagem — revise antes de enviar
+            Revise a mensagem antes de enviar
           </p>
           <textarea
             value={texto}
@@ -168,7 +168,7 @@ export function ModalContato({
           <p className="mt-3 text-center text-xs text-ink-3">
             {canal === "whatsapp"
               ? "Abre o seu WhatsApp com o texto pronto. Quem envia é você."
-              : "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre — é só colar."}
+              : "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre, e é só colar."}
           </p>
         </footer>
       </div>

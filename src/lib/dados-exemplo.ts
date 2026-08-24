@@ -67,7 +67,7 @@ export function negociosExemplo(
   return modelos.map((m, i) => ({
     placeId: `exemplo-${chaveNicho}-${i}`,
     nome: `${categoria} ${m.sufixo} (EXEMPLO)`,
-    endereco: `Rua Fictícia, ${100 + i * 37} — ${m.sufixo}, ${cidade}`,
+    endereco: `Rua Fictícia, ${100 + i * 37}, ${m.sufixo}, ${cidade}`,
     cidade,
     uf,
     telefone: `51 99999-000${i}`,

@@ -107,7 +107,7 @@ export function ModalImportar({
 
           <p className="text-xs leading-relaxed text-ink-3">
             Ordem das colunas: nome, telefone, site, @. Só o nome é obrigatório
-            — deixe a coluna vazia quando não tiver o dado. Separadores aceitos:
+            Deixe a coluna vazia quando não tiver o dado. Separadores aceitos:
             barra vertical, tabulação (colar de planilha) ou vírgula. Quem tiver
             site é testado automaticamente depois de importar, e o Instagram
             publicado no site entra sozinho.

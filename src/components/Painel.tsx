@@ -293,13 +293,16 @@ export function Painel({ email, nome }: PainelProps) {
     <div className="relative min-h-full">
       <Fundo />
 
-      <header className="glass glass-d sticky top-0 z-40 border-x-0 border-t-0 backdrop-blur-xl">
+      <header className="glass glass-d sticky top-0 z-40 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5 sm:px-8">
           <span className="flex items-center gap-3">
             <VoultMark className="h-[1.375rem] text-accent" title="VOULT" />
             <span className="wordmark text-[0.875rem] leading-none">Voult</span>
-            <span className="h-3.5 w-px bg-white/15" />
-            <span className="text-sm text-ink-3">Leads</span>
+            {/* "Leads" na mesma tipografia do wordmark, em laranja: lê como
+                parte da marca, não como legenda solta ao lado dela. */}
+            <span className="wordmark text-[0.875rem] leading-none text-accent">
+              Leads
+            </span>
           </span>
 
           <nav className="-mx-1 flex flex-1 flex-wrap items-center gap-0.5">
@@ -357,7 +360,7 @@ export function Painel({ email, nome }: PainelProps) {
         {origem === "osm" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
             Empresas reais do{" "}
-            <strong className="text-off">OpenStreetMap</strong> — de graça, sem
+            <strong className="text-off">OpenStreetMap</strong>, de graça e sem
             chave. A cobertura é bem menor que a do Google: muitos negócios não
             estão mapeados e a maioria não tem telefone cadastrado. Para volume,
             configure
@@ -370,7 +373,7 @@ export function Painel({ email, nome }: PainelProps) {
 
         {origem === "exemplo" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-warn bg-warn/8 px-4 py-3 text-sm text-warn">
-            Dados de demonstração — inventados, telefones inválidos. Nem o
+            Dados de demonstração: inventados, com telefones inválidos. Nem o
             Google nem o OpenStreetMap devolveram resultado para esta busca.
           </div>
         )}
@@ -459,10 +462,7 @@ export function Painel({ email, nome }: PainelProps) {
                     ["Já tratados", tratados],
                   ] as const
                 ).map(([rotulo, valor]) => (
-                  <div
-                    key={rotulo}
-                    className="bg-graphite-2/80 px-6 py-7 backdrop-blur-sm"
-                  >
+                  <div key={rotulo} className="bg-graphite-2 px-6 py-7">
                     <dt className="text-label text-ink-3 uppercase">
                       {rotulo}
                     </dt>
@@ -495,7 +495,7 @@ export function Painel({ email, nome }: PainelProps) {
                   <button
                     key={nome}
                     onClick={() => setVista("canais")}
-                    className="glass glass-d rounded-card px-6 py-5 text-left transition hover:border-white/20"
+                    className="painel px-6 py-5 text-left"
                   >
                     <span className="text-label text-ink-3 uppercase">
                       Canal

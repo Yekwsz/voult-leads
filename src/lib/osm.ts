@@ -172,7 +172,7 @@ function enderecoDe(
   const partes = [
     rua && numero ? `${rua}, ${numero}` : rua,
     bairro,
-    `${cidade} — ${uf}`,
+    `${cidade}, ${uf}`,
   ].filter(Boolean);
   return partes.join(", ");
 }

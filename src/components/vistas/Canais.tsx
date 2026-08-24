@@ -104,11 +104,11 @@ export function Canais({ config, onMudar }: Props) {
       </div>
 
       {/* ── WhatsApp ───────────────────────────────────────────── */}
-      <div className="glass glass-d rounded-card p-7">
+      <div className="painel p-7">
         <Cabecalho titulo="WhatsApp" estado={estadoWhats} />
 
         <div className="mt-5 rounded-btn border-l-2 border-white/15 bg-white/[0.03] px-4 py-3 text-sm leading-relaxed text-ink-2">
-          Não existe login de WhatsApp pessoal para este caso — e você não
+          Não existe login de WhatsApp pessoal para este caso, e você não
           precisa de um. O botão “Contatar” abre o{" "}
           <strong className="font-medium text-off">seu próprio</strong> WhatsApp
           com o texto pronto, pelo link oficial{" "}
@@ -117,8 +117,7 @@ export function Canais({ config, onMudar }: Props) {
           <br />O que existe oficialmente é a WhatsApp Cloud API, que serve para{" "}
           <em>enviar automaticamente</em>: exige verificação da empresa na Meta,
           modelos aprovados antes e custo por conversa. Fica de fora por decisão
-          de produto — envio automático é o que derruba conta comercial por
-          spam.
+          de produto. Envio automático é o que derruba conta comercial por spam.
           <br />
           <br />
           Aqui você só registra o número que assina as suas mensagens.
@@ -156,7 +155,7 @@ export function Canais({ config, onMudar }: Props) {
 
         {numero && !numeroValido && (
           <p className="mt-2 text-sm text-warn">
-            Número incompleto — precisa de DDD e 8 ou 9 dígitos.
+            Número incompleto. Precisa de DDD e 8 ou 9 dígitos.
           </p>
         )}
         {config.whatsappProprio && (
@@ -170,7 +169,7 @@ export function Canais({ config, onMudar }: Props) {
       </div>
 
       {/* ── Instagram ──────────────────────────────────────────── */}
-      <div className="glass glass-d rounded-card p-7">
+      <div className="painel p-7">
         <Cabecalho titulo="Instagram" estado={estadoInsta} />
 
         {config.instagramUsername ? (
@@ -207,7 +206,7 @@ export function Canais({ config, onMudar }: Props) {
               <strong className="font-medium text-off">sua</strong> conta. Ela{" "}
               <strong className="font-medium text-off">não</strong> permite
               procurar o perfil de outras empresas nem abrir um direct para quem
-              nunca te escreveu — nenhuma API do Instagram permite isso. O @ dos
+              nunca te escreveu. Nenhuma API do Instagram permite isso. O @ dos
               leads sai do site que eles mesmos publicaram.
             </div>
 

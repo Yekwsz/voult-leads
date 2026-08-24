@@ -96,8 +96,9 @@ export default function Entrar() {
         <div className="flex items-center gap-3">
           <VoultMark className="h-6 text-accent" title="VOULT" />
           <span className="wordmark text-[0.875rem] leading-none">Voult</span>
-          <span className="h-3.5 w-px bg-white/15" />
-          <span className="text-sm text-ink-3">Leads</span>
+          <span className="wordmark text-[0.875rem] leading-none text-accent">
+            Leads
+          </span>
         </div>
 
         <h1 className="mt-8 text-3xl font-light tracking-tight">
@@ -259,7 +260,7 @@ function traduzir(mensagem: string): string {
     return "Cadastro desativado no painel do Supabase.";
   }
   if (m.includes("email not confirmed")) {
-    return "Confirme o e-mail antes de entrar — o link está na sua caixa de entrada.";
+    return "Confirme o e-mail antes de entrar. O link está na sua caixa de entrada.";
   }
   if (m.includes("user already registered")) {
     return "Já existe conta com este e-mail. Entre em vez de criar.";
