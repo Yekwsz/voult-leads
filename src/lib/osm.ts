@@ -352,7 +352,16 @@ export async function buscarNegociosOSM(
   //
   //  `area` é a fronteira real do município no OpenStreetMap. O que está
   //  do lado de fora não volta, e não há o que carimbar errado.
-  const dentroDe = local.areaId ? "(area.cidade)" : `(${bbox})`;
+  //  O retângulo continua na consulta, junto com a área, e não no lugar
+  //  dela. Os dois filtros valem ao mesmo tempo: o retângulo é indexado
+  //  por coordenada e descarta o país inteiro de graça, a área faz o corte
+  //  fino. Sozinha, a área obrigava o Overpass a testar a fronteira contra
+  //  cada objeto com nome do planeta, e a busca por nome estourava os 60
+  //  segundos. Como o retângulo sempre contém o município, somar os dois
+  //  não descarta nenhum resultado válido.
+  const dentroDe = local.areaId
+    ? `(${bbox})(area.cidade)`
+    : `(${bbox})`;
   const escopo = local.areaId ? `area(id:${local.areaId})->.cidade;` : "";
 
   const consultas = filtrosParaNicho(categoria)
