@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Busca } from "@/lib/armazenamento";
+import type { Busca } from "@/lib/tipos";
 import { UFS } from "@/lib/estados";
 import type { AlvoBusca } from "@/lib/tipos";
 

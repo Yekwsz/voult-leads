@@ -98,6 +98,9 @@ export type Motivo =
   | "sem_problema_claro";
 
 export type Lead = {
+  /// Id da linha em `leads`, no banco. Nulo apenas em dado de demonstração,
+  /// que de propósito não é gravado.
+  id: string | null;
   negocio: Negocio;
   diagnostico: Diagnostico | null;
   canais: CanaisDoLead;
@@ -124,3 +127,69 @@ export type ModeloMensagem = {
 
 /// Objetivo da busca: prioriza quem tem o canal que o usuário pretende usar.
 export type AlvoBusca = "whatsapp" | "instagram" | "ambos" | "qualquer";
+
+/// ══════════════════════════════════════════════════════════════
+///  PREFERÊNCIAS DA CONTA
+/// ══════════════════════════════════════════════════════════════
+///
+/// Isto vive na tabela `perfis`, uma linha por usuário, e não no
+/// navegador. Trocar de computador mantém tudo; duas pessoas no mesmo
+/// computador não herdam a configuração uma da outra.
+
+export type Config = {
+  /// Nome que assina as mensagens.
+  remetente: string;
+  /// Número do próprio usuário. Ver a nota em Canais: não existe OAuth de
+  /// WhatsApp pessoal, o "conectar" aqui é cadastrar e validar.
+  whatsappProprio: string;
+  /// Preenchido pelo retorno do OAuth do Instagram, nunca digitado à mão.
+  instagramUsername: string | null;
+  canalPreferido: CanalId | "perguntar";
+  /// Modelos editados pelo usuário, por id. Vazio usa o texto padrão.
+  modelosCustomizados: Record<string, string>;
+
+  // ── Acessibilidade ──────────────────────────────────────────
+  //
+  // Escolha explícita, não detecção automática. Uma ferramenta usada por
+  // horas seguidas precisa de interruptor que a pessoa controle, e não de
+  // um palpite do sistema sobre o que ela precisa.
+  //
+  // A cor da marca não é ajustável de propósito: contraste e tamanho
+  // resolvem leitura, e deixar trocar o laranja desmancharia a identidade.
+  tamanhoTexto: TamanhoTexto;
+  contrasteAlto: boolean;
+  /// Desliga as entradas animadas e a pastilha deslizante das abas.
+  reduzirMovimento: boolean;
+};
+
+export const TAMANHOS_TEXTO = ["normal", "grande", "maior"] as const;
+export type TamanhoTexto = (typeof TAMANHOS_TEXTO)[number];
+
+export const CONFIG_VAZIA: Config = {
+  remetente: "",
+  whatsappProprio: "",
+  instagramUsername: null,
+  canalPreferido: "perguntar",
+  modelosCustomizados: {},
+  tamanhoTexto: "normal",
+  contrasteAlto: false,
+  reduzirMovimento: false,
+};
+
+/// A última busca também é da conta, e não do aparelho: quem trabalha
+/// sempre na mesma cidade não redigita cidade e estado a cada sessão.
+export type Busca = {
+  cidade: string;
+  uf: string;
+  nichos: string[];
+  quantidade: number;
+  alvo: AlvoBusca;
+};
+
+export const BUSCA_VAZIA: Busca = {
+  cidade: "",
+  uf: "",
+  nichos: [],
+  quantidade: 20,
+  alvo: "qualquer",
+};

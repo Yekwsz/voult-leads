@@ -1,0 +1,136 @@
+import {
+  paraBusca,
+  paraConfig,
+  paraDiagnostico,
+  paraHistorico,
+  paraLead,
+} from "./mapear";
+import type {
+  LinhaDiagnostico,
+  LinhaLead,
+  LinhaPerfil,
+  LinhaProspeccao,
+} from "./mapear";
+import { clienteServidor } from "./supabase/servidor";
+import type {
+  Busca,
+  Config,
+  Diagnostico,
+  Lead,
+  RegistroHistorico,
+} from "./tipos";
+
+/// ══════════════════════════════════════════════════════════════
+///  A PRIMEIRA CARGA ACONTECE NO SERVIDOR
+/// ══════════════════════════════════════════════════════════════
+///
+///  A lista chega dentro do HTML, já pronta. A alternativa seria montar a
+///  tela vazia e pedir os dados depois de ela aparecer, o que custa uma
+///  ida e volta e um instante de tela vazia toda vez que a pessoa abre o
+///  painel.
+///
+///  São três consultas em paralelo mais uma para o diagnóstico, que é
+///  cache global e depende dos negócios que os leads apontam. Nenhuma
+///  delas depende de filtro escrito à mão para proteger dado: a Row Level
+///  Security já limita cada tabela ao dono.
+
+export type EstadoInicial = {
+  leads: Lead[];
+  historico: RegistroHistorico[];
+  config: Config;
+  busca: Busca;
+};
+
+const CAMPOS_PERFIL = `
+  nome, whatsapp_proprio, instagram_username, canal_preferido,
+  modelos_customizados, tamanho_texto, contraste_alto, reduzir_movimento,
+  busca_cidade, busca_uf, busca_nichos, busca_quantidade, busca_alvo
+`;
+
+const CAMPOS_LEAD = `
+  id, negocio_id, anotacao, criado_em,
+  negocios ( id, place_id, fonte, nome, endereco, cidade, uf, telefone,
+             site, instagram, nota, total_avaliacoes, categoria ),
+  canais_lead ( canal, identificador, status, contatado_em )
+`;
+
+const CAMPOS_DIAGNOSTICO = `
+  negocio_id, alcancavel, tempo_carregamento_ms, tem_viewport, tem_whatsapp,
+  tem_title, tem_meta_description, tem_https, erro, rodado_em
+`;
+
+export async function carregarPainel(
+  usuarioId: string,
+): Promise<EstadoInicial> {
+  const supabase = await clienteServidor();
+
+  const [perfil, leads, prospeccoes] = await Promise.all([
+    supabase
+      .from("perfis")
+      .select(CAMPOS_PERFIL)
+      .eq("id", usuarioId)
+      .maybeSingle(),
+    supabase
+      .from("leads")
+      .select(CAMPOS_LEAD)
+      .eq("usuario_id", usuarioId)
+      // Ordem de entrada: a lista cresce por baixo a cada busca, que é
+      // como ela se comportava antes de existir banco.
+      .order("criado_em", { ascending: true }),
+    supabase
+      .from("prospeccoes")
+      .select("id, lead_id, lead_nome, canal, status, em")
+      .eq("usuario_id", usuarioId)
+      .order("em", { ascending: false })
+      .limit(500),
+  ]);
+
+  const linhasLead = (leads.data ?? []) as unknown as LinhaLead[];
+
+  // O diagnóstico não é do lead, é do negócio: dois usuários que encontram
+  // a mesma empresa leem a mesma medição, feita uma vez só.
+  const negocioIds = [...new Set(linhasLead.map((l) => l.negocio_id))];
+  const diagnosticoPorNegocio = new Map<string, Diagnostico>();
+
+  if (negocioIds.length > 0) {
+    const { data } = await supabase
+      .from("diagnosticos_recentes")
+      .select(CAMPOS_DIAGNOSTICO)
+      .in("negocio_id", negocioIds);
+
+    for (const linha of (data ?? []) as unknown as LinhaDiagnostico[]) {
+      const dono = linhasLead.find((l) => l.negocio_id === linha.negocio_id);
+      const placeId = dono?.negocios?.place_id;
+      if (placeId) {
+        diagnosticoPorNegocio.set(
+          linha.negocio_id,
+          paraDiagnostico(linha, placeId),
+        );
+      }
+    }
+  }
+
+  const montados = linhasLead
+    .map((linha) =>
+      paraLead(linha, diagnosticoPorNegocio.get(linha.negocio_id) ?? null),
+    )
+    .filter((l): l is Lead => l !== null);
+
+  const placeIdPorLead = new Map(
+    linhasLead
+      .filter((l) => l.negocios)
+      .map((l) => [l.id, l.negocios!.place_id] as const),
+  );
+
+  const linhaPerfil = (perfil.data ?? null) as unknown as LinhaPerfil | null;
+
+  return {
+    leads: montados,
+    historico: paraHistorico(
+      (prospeccoes.data ?? []) as unknown as LinhaProspeccao[],
+      placeIdPorLead,
+    ),
+    config: paraConfig(linhaPerfil),
+    busca: paraBusca(linhaPerfil),
+  };
+}

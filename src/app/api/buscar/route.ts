@@ -3,8 +3,10 @@ import { z } from "zod";
 import { montarCanais } from "@/lib/canais";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
+import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { verificarLimite } from "@/lib/limite-taxa";
 import { exigirSessao } from "@/lib/proteger-rota";
+import { clienteServidor } from "@/lib/supabase/servidor";
 import {
   CidadeNaoEncontrada,
   OverpassIndisponivel,
@@ -66,11 +68,111 @@ async function coletarTodasPaginas(
 ///  telefone, se tem site) já vêm na primeira resposta.
 function montarLeads(negocios: Negocio[]): Lead[] {
   return negocios.map((negocio) => ({
+    // Sem id enquanto não passou pelo banco. Quem grava é `gravarLeads`.
+    id: null,
     negocio,
     diagnostico: null,
     canais: montarCanais(negocio),
     anotacao: "",
   }));
+}
+
+type Origem = "places" | "osm" | "exemplo";
+
+/// De onde veio cada negócio, um por um. Duas fontes gratuitas rodam
+/// juntas e se misturam no resultado, então a origem não é da busca: é do
+/// registro. Dizer a procedência do dado é exigência da Política de
+/// Privacidade, não enfeite.
+function fonteDe(placeId: string): string {
+  if (placeId.startsWith("osm-")) return "osm";
+  if (placeId.startsWith("geoapify-")) return "geoapify";
+  return "places";
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  A LISTA É DA CONTA, E FICA NO BANCO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Três gravações, nesta ordem, porque cada uma depende da anterior:
+///
+///    negocios      cache global, sem dono. Escrito pela função elevada,
+///                  que é a única porta de escrita ali.
+///    leads         o vínculo entre esta conta e aqueles negócios, sob
+///                  RLS: o banco recusa gravar na lista de outro.
+///    buscas        o registro do que foi procurado. É o que vai contar
+///                  contra o plano quando existir plano, e é o log de
+///                  auditoria de quem procurou o quê.
+async function gravarLeads(
+  leads: Lead[],
+  usuarioId: string,
+  origem: Origem,
+  busca: { categorias: string[]; cidade: string; uf: string },
+): Promise<Lead[]> {
+  const supabase = await clienteServidor();
+
+  const { error: erroNegocios } = await supabase.rpc("registrar_negocios", {
+    entradas: leads.map((l) =>
+      negocioParaEntrada(l.negocio, fonteDe(l.negocio.placeId)),
+    ),
+  });
+  if (erroNegocios) throw new Error(erroNegocios.message);
+
+  const { data: vinculos, error: erroLeads } = await supabase.rpc(
+    "sincronizar_leads",
+    { entradas: leads.map(leadParaEntrada) },
+  );
+  if (erroLeads) throw new Error(erroLeads.message);
+
+  const idPorPlace = new Map<string, string>(
+    ((vinculos ?? []) as { chave: string; id_lead: string }[]).map((v) => [
+      v.chave,
+      v.id_lead,
+    ]),
+  );
+
+  // Uma linha por nicho: buscar cinco nichos de uma vez custa cinco
+  // consultas às fontes, então conta como cinco.
+  await supabase.from("buscas").insert(
+    busca.categorias.map((categoria) => ({
+      usuario_id: usuarioId,
+      categoria,
+      cidade: busca.cidade,
+      uf: busca.uf,
+      fonte: origem,
+      resultados: leads.length,
+    })),
+  );
+
+  return leads.map((lead) => ({
+    ...lead,
+    id: idPorPlace.get(lead.negocio.placeId) ?? null,
+  }));
+}
+
+async function responder(
+  negocios: Negocio[],
+  origem: Origem,
+  usuarioId: string,
+  busca: { categorias: string[]; cidade: string; uf: string },
+) {
+  const leads = montarLeads(negocios);
+
+  // Dado de demonstração é inventado e some ao recarregar a página, que é
+  // o comportamento certo para dado que não é de ninguém. Ele existe só
+  // para a tela não ficar muda quando nenhuma fonte devolve nada.
+  if (origem === "exemplo") {
+    return NextResponse.json({ leads, origem, gravado: false });
+  }
+
+  try {
+    const gravados = await gravarLeads(leads, usuarioId, origem, busca);
+    return NextResponse.json({ leads: gravados, origem, gravado: true });
+  } catch (e) {
+    // A busca já custou tempo e cota. Devolver a lista sem gravar é
+    // melhor do que perder tudo porque o banco tropeçou.
+    console.warn("Não consegui gravar os leads:", e);
+    return NextResponse.json({ leads, origem, gravado: false });
+  }
 }
 
 /// O mesmo negócio aparece em nichos parecidos ("estética" e "clínica de
@@ -122,9 +224,10 @@ export async function POST(request: Request) {
       categorias.map((c) => coletarTodasPaginas(c, local)),
     );
     const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
-    return NextResponse.json({
-      leads: montarLeads(negocios),
-      origem: "places",
+    return responder(negocios, "places", sessao.usuarioId, {
+      categorias,
+      cidade,
+      uf,
     });
   } catch (e) {
     // QUALQUER falha do Google cai para o OpenStreetMap, não só a chave
@@ -168,10 +271,29 @@ export async function POST(request: Request) {
 
       const negocios = deduplicar(encontrados).slice(0, quantidade);
       if (negocios.length > 0) {
-        return NextResponse.json({
-          leads: montarLeads(negocios),
-          origem: "osm",
+        return responder(negocios, "osm", sessao.usuarioId, {
+          categorias,
+          cidade,
+          uf,
         });
+      }
+
+      // ═══════════════════════════════════════════════════════
+      //  FONTE MUDA NÃO É CIDADE VAZIA
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Se TODAS as tentativas falharam, não se sabe nada sobre esta
+      //  cidade: pode estar cheia de empresas. Mostrar dados de
+      //  demonstração aqui seria responder uma pergunta que ninguém
+      //  conseguiu fazer, e foi assim que lead inventado apareceu no
+      //  lugar de lead que não deu para buscar.
+      if (resultados.every((r) => r.status === "rejected")) {
+        return NextResponse.json(
+          {
+            erro: "As fontes de busca não responderam agora. Tente de novo em alguns minutos.",
+          },
+          { status: 503 },
+        );
       }
     } catch (osmErro) {
       if (osmErro instanceof CidadeNaoEncontrada) {
@@ -184,9 +306,10 @@ export async function POST(request: Request) {
     const exemplos = deduplicar(
       categorias.flatMap((c) => negociosExemplo(c, cidade, uf)),
     ).slice(0, quantidade);
-    return NextResponse.json({
-      leads: montarLeads(exemplos),
-      origem: "exemplo",
+    return responder(exemplos, "exemplo", sessao.usuarioId, {
+      categorias,
+      cidade,
+      uf,
     });
   }
 }

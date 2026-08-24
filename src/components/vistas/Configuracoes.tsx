@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { TAMANHOS_TEXTO } from "@/lib/armazenamento";
-import type { Config, TamanhoTexto } from "@/lib/armazenamento";
+import { TAMANHOS_TEXTO } from "@/lib/tipos";
+import type { Config, TamanhoTexto } from "@/lib/tipos";
 import { MODELOS_PADRAO } from "@/lib/modelos-padrao";
 import { CANAIS, CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId } from "@/lib/tipos";

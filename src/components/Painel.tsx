@@ -14,23 +14,22 @@ import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
 import { Historico } from "./vistas/Historico";
 import {
-  BUSCA_VAZIA,
-  CONFIG_VAZIA,
-  carregarBusca,
-  carregarConfig,
-  carregarHistorico,
-  carregarLeads,
+  gravarLeadsImportados,
+  migrarDoNavegador,
+  registrarProspeccao,
   salvarBusca,
+  salvarCanal,
   salvarConfig,
-  salvarHistorico,
-  salvarLeads,
+  sincronizarCanais,
 } from "@/lib/armazenamento";
-import type { Busca, Config } from "@/lib/armazenamento";
+import type { EstadoInicial } from "@/lib/armazenamento-servidor";
 import { atendeAlvo, montarCanais } from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
+  Busca,
   CanalId,
+  Config,
   Diagnostico,
   Lead,
   Negocio,
@@ -67,15 +66,24 @@ function baixarCSV(leads: Lead[]) {
   URL.revokeObjectURL(url);
 }
 
-type PainelProps = { email: string; nome: string };
+type PainelProps = {
+  usuarioId: string;
+  email: string;
+  nome: string;
+  /// Vem do servidor, já pronto: leads desta conta, histórico e
+  /// preferências. Ver src/lib/armazenamento-servidor.ts.
+  inicial: EstadoInicial;
+};
 
-export function Painel({ email, nome }: PainelProps) {
+export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const router = useRouter();
   const [vista, setVista] = useState<Vista>("dashboard");
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [historico, setHistorico] = useState<RegistroHistorico[]>([]);
-  const [busca, setBusca] = useState<Busca>(BUSCA_VAZIA);
-  const [config, setConfig] = useState<Config>(CONFIG_VAZIA);
+  const [leads, setLeads] = useState<Lead[]>(inicial.leads);
+  const [historico, setHistorico] = useState<RegistroHistorico[]>(
+    inicial.historico,
+  );
+  const [busca, setBusca] = useState<Busca>(inicial.busca);
+  const [config, setConfig] = useState<Config>(inicial.config);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [origem, setOrigem] = useState<"places" | "osm" | "exemplo" | null>(
@@ -90,13 +98,26 @@ export function Painel({ email, nome }: PainelProps) {
   const [analisando, setAnalisando] = useState(0);
   const [soSemSite, setSoSemSite] = useState(false);
   const [escondeTratados, setEscondeTratados] = useState(false);
+  /// Quantos leads vieram do navegador na primeira carga depois da troca.
+  const [trazidos, setTrazidos] = useState(0);
 
+  /// Uma vez por navegador: sobe o trabalho que estava preso no
+  /// localStorage. Ver `migrarDoNavegador` para o que vem e o que não vem.
   useEffect(() => {
-    setLeads(carregarLeads());
-    setHistorico(carregarHistorico());
-    setBusca(carregarBusca());
-    setConfig(carregarConfig());
-  }, []);
+    let vivo = true;
+    migrarDoNavegador(usuarioId)
+      .then((migrados) => {
+        if (!vivo || migrados.length === 0) return;
+        setTrazidos(migrados.length);
+        acrescentar(migrados);
+      })
+      .catch((e) => console.warn("Não consegui trazer o que estava aqui:", e));
+    return () => {
+      vivo = false;
+    };
+    // Roda uma vez por conta: a chave em localStorage impede repetição.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuarioId]);
 
   /// As preferências de acessibilidade viram atributos no <html>, e o CSS
   /// em globals.css responde a eles. Fica no elemento raiz porque o tamanho
@@ -109,9 +130,11 @@ export function Painel({ email, nome }: PainelProps) {
     raiz.dataset.movimento = config.reduzirMovimento ? "reduzido" : "completo";
   }, [config.tamanhoTexto, config.contrasteAlto, config.reduzirMovimento]);
 
+  /// Só a lista na tela. O banco não é atualizado aqui: cada mudança tem
+  /// a gravação dela, no ponto exato onde acontece. Reescrever a lista
+  /// inteira a cada clique era o jeito do localStorage.
   function guardarLeads(novos: Lead[]) {
     setLeads(novos);
-    salvarLeads(novos);
   }
 
   async function sair() {
@@ -124,12 +147,12 @@ export function Painel({ email, nome }: PainelProps) {
 
   function atualizarBusca(nova: Busca) {
     setBusca(nova);
-    salvarBusca(nova);
+    salvarBusca(usuarioId, nova);
   }
 
   function atualizarConfig(nova: Config) {
     setConfig(nova);
-    salvarConfig(nova);
+    salvarConfig(usuarioId, nova);
   }
 
   /// Acumula em vez de substituir: cada busca soma à lista. Leads que já
@@ -157,39 +180,68 @@ export function Painel({ email, nome }: PainelProps) {
     const estado = lead?.canais[canal];
     if (!lead || !estado) return;
 
-    const atualizados = leads.map((l) =>
-      l.negocio.placeId === placeId
-        ? {
-            ...l,
-            canais: {
-              ...l.canais,
-              [canal]: {
-                ...estado,
-                status,
-                contatadoEm:
-                  status === "nao_contatado"
-                    ? null
-                    : (estado.contatadoEm ?? new Date().toISOString()),
+    // A data é a do PRIMEIRO contato e não é reescrita: a pergunta que
+    // importa é quando você falou com a pessoa, não quando mexeu na ficha.
+    const contatadoEm =
+      status === "nao_contatado"
+        ? null
+        : (estado.contatadoEm ?? new Date().toISOString());
+
+    guardarLeads(
+      leads.map((l) =>
+        l.negocio.placeId === placeId
+          ? {
+              ...l,
+              canais: {
+                ...l.canais,
+                [canal]: { ...estado, status, contatadoEm },
               },
-            },
-          }
-        : l,
+            }
+          : l,
+      ),
     );
-    guardarLeads(atualizados);
 
-    if (status === "nao_contatado") return;
+    // A tela já mudou; a gravação vai atrás e só aparece se falhar. Fazer
+    // a pessoa esperar o banco para ver o próprio clique é o tipo de
+    // atraso que ninguém aceita numa ferramenta de uso contínuo.
+    void gravarCanal(lead, canal, status, contatadoEm);
+  }
 
-    const registro: RegistroHistorico = {
-      id: `${placeId}-${canal}-${Date.now()}`,
-      placeId,
-      leadNome: lead.negocio.nome,
-      canal,
-      status,
-      em: new Date().toISOString(),
-    };
-    const novoHistorico = [registro, ...historico];
-    setHistorico(novoHistorico);
-    salvarHistorico(novoHistorico);
+  async function gravarCanal(
+    lead: Lead,
+    canal: CanalId,
+    status: StatusCanal,
+    contatadoEm: string | null,
+  ) {
+    if (!lead.id) {
+      setErro(
+        "Este lead ainda não está salvo na sua conta. Refaça a busca para gravá-lo.",
+      );
+      return;
+    }
+
+    try {
+      await salvarCanal(lead.id, canal, status, contatadoEm);
+      if (status === "nao_contatado") return;
+
+      const registro = await registrarProspeccao(usuarioId, {
+        leadId: lead.id,
+        leadNome: lead.negocio.nome,
+        canal,
+        status,
+      });
+      if (registro) {
+        setHistorico((atual) => [
+          { ...registro, placeId: lead.negocio.placeId },
+          ...atual,
+        ]);
+      }
+    } catch (e) {
+      console.warn("Falha ao gravar o canal:", e);
+      setErro(
+        "A mudança apareceu na tela mas não foi salva. Recarregue a página para ver o que está gravado.",
+      );
+    }
   }
 
   /// Os nichos vêm da tela, não do estado guardado: quem digitou e clicou
@@ -265,8 +317,28 @@ export function Painel({ email, nome }: PainelProps) {
           (dados.itens as Item[]).map((it) => [it.diagnostico.placeId, it]),
         );
 
-        setLeads((atuais) => {
-          const atualizados = atuais.map((l) => {
+        // O @ achado agora vira um canal que não existia quando o lead foi
+        // gravado. Sem esta chamada, o botão do Instagram apareceria na
+        // tela e o "contatado" dele não teria onde ser salvo.
+        const comInstagramNovo = lote
+          .filter((l) => !l.negocio.instagram && porId.get(l.negocio.placeId)?.instagram)
+          .map((l) => {
+            const negocio = {
+              ...l.negocio,
+              instagram: porId.get(l.negocio.placeId)!.instagram,
+            };
+            return { ...l, negocio, canais: montarCanais(negocio, l.canais) };
+          });
+        if (comInstagramNovo.length > 0) {
+          void sincronizarCanais(comInstagramNovo).catch((e) =>
+            console.warn("Falha ao gravar o canal de Instagram:", e),
+          );
+        }
+
+        // O diagnóstico e o @ encontrado já foram gravados pela própria
+        // rota, no cache global. Aqui é só a tela acompanhando.
+        setLeads((atuais) =>
+          atuais.map((l) => {
             const item = porId.get(l.negocio.placeId);
             if (!item) return l;
             const negocio = item.instagram
@@ -278,10 +350,8 @@ export function Painel({ email, nome }: PainelProps) {
               diagnostico: item.diagnostico,
               canais: montarCanais(negocio, l.canais),
             };
-          });
-          salvarLeads(atualizados);
-          return atualizados;
-        });
+          }),
+        );
       } catch (e) {
         // Um lote que falha não interrompe os seguintes: o lead fica sem
         // diagnóstico, mas continua contatável pelo telefone que já veio.
@@ -295,14 +365,22 @@ export function Painel({ email, nome }: PainelProps) {
   async function importar(negocios: Negocio[]) {
     setImportando(false);
     const novos: Lead[] = negocios.map((negocio) => ({
+      id: null,
       negocio,
       diagnostico: null,
       canais: montarCanais(negocio),
       anotacao: "",
     }));
-    acrescentar(novos);
-    setVista("leads");
-    void diagnosticarEmSegundoPlano(novos);
+
+    try {
+      const gravados = await gravarLeadsImportados(usuarioId, novos);
+      acrescentar(gravados);
+      setVista("leads");
+      void diagnosticarEmSegundoPlano(gravados);
+    } catch (e) {
+      console.warn("Falha ao importar:", e);
+      setErro("Não consegui salvar a lista importada.");
+    }
   }
 
   const visiveis = useMemo(() => {
@@ -402,6 +480,17 @@ export function Painel({ email, nome }: PainelProps) {
           </div>
         )}
 
+        {trazidos > 0 && (
+          <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
+            Trouxemos <strong className="text-off">{trazidos}</strong>{" "}
+            {trazidos === 1 ? "lead já abordado" : "leads já abordados"} que
+            estavam guardados neste navegador, com o histórico deles. Agora a
+            lista é da sua conta e acompanha você em qualquer aparelho. Os leads
+            que ainda não tinham contato não vieram: a busca foi corrigida e
+            refazê-la leva segundos.
+          </div>
+        )}
+
         {origem === "osm" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
             Empresas reais do{" "}
@@ -416,6 +505,7 @@ export function Painel({ email, nome }: PainelProps) {
           <div className="mb-6 border-l-2 border-warn bg-warn/8 px-4 py-3 text-sm text-warn">
             Dados de demonstração: inventados, com telefones inválidos. Nem o
             Google nem o OpenStreetMap devolveram resultado para esta busca.
+            Não ficam salvos na sua conta e somem ao recarregar a página.
           </div>
         )}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Config } from "@/lib/armazenamento";
+import type { Config } from "@/lib/tipos";
 import { formatarTelefone, normalizarTelefone } from "@/lib/whatsapp";
 
 type Props = {
