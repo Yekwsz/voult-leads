@@ -360,14 +360,10 @@ export function Painel({ email, nome }: PainelProps) {
         {origem === "osm" && vista === "leads" && (
           <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
             Empresas reais do{" "}
-            <strong className="text-off">OpenStreetMap</strong>, de graça e sem
-            chave. A cobertura é bem menor que a do Google: muitos negócios não
-            estão mapeados e a maioria não tem telefone cadastrado. Para volume,
-            configure
-            <code className="mx-1 bg-black/30 px-1.5 py-0.5 text-xs">
-              GOOGLE_PLACES_API_KEY
-            </code>
-            .
+            <strong className="text-off">OpenStreetMap</strong> e da{" "}
+            <strong className="text-off">Geoapify</strong>, ambas de graça e sem
+            cartão. A cobertura é bem menor que a do Google Places: muitos
+            negócios não estão mapeados e a maioria não tem telefone cadastrado.
           </div>
         )}
 

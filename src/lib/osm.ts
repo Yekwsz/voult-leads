@@ -77,16 +77,76 @@ function escaparRegex(texto: string): string {
   return texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/// Quando o nicho não tem etiqueta conhecida, cai para busca por nome.
-/// Acha menos, mas acha algo — melhor que devolver lista vazia.
-function filtrosParaNicho(categoria: string): string[] {
-  const alvo = categoria.toLowerCase();
-  const casado = ETIQUETAS.find((e) => e.termos.some((t) => alvo.includes(t)));
-  if (casado) return casado.filtros;
-  return [`["name"~"${escaparRegex(categoria)}",i]`];
+/// Palavras curtas demais ("de", "e") em regex de nome trazem a cidade
+/// inteira. Só termos com peso entram na busca por nome.
+function palavrasUteis(categoria: string): string[] {
+  const ignorar = new Set([
+    "de",
+    "da",
+    "do",
+    "das",
+    "dos",
+    "e",
+    "em",
+    "a",
+    "o",
+    "as",
+    "os",
+    "para",
+    "com",
+    "clinica",
+    "clínica",
+    "escritorio",
+    "escritório",
+    "consultorio",
+    "consultório",
+    "loja",
+    "casa",
+    "centro",
+    "servico",
+    "serviço",
+    "servicos",
+    "serviços",
+  ]);
+  return categoria
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 4 && !ignorar.has(p));
 }
 
-type Caixa = { sul: number; oeste: number; norte: number; leste: number };
+/// Monta TODOS os filtros que podem achar este nicho, não só um.
+///
+/// A versão anterior devolvia a etiqueta casada OU a busca por nome, nunca
+/// as duas. Isso perdia dois grupos grandes: quem está com etiqueta
+/// genérica (`shop=yes`) mas tem o nicho no nome, e quem tem a etiqueta
+/// certa mas nome que não bate. Agora as duas rodam juntas, e o resultado
+/// é deduplicado pelo id do OSM.
+function filtrosParaNicho(categoria: string): string[] {
+  const alvo = categoria.toLowerCase();
+  const filtros: string[] = [];
+
+  const casado = ETIQUETAS.find((e) => e.termos.some((t) => alvo.includes(t)));
+  if (casado) filtros.push(...casado.filtros);
+
+  for (const palavra of palavrasUteis(categoria)) {
+    filtros.push(`["name"~"${escaparRegex(palavra)}",i]`);
+  }
+
+  // Nicho sem etiqueta conhecida e sem palavra útil: procura o texto inteiro.
+  if (filtros.length === 0) {
+    filtros.push(`["name"~"${escaparRegex(categoria)}",i]`);
+  }
+
+  return filtros;
+}
+
+export type Caixa = {
+  sul: number;
+  oeste: number;
+  norte: number;
+  leste: number;
+};
 
 export class CidadeNaoEncontrada extends Error {
   constructor(cidade: string) {
@@ -139,7 +199,7 @@ type Elemento = {
   tags?: Record<string, string>;
 };
 
-function telefoneDe(tags: Record<string, string>): string | null {
+export function telefoneDe(tags: Record<string, string>): string | null {
   return (
     tags["contact:phone"] ??
     tags.phone ??
@@ -149,14 +209,14 @@ function telefoneDe(tags: Record<string, string>): string | null {
   );
 }
 
-function siteDe(tags: Record<string, string>): string | null {
+export function siteDe(tags: Record<string, string>): string | null {
   const bruto = tags["contact:website"] ?? tags.website;
   if (!bruto) return null;
   // Alguns registros trazem várias URLs separadas por ponto e vírgula.
   return bruto.split(";")[0].trim() || null;
 }
 
-function instagramDe(tags: Record<string, string>): string | null {
+export function instagramDe(tags: Record<string, string>): string | null {
   const bruto = tags["contact:instagram"] ?? tags["instagram"];
   return bruto ? normalizarUsername(bruto.split(";")[0]) : null;
 }
@@ -207,23 +267,28 @@ export async function buscarNegociosOSM(
 
   const dados = JSON.parse(texto) as { elements?: Elemento[] };
 
-  return (dados.elements ?? [])
-    .filter((e) => e.tags?.name)
-    .map((e) => {
-      const tags = e.tags!;
-      return {
-        placeId: `osm-${e.type}-${e.id}`,
-        nome: tags.name,
-        endereco: enderecoDe(tags, cidade, uf),
-        cidade,
-        uf,
-        telefone: telefoneDe(tags),
-        site: siteDe(tags),
-        instagram: instagramDe(tags),
-        // O OSM não guarda avaliação: esses campos só existem no Google.
-        nota: null,
-        totalAvaliacoes: null,
-        categoria,
-      } satisfies Negocio;
-    });
+  // Etiqueta e nome podem casar no mesmo negócio: o Overpass devolve ele
+  // uma vez por filtro que bateu.
+  const unicos = new Map<string, Elemento>();
+  for (const e of dados.elements ?? []) {
+    if (e.tags?.name) unicos.set(`${e.type}-${e.id}`, e);
+  }
+
+  return [...unicos.values()].map((e) => {
+    const tags = e.tags!;
+    return {
+      placeId: `osm-${e.type}-${e.id}`,
+      nome: tags.name,
+      endereco: enderecoDe(tags, cidade, uf),
+      cidade,
+      uf,
+      telefone: telefoneDe(tags),
+      site: siteDe(tags),
+      instagram: instagramDe(tags),
+      // O OSM não guarda avaliação: esses campos só existem no Google.
+      nota: null,
+      totalAvaliacoes: null,
+      categoria,
+    } satisfies Negocio;
+  });
 }

@@ -1,19 +1,18 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { GlassField } from "./ui/GlassField";
-import { MARK_LEFT, MARK_RIGHT, MARK_VIEWBOX } from "./VoultMark";
-import { EASE_GLASS } from "@/lib/utils";
 
 /// O que existe atrás de tudo.
 ///
 /// Três camadas, do fundo para a frente:
-///   1. campo   malha de luz do site (canvas, pintado uma vez só)
-///   2. halo    brilho laranja difuso no topo
-///   3. marca   o símbolo em escala grande, quase apagado, à direita
+///   1. campo    malha de luz do site (canvas, pintado uma vez só)
+///   2. halos    dois brilhos laranja difusos, um em cima e um embaixo
+///   3. vinheta  escurece as bordas e empurra o olho para o centro
 ///
-/// A marca fica em 3,5% de opacidade de propósito: precisa ser sentida,
-/// não lida. Acima disso ela compete com o conteúdo e a tela vira pôster.
+/// Aqui havia também o símbolo VOULT em escala gigante à direita. Saiu por
+/// decisão do dono: numa tela de trabalho ele lia como pôster, não como
+/// fundo. A marca segue presente onde importa, no cabeçalho e no painel de
+/// vidro do topo.
 export function Fundo() {
   return (
     <div
@@ -23,7 +22,7 @@ export function Fundo() {
       <GlassField spacing={28} cores={3} />
 
       <div
-        className="absolute -top-56 left-1/3 h-[46rem] w-[46rem] -translate-x-1/2 rounded-full opacity-[0.30] blur-[140px]"
+        className="absolute -top-56 left-1/3 h-[46rem] w-[46rem] -translate-x-1/2 rounded-full opacity-[0.28] blur-[140px]"
         style={{
           background:
             "radial-gradient(circle, var(--accent-lit), transparent 70%)",
@@ -31,28 +30,12 @@ export function Fundo() {
       />
 
       <div
-        className="absolute right-[-8%] bottom-[-12%] h-[38rem] w-[38rem] rounded-full opacity-[0.10] blur-[150px]"
+        className="absolute right-[-10%] bottom-[-14%] h-[40rem] w-[40rem] rounded-full opacity-[0.14] blur-[150px]"
         style={{
           background: "radial-gradient(circle, var(--accent), transparent 72%)",
         }}
       />
 
-      {/* A marca entra devagar e fica. Sem loop: movimento perpétuo atrás
-          de painéis com backdrop-filter obriga o navegador a refazer o
-          blur a cada quadro, para sempre. */}
-      <motion.svg
-        viewBox={MARK_VIEWBOX}
-        initial={{ opacity: 0, scale: 1.06 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 1.8, ease: EASE_GLASS }}
-        className="absolute top-1/2 right-[-14%] hidden h-[128vh] w-auto -translate-y-1/2 text-off opacity-[0.035] lg:block"
-        fill="currentColor"
-      >
-        <polygon points={MARK_LEFT} />
-        <polygon points={MARK_RIGHT} />
-      </motion.svg>
-
-      {/* Vinheta: escurece as bordas e empurra o olho para o centro. */}
       <div
         className="absolute inset-0"
         style={{

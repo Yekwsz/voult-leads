@@ -10,6 +10,7 @@ import {
   OverpassIndisponivel,
   buscarNegociosOSM,
 } from "@/lib/osm";
+import { buscarNegociosGeoapify } from "@/lib/geoapify";
 import { PlacesSemChave, buscarNegocios } from "@/lib/places";
 import type { Lead, Negocio } from "@/lib/tipos";
 
@@ -129,19 +130,46 @@ export async function POST(request: Request) {
       origem: "places",
     });
   } catch (e) {
+    // QUALQUER falha do Google cai para o OpenStreetMap, não só a chave
+    // ausente. A versão anterior só tratava `PlacesSemChave`, então quando
+    // o Google passou a recusar a chave com 403 (faturamento em modo teste
+    // não libera o Maps Platform) TODA busca virava erro 502 e o sistema
+    // ficava inutilizável, mesmo com uma fonte gratuita funcionando ao lado.
+    //
+    // Fonte paga indisponível não pode derrubar o produto quando existe
+    // alternativa gratuita.
     if (!(e instanceof PlacesSemChave)) {
-      const mensagem = e instanceof Error ? e.message : "Falha na busca";
-      return NextResponse.json({ erro: mensagem }, { status: 502 });
+      console.warn("Places API indisponível, usando OpenStreetMap:", e);
     }
 
-    // Sem chave do Google, o OpenStreetMap devolve empresas REAIS de graça.
-    // Acha bem menos — ver o comentário no topo de src/lib/osm.ts — mas é
-    // dado verdadeiro, e vale mais que uma lista inventada.
+    // ═══ DUAS FONTES GRATUITAS, EM PARALELO ═══
+    //
+    // Mesmo dado do OpenStreetMap por dois caminhos:
+    //   Overpass   acha mais (etiqueta + nome), mas é mantido por doação e
+    //              recusa quem consulta demais
+    //   Geoapify   acha menos (categoria mais estreita), mas é serviço
+    //              gerenciado com 3.000 requisições por dia
+    //
+    // `allSettled` e não `all`: se uma cair, a outra sustenta a busca. Com
+    // `all`, uma recusa do Overpass zeraria um resultado que a Geoapify já
+    // tinha entregue.
     try {
-      const porNicho = await Promise.all(
-        categorias.map((c) => buscarNegociosOSM(c, cidade, uf)),
-      );
-      const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
+      const tentativas = categorias.flatMap((c) => [
+        buscarNegociosOSM(c, cidade, uf),
+        buscarNegociosGeoapify(c, cidade, uf),
+      ]);
+
+      const resultados = await Promise.allSettled(tentativas);
+      const encontrados = resultados
+        .filter((r) => r.status === "fulfilled")
+        .flatMap((r) => r.value);
+
+      for (const r of resultados) {
+        if (r.status === "rejected")
+          console.warn("Uma fonte falhou:", r.reason);
+      }
+
+      const negocios = deduplicar(encontrados).slice(0, quantidade);
       if (negocios.length > 0) {
         return NextResponse.json({
           leads: await montarLeads(negocios),
@@ -149,12 +177,10 @@ export async function POST(request: Request) {
         });
       }
     } catch (osmErro) {
-      if (
-        osmErro instanceof CidadeNaoEncontrada ||
-        osmErro instanceof OverpassIndisponivel
-      ) {
+      if (osmErro instanceof CidadeNaoEncontrada) {
         return NextResponse.json({ erro: osmErro.message }, { status: 502 });
       }
+      console.warn("Falha nas fontes gratuitas:", osmErro);
     }
 
     // Última opção: dados de demonstração, sempre rotulados como tal.
