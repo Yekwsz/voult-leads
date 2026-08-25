@@ -35,6 +35,7 @@ export type LinhaNegocio = {
   telefone: string | null;
   site: string | null;
   instagram: string | null;
+  email: string | null;
   nota: number | null;
   total_avaliacoes: number | null;
   categoria: string;
@@ -106,6 +107,7 @@ export function paraNegocio(linha: LinhaNegocio): Negocio {
     telefone: linha.telefone,
     site: linha.site,
     instagram: linha.instagram,
+    email: linha.email,
     nota: linha.nota,
     totalAvaliacoes: linha.total_avaliacoes,
     categoria: linha.categoria,
@@ -147,6 +149,12 @@ export function paraCanais(linhas: LinhaCanal[] | null): CanaisDoLead {
     } else if (linha.canal === "instagram") {
       canais.instagram = {
         username: linha.identificador,
+        status: linha.status,
+        contatadoEm: linha.contatado_em,
+      };
+    } else if (linha.canal === "email") {
+      canais.email = {
+        endereco: linha.identificador,
         status: linha.status,
         contatadoEm: linha.contatado_em,
       };
@@ -241,6 +249,7 @@ export function negocioParaEntrada(negocio: Negocio, fonte: string) {
     telefone: negocio.telefone,
     site: negocio.site,
     instagram: negocio.instagram,
+    email: negocio.email,
     nota: negocio.nota,
     total_avaliacoes: negocio.totalAvaliacoes,
     categoria: negocio.categoria,
@@ -263,6 +272,9 @@ export function leadParaEntrada(lead: Lead) {
       identificador: lead.canais.instagram.username,
     });
   }
+  if (lead.canais.email) {
+    canais.push({ canal: "email", identificador: lead.canais.email.endereco });
+  }
 
   return { place_id: lead.negocio.placeId, canais };
 }
@@ -272,6 +284,7 @@ export function leadParaEntrada(lead: Lead) {
 export function diagnosticoParaEntrada(
   diagnostico: Diagnostico,
   instagram: string | null,
+  email: string | null,
 ) {
   return {
     place_id: diagnostico.placeId,
@@ -284,5 +297,6 @@ export function diagnosticoParaEntrada(
     tem_https: diagnostico.temHttps,
     erro: diagnostico.erro ?? null,
     instagram,
+    email,
   };
 }

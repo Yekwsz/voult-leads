@@ -48,6 +48,7 @@ export function parsearLista(
       telefone,
       site,
       instagram,
+      email: null,
       nota: null,
       totalAvaliacoes: null,
       categoria,

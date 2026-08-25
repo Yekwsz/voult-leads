@@ -312,46 +312,57 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         const dados = await resposta.json();
         if (!resposta.ok) throw new Error(dados.erro ?? "Falha no diagnóstico");
 
-        type Item = { diagnostico: Diagnostico; instagram: string | null };
+        type Item = {
+          diagnostico: Diagnostico;
+          instagram: string | null;
+          email: string | null;
+        };
         const porId = new Map<string, Item>(
           (dados.itens as Item[]).map((it) => [it.diagnostico.placeId, it]),
         );
 
-        // O @ achado agora vira um canal que não existia quando o lead foi
-        // gravado. Sem esta chamada, o botão do Instagram apareceria na
-        // tela e o "contatado" dele não teria onde ser salvo.
-        const comInstagramNovo = lote
-          .filter((l) => !l.negocio.instagram && porId.get(l.negocio.placeId)?.instagram)
-          .map((l) => {
-            const negocio = {
-              ...l.negocio,
-              instagram: porId.get(l.negocio.placeId)!.instagram,
-            };
-            return { ...l, negocio, canais: montarCanais(negocio, l.canais) };
-          });
-        if (comInstagramNovo.length > 0) {
-          void sincronizarCanais(comInstagramNovo).catch((e) =>
-            console.warn("Falha ao gravar o canal de Instagram:", e),
+        /// Junta ao lead o que o diagnóstico descobriu abrindo o site: o @ e
+        /// o e-mail publicados lá. Nenhum dos dois existia quando a busca
+        /// devolveu o lead.
+        const comAchados = (l: Lead) => {
+          const item = porId.get(l.negocio.placeId);
+          if (!item) return l;
+          const negocio = {
+            ...l.negocio,
+            instagram: item.instagram ?? l.negocio.instagram,
+            email: item.email ?? l.negocio.email,
+          };
+          return {
+            ...l,
+            negocio,
+            diagnostico: item.diagnostico,
+            canais: montarCanais(negocio, l.canais),
+          };
+        };
+
+        // Canal descoberto agora não existe no banco, porque o lead foi
+        // gravado antes de o site ser aberto. Sem esta chamada, o botão
+        // apareceria na tela e o "contatado" dele não teria onde ser salvo.
+        const ganharamCanal = lote
+          .filter((l) => {
+            const item = porId.get(l.negocio.placeId);
+            if (!item) return false;
+            return (
+              (!l.negocio.instagram && item.instagram) ||
+              (!l.negocio.email && item.email)
+            );
+          })
+          .map(comAchados);
+
+        if (ganharamCanal.length > 0) {
+          void sincronizarCanais(ganharamCanal).catch((e) =>
+            console.warn("Falha ao gravar o canal descoberto:", e),
           );
         }
 
-        // O diagnóstico e o @ encontrado já foram gravados pela própria
-        // rota, no cache global. Aqui é só a tela acompanhando.
-        setLeads((atuais) =>
-          atuais.map((l) => {
-            const item = porId.get(l.negocio.placeId);
-            if (!item) return l;
-            const negocio = item.instagram
-              ? { ...l.negocio, instagram: item.instagram }
-              : l.negocio;
-            return {
-              ...l,
-              negocio,
-              diagnostico: item.diagnostico,
-              canais: montarCanais(negocio, l.canais),
-            };
-          }),
-        );
+        // O diagnóstico, o @ e o e-mail já foram gravados pela própria rota,
+        // no cache global. Aqui é só a tela acompanhando.
+        setLeads((atuais) => atuais.map(comAchados));
       } catch (e) {
         // Um lote que falha não interrompe os seguintes: o lead fica sem
         // diagnóstico, mas continua contatável pelo telefone que já veio.

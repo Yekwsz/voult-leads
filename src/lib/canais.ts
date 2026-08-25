@@ -28,6 +28,16 @@ export function montarCanais(
         };
   }
 
+  if (negocio.email) {
+    canais.email = anteriores?.email
+      ? { ...anteriores.email, endereco: negocio.email }
+      : {
+          endereco: negocio.email,
+          status: "nao_contatado",
+          contatadoEm: null,
+        };
+  }
+
   return canais;
 }
 
@@ -35,6 +45,7 @@ export function canaisDisponiveis(lead: Lead): CanalId[] {
   const lista: CanalId[] = [];
   if (lead.canais.whatsapp) lista.push("whatsapp");
   if (lead.canais.instagram) lista.push("instagram");
+  if (lead.canais.email) lista.push("email");
   return lista;
 }
 
@@ -43,6 +54,7 @@ export function canaisDisponiveis(lead: Lead): CanalId[] {
 export function atendeAlvo(lead: Lead, alvo: AlvoBusca): boolean {
   const temWhats = Boolean(lead.canais.whatsapp);
   const temInsta = Boolean(lead.canais.instagram);
+  const temEmail = Boolean(lead.canais.email);
 
   switch (alvo) {
     case "whatsapp":
@@ -52,7 +64,9 @@ export function atendeAlvo(lead: Lead, alvo: AlvoBusca): boolean {
     case "ambos":
       return temWhats && temInsta;
     case "qualquer":
-      return temWhats || temInsta;
+      // O e-mail entra aqui: sem isso, um lead que só tem e-mail seria
+      // encontrado pela busca e sumiria da lista, que é o pior dos mundos.
+      return temWhats || temInsta || temEmail;
   }
 }
 

@@ -1,3 +1,4 @@
+import { emailDe } from "./email";
 import { UFS } from "./estados";
 import { normalizarUsername } from "./instagram";
 import type { Negocio } from "./tipos";
@@ -433,6 +434,7 @@ export async function buscarNegociosOSM(
       telefone: telefoneDe(tags),
       site: siteDe(tags),
       instagram: instagramDe(tags),
+      email: emailDe(tags),
       // O OSM não guarda avaliação: esses campos só existem no Google.
       nota: null,
       totalAvaliacoes: null,

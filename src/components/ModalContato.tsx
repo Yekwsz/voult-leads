@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { linkEmail } from "@/lib/email";
 import { linkPerfil } from "@/lib/instagram";
 import {
   escolherModelo,
   modelosDoCanal,
+  renderizarAssunto,
   renderizarMensagem,
 } from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
@@ -41,10 +43,15 @@ export function ModalContato({
   const [texto, setTexto] = useState(() =>
     renderizarMensagem(lead, sugerido, contexto),
   );
+  const [assunto, setAssunto] = useState(() =>
+    renderizarAssunto(lead, sugerido, contexto),
+  );
+  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     const modelo = disponiveis.find((m) => m.id === modeloId) ?? sugerido;
     setTexto(renderizarMensagem(lead, modelo, contexto));
+    setAssunto(renderizarAssunto(lead, modelo, contexto));
   }, [modeloId, lead, contexto, sugerido, disponiveis]);
 
   useEffect(() => {
@@ -56,15 +63,43 @@ export function ModalContato({
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
   const whats = lead.canais.whatsapp;
   const insta = lead.canais.instagram;
+  const mail = lead.canais.email;
 
   const destino =
     canal === "whatsapp"
       ? whats
         ? linkWhatsapp(whats.numero, texto)
         : null
-      : insta
-        ? linkPerfil(insta.username)
-        : null;
+      : canal === "instagram"
+        ? insta
+          ? linkPerfil(insta.username)
+          : null
+        : mail
+          ? linkEmail(mail.endereco, assunto, texto)
+          : null;
+
+  const contatoNaTela =
+    canal === "whatsapp" && whats
+      ? formatarTelefone(whats.numero)
+      : canal === "instagram" && insta
+        ? `@${insta.username}`
+        : canal === "email" && mail
+          ? mail.endereco
+          : "sem contato";
+
+  /// No plano gratuito do Zoho não existe IMAP, então pode não haver
+  /// programa de e-mail instalado para o link abrir. Copiar assunto e texto
+  /// juntos funciona em qualquer lugar, inclusive no webmail.
+  async function copiarEmail() {
+    try {
+      await navigator.clipboard.writeText(`${assunto}\n\n${texto}`);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2500);
+      onContatado(canal);
+    } catch {
+      setCopiado(false);
+    }
+  }
 
   async function copiarECaminhar() {
     // No Instagram a mensagem não cabe no link: nenhuma URL pública abre a
@@ -97,12 +132,7 @@ export function ModalContato({
               {lead.negocio.nome}
             </h2>
             <p className="mt-1 text-sm text-ink-3">
-              {canal === "whatsapp" && whats
-                ? formatarTelefone(whats.numero)
-                : insta
-                  ? `@${insta.username}`
-                  : "sem contato"}{" "}
-              · {MOTIVO_LABEL[motivo]}
+              {contatoNaTela} · {MOTIVO_LABEL[motivo]}
             </p>
           </div>
           <button
@@ -131,6 +161,17 @@ export function ModalContato({
             ))}
           </div>
 
+          {canal === "email" && (
+            <>
+              <p className="text-label mb-2 text-ink-3 uppercase">Assunto</p>
+              <input
+                value={assunto}
+                onChange={(e) => setAssunto(e.target.value)}
+                className="campo mb-5 w-full"
+              />
+            </>
+          )}
+
           <p className="text-label mb-2 text-ink-3 uppercase">
             Revise a mensagem antes de enviar
           </p>
@@ -143,7 +184,32 @@ export function ModalContato({
         </div>
 
         <footer className="border-t border-white/10 px-6 py-4">
-          {destino ? (
+          {!destino ? (
+            <p className="rounded-btn border border-white/10 px-4 py-3 text-center text-sm text-ink-3">
+              Este lead não tem {CANAL_LABEL[canal]}.
+            </p>
+          ) : canal === "email" ? (
+            // Copiar é a ação principal, e não o link: quem lê e-mail pelo
+            // navegador não tem programa instalado para o link abrir, e um
+            // botão que não faz nada é pior que nenhum botão.
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                onClick={copiarEmail}
+                className="flex-1 rounded-btn bg-accent-cta px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+              >
+                {copiado ? "Copiado" : "Copiar assunto e mensagem"}
+              </button>
+              <a
+                href={destino}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onContatado(canal)}
+                className="rounded-btn border border-white/10 px-5 py-3.5 text-center text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+              >
+                Abrir no programa de e-mail
+              </a>
+            </div>
+          ) : (
             <a
               href={destino}
               target="_blank"
@@ -159,16 +225,14 @@ export function ModalContato({
                 ? "Abrir no WhatsApp"
                 : "Copiar mensagem e abrir o perfil"}
             </a>
-          ) : (
-            <p className="rounded-btn border border-white/10 px-4 py-3 text-center text-sm text-ink-3">
-              Este lead não tem {CANAL_LABEL[canal]}.
-            </p>
           )}
 
           <p className="mt-3 text-center text-xs text-ink-3">
             {canal === "whatsapp"
               ? "Abre o seu WhatsApp com o texto pronto. Quem envia é você."
-              : "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre, e é só colar."}
+              : canal === "instagram"
+                ? "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre, e é só colar."
+                : "Copie e cole no seu e-mail. Quem envia é você, da sua caixa, e a resposta chega direto para você."}
           </p>
         </footer>
       </div>

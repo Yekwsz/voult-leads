@@ -132,6 +132,7 @@ export async function buscarNegocios(
     // A Places API não devolve redes sociais. O @ entra depois, extraído
     // do site do próprio negócio — ver src/lib/instagram.ts.
     instagram: null,
+    email: null,
     nota: p.rating ?? null,
     totalAvaliacoes: p.userRatingCount ?? null,
     categoria,

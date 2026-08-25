@@ -37,6 +37,24 @@ export function renderizarMensagem(
   modelo: ModeloMensagem,
   contexto: ContextoMensagem,
 ): string {
+  return preencher(modelo.corpo, lead, contexto);
+}
+
+/// Assunto do e-mail, com as mesmas variáveis do corpo. Vazio quando o
+/// modelo não é de e-mail.
+export function renderizarAssunto(
+  lead: Lead,
+  modelo: ModeloMensagem,
+  contexto: ContextoMensagem,
+): string {
+  return modelo.assunto ? preencher(modelo.assunto, lead, contexto) : "";
+}
+
+function preencher(
+  gabarito: string,
+  lead: Lead,
+  contexto: ContextoMensagem,
+): string {
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
 
   const valores: Record<string, string> = {
@@ -51,7 +69,7 @@ export function renderizarMensagem(
     nome_responsavel: contexto.nomeResponsavel ?? "",
   };
 
-  let texto = modelo.corpo.replace(/\{(\w+)\}/g, (original, chave: string) =>
+  let texto = gabarito.replace(/\{(\w+)\}/g, (original, chave: string) =>
     chave in valores ? valores[chave] : original,
   );
 

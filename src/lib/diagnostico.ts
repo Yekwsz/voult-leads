@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { extrairEmail } from "./email";
 import { extrairInstagram } from "./instagram";
 import type { Diagnostico } from "./tipos";
 
@@ -126,6 +127,9 @@ async function buscarSeguindoRedirects(
 export type ResultadoDiagnostico = {
   diagnostico: Diagnostico;
   instagram: string | null;
+  /// O site já está aberto aqui, e é onde a empresa publica o endereço de
+  /// contato dela. Pegar agora evita abrir a página de novo só para isso.
+  email: string | null;
 };
 
 export async function diagnosticarSite(
@@ -146,7 +150,11 @@ export async function diagnosticarSite(
 
   const url = normalizarUrl(site);
   if (!url)
-    return { diagnostico: { ...base, erro: "URL inválida" }, instagram: null };
+    return {
+      diagnostico: { ...base, erro: "URL inválida" },
+      instagram: null,
+      email: null,
+    };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -176,6 +184,7 @@ export async function diagnosticarSite(
         erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
       },
       instagram: resposta.ok ? extrairInstagram(html) : null,
+      email: resposta.ok ? extrairEmail(html) : null,
     };
   } catch (e) {
     let motivo = "Não respondeu";
@@ -195,6 +204,7 @@ export async function diagnosticarSite(
         erro: motivo,
       },
       instagram: null,
+      email: null,
     };
   } finally {
     clearTimeout(timer);

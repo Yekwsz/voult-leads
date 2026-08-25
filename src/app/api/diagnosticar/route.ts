@@ -25,6 +25,9 @@ const LOTES_POR_HORA = 30;
 export type ItemDiagnostico = {
   diagnostico: Diagnostico;
   instagram: string | null;
+  /// O endereço que a empresa publicou no site dela. Ver src/lib/email.ts
+  /// para o que é aceito e o que é descartado.
+  email: string | null;
 };
 
 export async function POST(request: Request) {
@@ -85,7 +88,7 @@ export async function POST(request: Request) {
     const supabase = await clienteServidor();
     const { error } = await supabase.rpc("registrar_diagnosticos", {
       entradas: itens.map((item) =>
-        diagnosticoParaEntrada(item.diagnostico, item.instagram),
+        diagnosticoParaEntrada(item.diagnostico, item.instagram, item.email),
       ),
     });
     if (error) {

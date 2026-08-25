@@ -1,3 +1,4 @@
+import { emailDe } from "./email";
 import { UFS } from "./estados";
 import {
   CidadeNaoEncontrada,
@@ -257,6 +258,7 @@ export async function buscarNegociosGeoapify(
       telefone: telefoneDe(raw),
       site: siteDe(raw),
       instagram: instagramDe(raw),
+      email: emailDe(raw),
       // A Geoapify não devolve nota nem número de avaliações: esses
       // campos só existem no Google Places.
       nota: null,

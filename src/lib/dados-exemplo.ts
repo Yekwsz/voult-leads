@@ -73,6 +73,7 @@ export function negociosExemplo(
     telefone: `51 99999-000${i}`,
     site: m.site,
     instagram: m.instagram,
+    email: null,
     nota: m.nota,
     totalAvaliacoes: m.avaliacoes,
     categoria,

@@ -10,12 +10,13 @@
 /// `CANAIS`, o campo em `CanaisDoLead` e o modelo de mensagem em
 /// `modelos-padrao.ts`. Nada mais precisa mudar.
 
-export const CANAIS = ["whatsapp", "instagram"] as const;
+export const CANAIS = ["whatsapp", "instagram", "email"] as const;
 export type CanalId = (typeof CANAIS)[number];
 
 export const CANAL_LABEL: Record<CanalId, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
+  email: "E-mail",
 };
 
 export type StatusCanal =
@@ -55,6 +56,7 @@ export type EstadoCanal = {
 export type CanaisDoLead = {
   whatsapp?: EstadoCanal & { numero: string };
   instagram?: EstadoCanal & { username: string };
+  email?: EstadoCanal & { endereco: string };
 };
 
 export type Negocio = {
@@ -68,6 +70,9 @@ export type Negocio = {
   /// Extraído do site do próprio negócio. Nenhuma API do Instagram
   /// permite procurar perfil de terceiro — ver src/lib/instagram.ts.
   instagram: string | null;
+  /// Publicado pelo próprio negócio, nas etiquetas do OSM ou no site dele.
+  /// Nunca deduzido a partir do domínio — ver src/lib/email.ts.
+  email: string | null;
   nota: number | null;
   totalAvaliacoes: number | null;
   categoria: string;
@@ -123,6 +128,10 @@ export type ModeloMensagem = {
   canal: CanalId;
   /// Quando definido, este modelo é sugerido para leads com este motivo.
   motivo?: Motivo;
+  /// Só o e-mail usa. Aceita as mesmas variáveis do corpo, e afirma um fato
+  /// que o diagnóstico mediu: assunto que diz algo concreto sobre o negócio
+  /// abre mais que "Proposta comercial", e é verdade.
+  assunto?: string;
 };
 
 /// Objetivo da busca: prioriza quem tem o canal que o usuário pretende usar.
