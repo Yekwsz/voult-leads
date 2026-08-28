@@ -7,6 +7,7 @@ import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { verificarLimite } from "@/lib/limite-taxa";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
+import { normalizarTelefone } from "@/lib/whatsapp";
 import {
   CidadeNaoEncontrada,
   OverpassIndisponivel,
@@ -79,15 +80,12 @@ function montarLeads(negocios: Negocio[]): Lead[] {
 
 type Origem = "places" | "osm" | "exemplo";
 
-/// De onde veio cada negócio, um por um. Duas fontes gratuitas rodam
-/// juntas e se misturam no resultado, então a origem não é da busca: é do
-/// registro. Dizer a procedência do dado é exigência da Política de
-/// Privacidade, não enfeite.
-function fonteDe(placeId: string): string {
-  if (placeId.startsWith("osm-")) return "osm";
-  if (placeId.startsWith("geoapify-")) return "geoapify";
-  return "places";
-}
+/// A procedência do dado, que a Política de Privacidade obriga a dizer.
+///
+/// Depois da deduplicação, um registro pode ter vindo das duas fontes
+/// gratuitas ao mesmo tempo, e não dá para escolher uma. Chamar as duas de
+/// "osm" é o certo, e não um arredondamento: a Geoapify é alimentada pelo
+/// OpenStreetMap, então o dado nasce no mesmo lugar nos dois caminhos.
 
 /// ══════════════════════════════════════════════════════════════
 ///  A LISTA É DA CONTA, E FICA NO BANCO
@@ -111,9 +109,7 @@ async function gravarLeads(
   const supabase = await clienteServidor();
 
   const { error: erroNegocios } = await supabase.rpc("registrar_negocios", {
-    entradas: leads.map((l) =>
-      negocioParaEntrada(l.negocio, fonteDe(l.negocio.placeId)),
-    ),
+    entradas: leads.map((l) => negocioParaEntrada(l.negocio, origem)),
   });
   if (erroNegocios) throw new Error(erroNegocios.message);
 
@@ -175,14 +171,76 @@ async function responder(
   }
 }
 
-/// O mesmo negócio aparece em nichos parecidos ("estética" e "clínica de
-/// estética"). Deduplicar por place_id evita mandar duas mensagens pra
-/// mesma pessoa.
+/// ══════════════════════════════════════════════════════════════
+///  A MESMA EMPRESA, ENCONTRADA DE QUATRO JEITOS
+/// ══════════════════════════════════════════════════════════════
+///
+///  Deduplicar por id não funciona, e a medição mostra o tamanho do
+///  estrago. Três nichos em Canoas: 27 resultados brutos, 25 depois do
+///  dedup por id, 11 empresas de verdade. Mais da metade da lista era a
+///  mesma pessoa aparecendo de novo.
+///
+///  São três origens de repetição, e id nenhum resolve:
+///
+///    fontes diferentes   `osm-node-3515200892` e `geoapify-511744ff...`
+///                        são o mesmo salão com dois ids
+///    a mesma fonte       a Geoapify devolve o mesmo negócio duas vezes
+///                        quando ele está mapeado como dois objetos
+///    nichos parecidos    "salão de beleza" e "clínica de estética" acham
+///                        o mesmo lugar, e a categoria vem diferente
+///
+///  O que identifica um negócio é o CONTATO dele, não o id de quem o
+///  catalogou. Telefone primeiro, porque duas empresas não dividem número.
+///  Sem telefone, nome mais cidade.
+function normalizarChave(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function chaveIdentidade(negocio: Negocio): string {
+  const telefone = normalizarTelefone(negocio.telefone);
+  if (telefone) return `tel-${telefone}`;
+  return `lugar-${normalizarChave(negocio.cidade)}-${normalizarChave(negocio.nome)}`;
+}
+
+/// Cada fonte enxerga um pedaço do mesmo negócio: uma traz o telefone, a
+/// outra o @. Juntar é melhor que escolher, porque o lead sai mais completo
+/// do que estava em qualquer uma das duas.
+function juntar(a: Negocio, b: Negocio): Negocio {
+  return {
+    ...a,
+    telefone: a.telefone ?? b.telefone,
+    site: a.site ?? b.site,
+    instagram: a.instagram ?? b.instagram,
+    email: a.email ?? b.email,
+    nota: a.nota ?? b.nota,
+    totalAvaliacoes: a.totalAvaliacoes ?? b.totalAvaliacoes,
+    endereco: a.endereco.length >= b.endereco.length ? a.endereco : b.endereco,
+  };
+}
+
 function deduplicar(negocios: Negocio[]): Negocio[] {
-  const vistos = new Map<string, Negocio>();
-  for (const n of negocios)
-    if (!vistos.has(n.placeId)) vistos.set(n.placeId, n);
-  return [...vistos.values()];
+  const porIdentidade = new Map<string, Negocio>();
+
+  for (const negocio of negocios) {
+    const chave = chaveIdentidade(negocio);
+    const anterior = porIdentidade.get(chave);
+    porIdentidade.set(
+      chave,
+      anterior
+        ? juntar(anterior, negocio)
+        : // O id passa a ser a identidade, e não o número que a fonte deu.
+          // É isso que faz a mesma empresa cair sempre na MESMA linha do
+          // banco, mesmo que amanhã ela seja encontrada por outra fonte, e
+          // é o que garante que ela não volte para a lista como nova.
+          { ...negocio, placeId: chave },
+    );
+  }
+
+  return [...porIdentidade.values()];
 }
 
 export async function POST(request: Request) {
