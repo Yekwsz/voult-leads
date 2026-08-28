@@ -97,7 +97,12 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// Quantos sites ainda estão sendo abertos em segundo plano.
   const [analisando, setAnalisando] = useState(0);
   const [soSemSite, setSoSemSite] = useState(false);
-  const [escondeTratados, setEscondeTratados] = useState(false);
+  /// Ligado por padrão, a pedido dele: quem já foi marcado como contatado
+  /// sai da lista de trabalho, para não correr risco de abordar a mesma
+  /// pessoa duas vezes. Quem foi abordado SEM marcar continua aparecendo,
+  /// que é o comportamento que ele descreveu. O botão desliga quando quiser
+  /// rever, e o histórico guarda tudo de qualquer jeito.
+  const [escondeTratados, setEscondeTratados] = useState(true);
   /// Quantos leads vieram do navegador na primeira carga depois da troca.
   const [trazidos, setTrazidos] = useState(0);
 
