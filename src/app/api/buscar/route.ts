@@ -4,7 +4,6 @@ import { montarCanais } from "@/lib/canais";
 import { negociosExemplo } from "@/lib/dados-exemplo";
 import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
-import { verificarLimite } from "@/lib/limite-taxa";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import { normalizarTelefone } from "@/lib/whatsapp";
@@ -247,22 +246,41 @@ export async function POST(request: Request) {
   const sessao = await exigirSessao();
   if (!sessao.ok) return sessao.resposta;
 
-  // Teto por CONTA, não por IP: o IP vem de `x-forwarded-for`, que quem
-  // chama controla. Uma pessoa não escapa do limite trocando de rede.
-  const limite = verificarLimite(
-    `buscar:${sessao.usuarioId}`,
-    BUSCAS_POR_HORA,
-    3_600_000,
+  // ═══════════════════════════════════════════════════════════
+  //  O TETO É POR CONTA, E MORA NO BANCO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Por CONTA e não por IP, porque `x-forwarded-for` é forjável e trocar
+  //  de rede não pode dar cota nova.
+  //
+  //  E no BANCO, não na memória do processo, que era como estava. Na
+  //  memória, um deploy devolvia a cota cheia para todo mundo, e duas
+  //  instâncias na Vercel tinham cada uma o próprio contador, dobrando o
+  //  teto real. Nenhum dos dois aparece enquanto for só o dono usando, e
+  //  os dois aparecem no dia em que houver cliente.
+  //
+  //  A tabela `buscas` já registrava tudo; agora ela também decide.
+  const supabaseLimite = await clienteServidor();
+  const { data: jaFeitas, error: erroLimite } = await supabaseLimite.rpc(
+    "buscas_na_ultima_hora",
   );
-  if (!limite.permitido) {
+
+  if (erroLimite) {
+    // Banco fora do ar não pode virar porta aberta: sem saber o consumo, a
+    // resposta é recusar, não liberar.
+    console.warn("Não consegui ler o limite de buscas:", erroLimite.message);
+    return NextResponse.json(
+      { erro: "Não consegui verificar seu limite agora. Tente em instantes." },
+      { status: 503 },
+    );
+  }
+
+  if ((jaFeitas ?? 0) >= BUSCAS_POR_HORA) {
     return NextResponse.json(
       {
-        erro: `Limite de buscas atingido. Tente de novo em ${limite.esperarSegundos}s.`,
+        erro: `Você já fez ${jaFeitas} buscas nesta hora, que é o limite. Tente de novo mais tarde.`,
       },
-      {
-        status: 429,
-        headers: { "Retry-After": String(limite.esperarSegundos) },
-      },
+      { status: 429, headers: { "Retry-After": "600" } },
     );
   }
 
