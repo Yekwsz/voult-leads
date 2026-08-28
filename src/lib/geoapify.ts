@@ -210,29 +210,57 @@ export async function buscarNegociosGeoapify(
   const local = await localizarCidadeGeoapify(cidade, uf, chave);
   const { categorias, usarNome } = categoriasDoNicho(categoria);
 
-  const params = new URLSearchParams({
-    categories: categorias,
-    filter: `place:${local.placeId}`,
-    limit: "50",
-    lang: "pt",
-    apiKey: chave,
-  });
-  if (usarNome) params.set("name", categoria);
+  // ═══════════════════════════════════════════════════════════
+  //  A CIDADE INTEIRA, E NÃO A PRIMEIRA PÁGINA DELA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  A versão anterior pedia 50 e parava. Numa capital, 50 é o começo da
+  //  lista: o resto dos negócios existia e nunca era visto.
+  //
+  //  Cada página é uma requisição da cota diária (3.000), então o teto de
+  //  páginas existe para uma busca de três nichos não consumir a cota de
+  //  um dia inteiro. Com 4 páginas de 100, dá até 400 por nicho.
+  const POR_PAGINA = 100;
+  const MAX_PAGINAS = 4;
 
-  const resposta = await fetch(`${ENDPOINT}?${params}`);
-  if (!resposta.ok) {
-    const detalhe = await resposta.text();
-    throw new Error(
-      `Geoapify Places respondeu ${resposta.status}: ${detalhe.slice(0, 300)}`,
-    );
+  const brutos: FeatureGeoapify[] = [];
+
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    const params = new URLSearchParams({
+      categories: categorias,
+      filter: `place:${local.placeId}`,
+      limit: String(POR_PAGINA),
+      offset: String(pagina * POR_PAGINA),
+      lang: "pt",
+      apiKey: chave,
+    });
+    if (usarNome) params.set("name", categoria);
+
+    const resposta = await fetch(`${ENDPOINT}?${params}`);
+    if (!resposta.ok) {
+      // Falha na primeira página é falha da busca. Falha na terceira é só
+      // o fim do que deu para trazer: o que já veio continua valendo.
+      if (pagina === 0) {
+        const detalhe = await resposta.text();
+        throw new Error(
+          `Geoapify Places respondeu ${resposta.status}: ${detalhe.slice(0, 300)}`,
+        );
+      }
+      break;
+    }
+
+    const dados = (await resposta.json()) as { features?: FeatureGeoapify[] };
+    const lote = dados.features ?? [];
+    brutos.push(...lote);
+
+    // Página incompleta significa que acabou.
+    if (lote.length < POR_PAGINA) break;
   }
-
-  const dados = (await resposta.json()) as { features?: FeatureGeoapify[] };
 
   const vistos = new Set<string>();
   const negocios: Negocio[] = [];
 
-  for (const f of dados.features ?? []) {
+  for (const f of brutos) {
     const p = f.properties;
     if (!p?.place_id || !p.name) continue;
     if (vistos.has(p.place_id)) continue;

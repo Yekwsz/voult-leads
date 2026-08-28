@@ -75,3 +75,52 @@ export function atendeAlvo(lead: Lead, alvo: AlvoBusca): boolean {
 export function jaContatado(lead: Lead, canal: CanalId): boolean {
   return (lead.canais[canal]?.status ?? "nao_contatado") !== "nao_contatado";
 }
+
+/// ══════════════════════════════════════════════════════════════
+///  O MELHOR LEAD PRIMEIRO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Sem ordem, a lista sai como as fontes devolveram, e o melhor contato do
+///  dia pode estar na posição 60. "Melhor" aqui não é opinião, é a soma de
+///  coisas verificadas:
+///
+///    não tem site      é exatamente o que se vende, e o argumento já vem
+///                      pronto e provado
+///    dá para falar     ter WhatsApp é o que separa lead de anotação
+///
+///  Nota do Google entraria aqui se existisse, mas as fontes gratuitas não
+///  devolvem avaliação. Quando o Places voltar, entra como desempate.
+export function pontuar(lead: Lead): number {
+  let pontos = 0;
+
+  if (!lead.negocio.site) pontos += 4;
+  if (lead.canais.whatsapp) pontos += 3;
+  if (lead.canais.instagram) pontos += 1;
+  if (lead.canais.email) pontos += 1;
+
+  // Site que existe mas está quebrado é quase tão bom quanto não ter site:
+  // o dono sabe que tem problema, e dá para provar qual é.
+  const d = lead.diagnostico;
+  if (d && lead.negocio.site) {
+    if (!d.alcancavel) pontos += 3;
+    else if ((d.tempoCarregamentoMs ?? 0) > 5000) pontos += 2;
+    else if (d.temViewport === false) pontos += 2;
+  }
+
+  // Quem já foi abordado sai da frente, sem sumir da lista.
+  if (Object.values(lead.canais).some((c) => c.status !== "nao_contatado")) {
+    pontos -= 10;
+  }
+
+  return pontos;
+}
+
+export function ordenarPorPotencial(leads: Lead[]): Lead[] {
+  return [...leads].sort((a, b) => {
+    const diferenca = pontuar(b) - pontuar(a);
+    if (diferenca !== 0) return diferenca;
+    // Empate resolvido pelo nome: a mesma busca devolve sempre a mesma
+    // ordem, senão a lista dança a cada renderização.
+    return a.negocio.nome.localeCompare(b.negocio.nome, "pt-BR");
+  });
+}

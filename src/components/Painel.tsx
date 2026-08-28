@@ -23,7 +23,7 @@ import {
   sincronizarCanais,
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
-import { atendeAlvo, montarCanais } from "@/lib/canais";
+import { atendeAlvo, montarCanais, ordenarPorPotencial } from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
@@ -395,7 +395,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   }
 
   const visiveis = useMemo(() => {
-    return leads.filter((lead) => {
+    const filtrados = leads.filter((lead) => {
       if (!atendeAlvo(lead, busca.alvo)) return false;
       if (soSemSite && lead.negocio.site) return false;
       if (escondeTratados) {
@@ -406,6 +406,11 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       }
       return true;
     });
+
+    // Quem não tem site e dá para chamar no WhatsApp sobe. Ver `pontuar`
+    // para o critério: sem ordem, o melhor contato do dia fica na posição
+    // sessenta e nunca é visto.
+    return ordenarPorPotencial(filtrados);
   }, [leads, busca.alvo, soSemSite, escondeTratados]);
 
   const comWhats = leads.filter((l) => l.canais.whatsapp).length;
