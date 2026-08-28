@@ -13,6 +13,7 @@ import { Canais } from "./vistas/Canais";
 import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
 import { Historico } from "./vistas/Historico";
+import { Resumo } from "./vistas/Resumo";
 import {
   gravarLeadsImportados,
   migrarDoNavegador,
@@ -423,12 +424,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     return ordenarPorPotencial(filtrados);
   }, [leads, busca.alvo, soSemSite, escondeTratados]);
 
-  const comWhats = leads.filter((l) => l.canais.whatsapp).length;
-  const comInsta = leads.filter((l) => l.canais.instagram).length;
-  const tratados = leads.filter((l) =>
-    Object.values(l.canais).some((c) => c.status !== "nao_contatado"),
-  ).length;
-
   return (
     <div className="relative min-h-full">
       <Fundo />
@@ -616,25 +611,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                 </motion.div>
               </div>
 
-              <dl className="mt-16 grid gap-px overflow-hidden rounded-card border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
-                {(
-                  [
-                    ["Leads na lista", leads.length],
-                    ["Com WhatsApp", comWhats],
-                    ["Com Instagram", comInsta],
-                    ["Já tratados", tratados],
-                  ] as const
-                ).map(([rotulo, valor]) => (
-                  <div key={rotulo} className="bg-graphite-2 px-6 py-7">
-                    <dt className="text-label text-ink-3 uppercase">
-                      {rotulo}
-                    </dt>
-                    <dd className="tabular mt-3 text-4xl font-light">
-                      {valor}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="mt-16">
+                <Resumo leads={leads} historico={historico} />
+              </div>
 
               <div className="mt-8 grid gap-4 sm:grid-cols-2">
                 {(
