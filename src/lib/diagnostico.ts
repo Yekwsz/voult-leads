@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { extrairEmail } from "./email";
+import { extrairTelefone } from "./whatsapp";
 import { extrairInstagram } from "./instagram";
 import type { Diagnostico } from "./tipos";
 
@@ -130,6 +131,8 @@ export type ResultadoDiagnostico = {
   /// O site já está aberto aqui, e é onde a empresa publica o endereço de
   /// contato dela. Pegar agora evita abrir a página de novo só para isso.
   email: string | null;
+  /// Telefone publicado no site, quando a fonte da busca nao trouxe um.
+  telefone: string | null;
 };
 
 export async function diagnosticarSite(
@@ -154,6 +157,7 @@ export async function diagnosticarSite(
       diagnostico: { ...base, erro: "URL inválida" },
       instagram: null,
       email: null,
+      telefone: null,
     };
 
   const controller = new AbortController();
@@ -185,6 +189,7 @@ export async function diagnosticarSite(
       },
       instagram: resposta.ok ? extrairInstagram(html) : null,
       email: resposta.ok ? extrairEmail(html) : null,
+      telefone: resposta.ok ? extrairTelefone(html) : null,
     };
   } catch (e) {
     let motivo = "Não respondeu";
@@ -205,6 +210,7 @@ export async function diagnosticarSite(
       },
       instagram: null,
       email: null,
+      telefone: null,
     };
   } finally {
     clearTimeout(timer);

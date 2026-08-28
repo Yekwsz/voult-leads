@@ -316,6 +316,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           diagnostico: Diagnostico;
           instagram: string | null;
           email: string | null;
+          telefone: string | null;
         };
         const porId = new Map<string, Item>(
           (dados.itens as Item[]).map((it) => [it.diagnostico.placeId, it]),
@@ -331,6 +332,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             ...l.negocio,
             instagram: item.instagram ?? l.negocio.instagram,
             email: item.email ?? l.negocio.email,
+            // O da fonte manda: veio catalogado. O do site é resgate para
+            // quem a fonte trouxe sem número nenhum.
+            telefone: l.negocio.telefone ?? item.telefone,
           };
           return {
             ...l,
@@ -349,7 +353,8 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             if (!item) return false;
             return (
               (!l.negocio.instagram && item.instagram) ||
-              (!l.negocio.email && item.email)
+              (!l.negocio.email && item.email) ||
+              (!l.negocio.telefone && item.telefone)
             );
           })
           .map(comAchados);

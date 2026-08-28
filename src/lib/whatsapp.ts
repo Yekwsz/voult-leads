@@ -75,6 +75,58 @@ export function normalizarTelefone(bruto: string | null): string | null {
   return `55${digitos}`;
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  O TELEFONE QUE ESTAVA NO SITE E ERA JOGADO FORA
+/// ══════════════════════════════════════════════════════════════
+///
+///  O OpenStreetMap é preenchido por voluntários, e telefone é campo
+///  opcional que quase ninguém preenche: em Canoas, 94 empresas e só 18
+///  com telefone. Isso nunca significou que elas não têm telefone, só que
+///  a fonte não tinha.
+///
+///  O site delas tem. E o diagnóstico já baixa esse site, já procura link
+///  de WhatsApp nele, e até agora guardava só "tem ou não tem", jogando o
+///  número fora.
+///
+///  A ordem de preferência não é arbitrária:
+///
+///    wa.me / api.whatsapp.com   o número que a empresa publicou COMO
+///                               WhatsApp. Não é palpite, é ela dizendo
+///    tel:                       link de ligação, que ela também escolheu
+///    texto solto                último caso: pode ser o telefone do
+///                               contador no rodapé, então vem por último
+export function extrairTelefone(html: string): string | null {
+  // Link de WhatsApp: o número SEMPRE vem com código de país, sem o "+".
+  // Por isso ele é tratado à parte e exige começar em 55. Sem essa regra,
+  // um `wa.me/31612345678` (Holanda) seria lido como DDD 31, Belo
+  // Horizonte, que é exatamente o erro que já mandou mensagem para a
+  // pessoa errada uma vez.
+  const emLinkDeWhatsapp =
+    /(?:wa\.me|api\.whatsapp\.com\/send\?phone=|whatsapp:\/\/send\?phone=)\/?(\+?\d{10,15})/gi;
+
+  for (const achado of html.matchAll(emLinkDeWhatsapp)) {
+    const digitos = achado[1].replace(/\D/g, "");
+    if (!digitos.startsWith("55")) continue;
+    const numero = normalizarTelefone(`+${digitos}`);
+    if (numero) return numero;
+  }
+
+  // Link de ligação e telefone escrito no texto vêm em formato nacional.
+  const nacionais = [
+    /href=["']tel:([^"']+)["']/gi,
+    /\(?\b\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g,
+  ];
+
+  for (const padrao of nacionais) {
+    for (const achado of html.matchAll(padrao)) {
+      const numero = normalizarTelefone(achado[1] ?? achado[0]);
+      if (numero) return numero;
+    }
+  }
+
+  return null;
+}
+
 /// Estado a que o DDD pertence, ou null se o número não for válido. A tela
 /// usa isto para avisar quando o telefone é de outro estado.
 export function ufDoTelefone(bruto: string | null): string | null {

@@ -28,6 +28,9 @@ export type ItemDiagnostico = {
   /// O endereço que a empresa publicou no site dela. Ver src/lib/email.ts
   /// para o que é aceito e o que é descartado.
   email: string | null;
+  /// O telefone publicado no site, para os leads que a fonte da busca
+  /// trouxe sem número. Ver `extrairTelefone` em src/lib/whatsapp.ts.
+  telefone: string | null;
 };
 
 export async function POST(request: Request) {
@@ -88,7 +91,12 @@ export async function POST(request: Request) {
     const supabase = await clienteServidor();
     const { error } = await supabase.rpc("registrar_diagnosticos", {
       entradas: itens.map((item) =>
-        diagnosticoParaEntrada(item.diagnostico, item.instagram, item.email),
+        diagnosticoParaEntrada(
+          item.diagnostico,
+          item.instagram,
+          item.email,
+          item.telefone,
+        ),
       ),
     });
     if (error) {

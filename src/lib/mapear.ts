@@ -285,6 +285,7 @@ export function diagnosticoParaEntrada(
   diagnostico: Diagnostico,
   instagram: string | null,
   email: string | null,
+  telefone: string | null,
 ) {
   return {
     place_id: diagnostico.placeId,
@@ -298,5 +299,6 @@ export function diagnosticoParaEntrada(
     erro: diagnostico.erro ?? null,
     instagram,
     email,
+    telefone,
   };
 }
