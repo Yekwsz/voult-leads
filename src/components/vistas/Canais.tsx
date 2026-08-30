@@ -141,7 +141,10 @@ export function Canais({ config, onMudar }: Props) {
             disabled={!numeroValido}
             className="rounded-btn bg-accent-cta px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-deep disabled:opacity-40"
           >
-            {config.whatsappProprio ? "Atualizar" : "Conectar WhatsApp"}
+            {/* "Conectar" era mentira: este botão não fala com o WhatsApp,
+                só guarda o número que assina as mensagens. Botão que promete
+                o que não faz derruba a confiança na tela inteira. */}
+            {config.whatsappProprio ? "Atualizar número" : "Salvar número"}
           </button>
           {config.whatsappProprio && (
             <button
