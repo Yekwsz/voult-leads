@@ -6,6 +6,7 @@ import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
+import { traduzirNicho } from "@/lib/traduzir-nicho";
 import { normalizarTelefone } from "@/lib/whatsapp";
 import {
   CidadeNaoEncontrada,
@@ -330,9 +331,43 @@ export async function POST(request: Request) {
     // `all`, uma recusa do Overpass zeraria um resultado que a Geoapify já
     // tinha entregue.
     try {
-      const tentativas = categorias.flatMap((c) => [
-        buscarNegociosOSM(c, cidade, uf),
-        buscarNegociosGeoapify(c, cidade, uf),
+      // ═══════════════════════════════════════════════════════
+      //  A IA PERGUNTA CERTO, E É ISSO QUE MUDA O NÚMERO
+      // ═══════════════════════════════════════════════════════
+      //
+      //  O OpenStreetMap não conhece "consultório odontológico", conhece
+      //  `amenity=dentist`. Essa tradução era uma lista fixa de 12 nichos
+      //  escrita à mão, e tudo fora dela virava busca por nome, que rende
+      //  quase nada. Foi o que devolveu DOIS dentistas em Canoas.
+      //
+      //  Agora a IA traduz qualquer nicho, e devolve junto as etiquetas
+      //  dos nichos vizinhos: "salão de beleza" passa a cobrir barbearia,
+      //  estética e manicure na MESMA consulta, sem multiplicar
+      //  requisição, porque o Overpass aceita todos os filtros de uma vez.
+      //
+      //  Falha da IA não trava nada: `traduzirNicho` devolve null e a
+      //  lista fixa assume, que é como funcionava antes.
+      //  Em sequência e não em paralelo: a camada gratuita do Google AI
+      //  limita requisições por minuto, e quatro traduções simultâneas
+      //  levaram 429 no teste. O nicho que falha cai na lista fixa, então
+      //  o prejuízo é local, mas evitar já é melhor. Tradução fica em
+      //  memória, então a segunda busca do mesmo nicho não chama de novo.
+      const traduzidos: {
+        categoria: string;
+        traducao: Awaited<ReturnType<typeof traduzirNicho>>;
+      }[] = [];
+      for (const c of categorias) {
+        traduzidos.push({ categoria: c, traducao: await traduzirNicho(c) });
+      }
+
+      const tentativas = traduzidos.flatMap(({ categoria, traducao }) => [
+        buscarNegociosOSM(categoria, cidade, uf, traducao?.etiquetasOSM),
+        buscarNegociosGeoapify(
+          categoria,
+          cidade,
+          uf,
+          traducao?.categoriasGeoapify,
+        ),
       ]);
 
       const resultados = await Promise.allSettled(tentativas);

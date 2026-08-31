@@ -67,13 +67,14 @@ export type NichoTraduzido = {
 const INSTRUCAO = `Voce traduz um nicho de negocio brasileiro para as etiquetas tecnicas usadas por bases de mapa.
 
 Responda SOMENTE um JSON valido, sem texto antes ou depois, neste formato:
-{"osm":[["shop","hairdresser"],["amenity","dentist"]],"geoapify":["service.beauty","healthcare.dentist"],"parecidos":["barbearia","cabeleireiro"]}
+{"osm":[["shop","hairdresser"],["shop","beauty"],["shop","massage"]],"geoapify":["service.beauty","service.beauty.hairdresser"],"parecidos":["barbearia","cabeleireiro","estetica"]}
 
 REGRAS:
 1. "osm": pares [chave,valor] reais do OpenStreetMap. Chave so pode ser shop, amenity, office, healthcare, leisure, craft, tourism ou club.
 2. "geoapify": categorias reais da Geoapify Places API, com ponto separando os niveis.
-3. "parecidos": ate 6 nichos brasileiros que um prospector agruparia com este. Em portugues, minusculas.
-4. Nunca invente etiqueta. Se nao souber, devolva lista vazia em vez de chutar.`;
+3. INCLUA TAMBEM as etiquetas dos nichos VIZINHOS, aqueles que um vendedor de sites abordaria na mesma leva. Para "salao de beleza", inclua barbearia, estetica e manicure. Para "odontologia", inclua clinica e consultorio medico. De 4 a 10 etiquetas no total, cobrindo o leque.
+4. "parecidos": ate 6 nichos brasileiros vizinhos, em portugues e minusculas. Servem para mostrar ao usuario o que foi incluido na busca.
+5. Nunca invente etiqueta. Se nao souber, devolva lista vazia em vez de chutar. Etiqueta inventada nao da erro, da zero resultado em silencio, que e pior.`;
 
 /// Tradução não muda. Guardar em memória evita gastar cota perguntando
 /// duas vezes o mesmo nicho na mesma sessão do servidor.

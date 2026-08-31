@@ -336,6 +336,11 @@ export async function buscarNegociosOSM(
   categoria: string,
   cidade: string,
   uf: string,
+  /// Etiquetas vindas da IA, já conferidas em `traduzir-nicho.ts`. Quando
+  /// existem, substituem a lista fixa: ela cobre 12 nichos escritos à mão e
+  /// erra em tudo que está fora deles. Foi o que fez "consultório
+  /// odontológico" em Canoas devolver dois resultados.
+  etiquetasDaIA?: string[],
 ): Promise<Negocio[]> {
   const local = await localizarCidade(cidade, uf);
   const { caixa } = local;
@@ -365,9 +370,14 @@ export async function buscarNegociosOSM(
     : `(${bbox})`;
   const escopo = local.areaId ? `area(id:${local.areaId})->.cidade;` : "";
 
-  const consultas = filtrosParaNicho(categoria)
-    .map((filtro) => `nwr${filtro}${dentroDe};`)
-    .join("");
+  // A IA manda quando responde. A lista fixa é a rede de segurança para
+  // quando não há chave, a cota acabou, ou o modelo não soube traduzir.
+  const filtros =
+    etiquetasDaIA && etiquetasDaIA.length > 0
+      ? etiquetasDaIA
+      : filtrosParaNicho(categoria);
+
+  const consultas = filtros.map((filtro) => `nwr${filtro}${dentroDe};`).join("");
   const query = `[out:json][timeout:60];${escopo}(${consultas});out center tags;`;
 
   const resposta = await fetch(OVERPASS, {

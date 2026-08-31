@@ -203,12 +203,23 @@ export async function buscarNegociosGeoapify(
   categoria: string,
   cidade: string,
   uf: string,
+  /// Categorias vindas da IA, já conferidas em `traduzir-nicho.ts`. Mesma
+  /// razão do parâmetro equivalente em osm.ts: a lista fixa cobre 12 nichos
+  /// e erra em todo o resto.
+  categoriasDaIA?: string[],
 ): Promise<Negocio[]> {
   const chave = process.env.GEOAPIFY_API_KEY;
   if (!chave) throw new GeoapifySemChave();
 
   const local = await localizarCidadeGeoapify(cidade, uf, chave);
-  const { categorias, usarNome } = categoriasDoNicho(categoria);
+
+  // Com categoria vinda da IA, o filtro por nome sai: ele existia só para
+  // salvar o caso em que a lista fixa não conhecia o nicho, e estreitava o
+  // resultado a quem tem o termo escrito no nome.
+  const { categorias, usarNome } =
+    categoriasDaIA && categoriasDaIA.length > 0
+      ? { categorias: categoriasDaIA.join(","), usarNome: false }
+      : categoriasDoNicho(categoria);
 
   // ═══════════════════════════════════════════════════════════
   //  A CIDADE INTEIRA, E NÃO A PRIMEIRA PÁGINA DELA
