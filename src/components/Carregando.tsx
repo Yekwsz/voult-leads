@@ -77,6 +77,10 @@ export function SobreposicaoCarregando({
       role="dialog"
       aria-label="Buscando leads"
     >
+      {/* O X estava saindo do vidro porque estava ancorado NESTE container,
+          e o `Carregando` tem espaçamento próprio em volta: o canto daqui
+          fica bem acima e à direita do canto do painel. O deslocamento
+          abaixo compensa exatamente esse espaçamento. */}
       <div className="relative w-full max-w-lg">
         {/* Um X, e não a palavra: o painel já tem duas linhas de texto, e
             uma terceira competiria com elas. Laranja no hover porque é a
@@ -85,7 +89,7 @@ export function SobreposicaoCarregando({
           onClick={onFechar}
           aria-label="Fechar esta tela e continuar a busca em segundo plano"
           title="Fechar. A busca continua rodando."
-          className="absolute top-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-ink-3 transition-colors duration-[240ms] hover:bg-white/8 hover:text-accent-lit focus-visible:text-accent-lit"
+          className="absolute top-9 right-8 z-10 flex h-9 w-9 items-center justify-center rounded-full text-ink-3 transition-colors duration-[240ms] hover:bg-white/8 hover:text-accent-lit focus-visible:text-accent-lit"
         >
           <svg
             viewBox="0 0 24 24"

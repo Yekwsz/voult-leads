@@ -510,17 +510,25 @@ html[data-movimento="reduzido"] .sheen-sweep {
   }
 }
 
-/* O halo atrás, lento, fora de compasso com a marca de propósito: dois
-   movimentos no mesmo ritmo viram pulsação, e pulsação cansa. */
+/* ═══════════════════════════════════════════════════════════
+   O HALO ERA O QUE TRAVAVA
+
+   Ele animava opacidade E escala, com filter: blur(46px) por cima. Blur
+   dessa magnitude ja e caro sozinho; recalculado a cada quadro porque a
+   escala muda o conteudo, vira o custo dominante da tela inteira. Foi
+   isso que ele descreveu como "5 fps".
+
+   Agora so a opacidade anima, que o compositor resolve sem repintar, e o
+   desfoque saiu: o proprio gradiente radial ja e suave, entao o blur so
+   estava cobrando caro por um efeito que o gradiente da de graca.
+   ═══════════════════════════════════════════════════════════ */
 @keyframes voultHalo {
   0%,
   100% {
-    opacity: 0.16;
-    transform: scale(0.94);
+    opacity: 0.18;
   }
   50% {
-    opacity: 0.32;
-    transform: scale(1.06);
+    opacity: 0.34;
   }
 }
 
@@ -550,14 +558,17 @@ html[data-movimento="reduzido"] .sheen-sweep {
   /* Combina com o pathLength="1" declarado no SVG. */
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: voultRiscar 5.6s var(--ease-glass) infinite;
+  animation: voultRiscar 3.4s var(--ease-glass) infinite;
+  /* O dashoffset repinta o traco a cada quadro. A camada propria tira
+     esse repaint da thread principal, que e onde o React tambem esta. */
+  will-change: stroke-dashoffset;
 }
 
 /* A segunda lâmina entra atrasada, igual ao site: são duas peças sendo
    encaixadas, e não um desenho só. */
 .voult-traco-2 {
   /* 0.18s e o atraso do site entre a primeira e a segunda lamina. */
-  animation-delay: 0.18s;
+  animation-delay: 0.14s;
 }
 
 /* A marca NAO pulsa. No site ela so gira com o scroll, e escala em laco e
@@ -571,14 +582,13 @@ html[data-movimento="reduzido"] .sheen-sweep {
     rgba(232, 118, 63, 0.14) 42%,
     transparent 70%
   );
-  filter: blur(46px);
-  animation: voultHalo 7.5s ease-in-out infinite;
+  animation: voultHalo 6s ease-in-out infinite;
 }
 
 .voult-preenchimento {
   fill: var(--accent);
   opacity: 0;
-  animation: voultPreencher 5.6s var(--ease-glass) infinite;
+  animation: voultPreencher 3.4s var(--ease-glass) infinite;
 }
 
 /* Com movimento reduzido as animações acima param no primeiro quadro, que

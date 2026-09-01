@@ -358,103 +358,65 @@ export async function varrer(
   let recusas = 0;
   let primeira = true;
 
+  // ═══════════════════════════════════════════════════════════
+  //  DUAS DE CADA VEZ, QUE É O QUE O SERVIDOR PERMITE
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  O Overpass anuncia a cota no endpoint de status, e a resposta desta
+  //  máquina hoje foi "2 slots available". Eu estava usando um. Duas
+  //  consultas ao mesmo tempo cortam pela metade o tempo de uma rodada sem
+  //  passar do que ele permite, e é a diferença entre uma cidade por
+  //  rodada e duas.
+  //
+  //  Não vai além de duas de propósito: a terceira entra na fila do
+  //  servidor e não anda mais rápido, só aumenta a chance de 429.
+  const SIMULTANEAS = 2;
+
   while (fila.length > 0) {
     if (negocios.length >= opcoes.meta) break;
 
     const restante = opcoes.prazoMs - (Date.now() - inicio);
-    // Sem tempo nem para a consulta mais rápida medida: devolve a tarefa
-    // intacta para a próxima chamada pegá-la do começo.
-    if (restante < 8_000) break;
+    // Sem tempo nem para a consulta mais rápida medida: devolve as tarefas
+    // intactas para a próxima chamada pegá-las do começo.
+    if (restante < 6_000) break;
 
-    // O respiro vem ANTES da consulta, e não depois, para não gastar o
-    // fim do prazo esperando à toa. A primeira não espera.
+    // O respiro vem ANTES da consulta, e não depois, para não gastar o fim
+    // do prazo esperando à toa. A primeira dupla não espera.
     if (!primeira) await new Promise((r) => setTimeout(r, RESPIRO_MS));
     primeira = false;
 
-    const tarefa = fila.shift()!;
+    const lote = fila.splice(0, SIMULTANEAS);
+    const resultados = await Promise.allSettled(
+      lote.map((t) =>
+        consultar(t, local, AbortSignal.timeout(Math.min(restante, 12_000))),
+      ),
+    );
 
-    try {
+    let recusouAlguma = false;
+
+    for (const [i, resultado] of resultados.entries()) {
       consultas++;
-      const elementos = await consultar(
-        tarefa,
-        local,
-        // 95 segundos era mais que o prazo inteiro da rodada: uma consulta
-        // lenta engolia tudo e nao sobrava para as outras. O timeout do
-        // Overpass na propria consulta e de 90s, mas quem manda aqui e o
-        // prazo que a rota tem.
-        // Doze segundos, e nao trinta. Medido em 2026-09-01: a consulta
-        // que da certo volta em 9s; a que vai passar de 12 quase sempre
-        // vai estourar de qualquer jeito. Desistir cedo e dividir rende
-        // mais que esperar, porque duas consultas leves passam onde uma
-        // pesada nao passa.
-        AbortSignal.timeout(Math.min(restante, 12_000)),
-      );
 
-      for (const e of elementos) {
-        const id = `${e.type}-${e.id}`;
-        if (vistos.has(id)) continue;
-        vistos.add(id);
-        if (!e.tags || !aceitar(e.tags)) continue;
-        const negocio = paraNegocio(e, local);
-        if (negocio) negocios.push(negocio);
-      }
-    } catch (erro) {
-      recusas++;
-
-      // ═══════════════════════════════════════════════════════
-      //  QUALQUER FALHA AQUI É "TENTA DE OUTRO JEITO"
-      // ═══════════════════════════════════════════════════════
-      //
-      //  A versão anterior relançava o que não fosse recusa explícita, e
-      //  em 2026-09-01 isso derrubou uma busca inteira no meio: depois de
-      //  muitas consultas seguidas o servidor parou de aceitar conexão, o
-      //  `fetch` estourou com ConnectTimeoutError, e os 11 leads já
-      //  achados foram junto.
-      //
-      //  Nenhuma falha de rede justifica perder o que já foi encontrado.
-      //  Toda exceção vira recusa, e a diferença aparece no que se faz
-      //  depois: recusa do servidor significa consulta grande demais, e a
-      //  resposta é encolher; queda de conexão não fala nada sobre o
-      //  tamanho, e encolher só multiplicaria as tentativas.
-      const ehRedeCaida =
-        erro instanceof ServidorFora ||
-        (!(erro instanceof Recusado) &&
-          erro instanceof Error &&
-          erro.name !== "TimeoutError" &&
-          erro.name !== "AbortError");
-
-      if (ehRedeCaida) {
-        // A mesma tarefa volta intacta para o fim da fila: se a conexão
-        // se recuperar, ela ainda será tentada; se não, o prazo acaba e
-        // ela viaja no bilhete de continuação.
-        fila.push(tarefa);
-        await new Promise((r) => setTimeout(r, RESPIRO_APOS_RECUSA_MS));
+      if (resultado.status === "fulfilled") {
+        for (const e of resultado.value) {
+          const id = `${e.type}-${e.id}`;
+          if (vistos.has(id)) continue;
+          vistos.add(id);
+          if (!e.tags || !aceitar(e.tags)) continue;
+          const negocio = paraNegocio(e, local);
+          if (negocio) negocios.push(negocio);
+        }
         continue;
       }
 
-      if (tarefa.filtros.length > 1) {
-        // Primeiro corta os filtros, que é a divisão barata: as duas
-        // metades continuam cobrindo a cidade inteira, e somadas dão
-        // exatamente o mesmo resultado.
-        const meio = Math.ceil(tarefa.filtros.length / 2);
-        fila.unshift(
-          { ...tarefa, filtros: tarefa.filtros.slice(0, meio) },
-          { ...tarefa, filtros: tarefa.filtros.slice(meio) },
-        );
-      } else if (tarefa.nivelMapa < NIVEL_MAXIMO_MAPA) {
-        // Sobrou um filtro só e ele ainda é grande demais. É o caso de
-        // `amenity` numa capital, que devolve 504 sozinho.
-        fila.unshift(
-          ...dividirCaixa(tarefa.caixa).map((caixa) => ({
-            filtros: tarefa.filtros,
-            caixa,
-            nivelMapa: tarefa.nivelMapa + 1,
-          })),
-        );
-      }
-      // Fora desses dois casos a tarefa é abandonada: dividir mais não
-      // ajuda, e insistir só gasta a cota do servidor.
+      recusas++;
+      recusouAlguma = true;
+      tratarRecusa(resultado.reason, lote[i], fila);
+    }
 
+    // A espera maior só acontece quando houve motivo, e uma vez por dupla,
+    // não por consulta.
+    if (recusouAlguma) {
       await new Promise((r) => setTimeout(r, RESPIRO_APOS_RECUSA_MS));
     }
   }
@@ -466,4 +428,63 @@ export async function varrer(
     recusas,
     esgotou: fila.length === 0,
   };
+}
+
+
+/// O que fazer com uma tarefa que o servidor não aceitou. Fica fora do
+/// laço porque agora duas consultas voltam juntas, e cada uma pode falhar
+/// por um motivo diferente.
+function tratarRecusa(erro: unknown, tarefa: Tarefa, fila: Tarefa[]): void {
+  // ═══════════════════════════════════════════════════════
+  //  QUALQUER FALHA AQUI É "TENTA DE OUTRO JEITO"
+  // ═══════════════════════════════════════════════════════
+  //
+  //  A versão anterior relançava o que não fosse recusa explícita, e em
+  //  2026-09-01 isso derrubou uma busca inteira no meio: depois de muitas
+  //  consultas seguidas o servidor parou de aceitar conexão, o fetch
+  //  estourou com ConnectTimeoutError, e os 11 leads já achados foram
+  //  junto.
+  //
+  //  Nenhuma falha de rede justifica perder o que já foi encontrado. Toda
+  //  exceção vira recusa, e a diferença aparece no que se faz depois:
+  //  recusa do servidor significa consulta grande demais, e a resposta é
+  //  encolher; queda de conexão não diz nada sobre o tamanho, e encolher
+  //  só multiplicaria as tentativas.
+  const ehRedeCaida =
+    erro instanceof ServidorFora ||
+    (!(erro instanceof Recusado) &&
+      erro instanceof Error &&
+      erro.name !== "TimeoutError" &&
+      erro.name !== "AbortError");
+
+  if (ehRedeCaida) {
+    // A tarefa volta intacta para o FIM da fila: se a conexão se
+    // recuperar, ela ainda será tentada; se não, o prazo acaba e ela viaja
+    // no bilhete de continuação.
+    fila.push(tarefa);
+    return;
+  }
+
+  if (tarefa.filtros.length > 1) {
+    // Primeiro corta os filtros, que é a divisão barata: as duas metades
+    // continuam cobrindo a cidade inteira, e somadas dão exatamente o
+    // mesmo resultado.
+    const meio = Math.ceil(tarefa.filtros.length / 2);
+    fila.unshift(
+      { ...tarefa, filtros: tarefa.filtros.slice(0, meio) },
+      { ...tarefa, filtros: tarefa.filtros.slice(meio) },
+    );
+  } else if (tarefa.nivelMapa < NIVEL_MAXIMO_MAPA) {
+    // Sobrou um filtro só e ele ainda é grande demais. É o caso de
+    // amenity numa capital, que devolve 504 sozinho.
+    fila.unshift(
+      ...dividirCaixa(tarefa.caixa).map((caixa) => ({
+        filtros: tarefa.filtros,
+        caixa,
+        nivelMapa: tarefa.nivelMapa + 1,
+      })),
+    );
+  }
+  // Fora desses dois casos a tarefa é abandonada: dividir mais não ajuda,
+  // e insistir só gasta a cota do servidor.
 }
