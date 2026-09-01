@@ -63,8 +63,16 @@ function baixarCSV(leads: Lead[]) {
   const a = document.createElement("a");
   a.href = url;
   a.download = `voult-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+  // O link precisa estar no documento: o Firefox ignora `click()` em
+  // elemento solto, e o download simplesmente não acontece.
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // Revogar na mesma volta do laço de eventos cancela o download que
+  // acabou de começar em parte dos navegadores. Um passo depois, o
+  // download já segurou os dados e a memória pode ser liberada.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 type PainelProps = {
@@ -122,7 +130,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       vivo = false;
     };
     // Roda uma vez por conta: a chave em localStorage impede repetição.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // O `eslint-disable` que morava aqui saiu junto com a correção de
+    // `acrescentar`: agora que ela não lê mais a variável `leads` do
+    // render, o efeito não tem dependência faltando.
   }, [usuarioId]);
 
   /// As preferências de acessibilidade viram atributos no <html>, e o CSS
@@ -164,21 +174,30 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// Acumula em vez de substituir: cada busca soma à lista. Leads que já
   /// existem preservam o status dos canais — refazer a busca não apaga o
   /// trabalho de quem já foi abordado.
+  ///
+  /// A lista base vem do `setLeads` funcional, e não da variável `leads`
+  /// deste render. Esta função é chamada de dentro de promessas: a
+  /// migração do localStorage na montagem, a busca e a importação. Cada
+  /// uma enxerga a `leads` congelada no instante em que a promessa nasceu,
+  /// então duas terminando perto uma da outra faziam a segunda gravar por
+  /// cima da primeira, e os leads sumiam da tela sem erro nenhum.
   function acrescentar(novos: Lead[]) {
-    const porId = new Map(leads.map((l) => [l.negocio.placeId, l]));
-    for (const lead of novos) {
-      const anterior = porId.get(lead.negocio.placeId);
-      if (anterior) {
-        porId.set(lead.negocio.placeId, {
-          ...lead,
-          canais: montarCanais(lead.negocio, anterior.canais),
-          anotacao: anterior.anotacao,
-        });
-      } else {
-        porId.set(lead.negocio.placeId, lead);
+    setLeads((atuais) => {
+      const porId = new Map(atuais.map((l) => [l.negocio.placeId, l]));
+      for (const lead of novos) {
+        const anterior = porId.get(lead.negocio.placeId);
+        if (anterior) {
+          porId.set(lead.negocio.placeId, {
+            ...lead,
+            canais: montarCanais(lead.negocio, anterior.canais),
+            anotacao: anterior.anotacao,
+          });
+        } else {
+          porId.set(lead.negocio.placeId, lead);
+        }
       }
-    }
-    guardarLeads([...porId.values()]);
+      return [...porId.values()];
+    });
   }
 
   function marcarCanal(placeId: string, canal: CanalId, status: StatusCanal) {

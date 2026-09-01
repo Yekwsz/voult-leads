@@ -431,3 +431,94 @@ html[data-movimento="reduzido"] .sheen-sweep {
 /* O site NÃO respeita `prefers-reduced-motion` — decisão do dono,
    documentada em src/lib/motionPolicy.ts. O bloco @media correspondente
    está comentado lá também. Reverter exige mexer nos dois. */
+
+/* ═══════════════════════════════════════════════════════════
+   A ESPERA COM A MARCA (src/components/Carregando.tsx)
+
+   As duas lâminas do símbolo respiram alternadas, com meio ciclo de
+   diferença, e uma luz atravessa por cima. É movimento contínuo e lento,
+   sem giro e sem salto: o tipo que informa "está trabalhando" sem
+   competir com o que a pessoa está lendo ao lado.
+
+   O corte de `html[data-movimento="reduzido"]` mais acima pega estas
+   animações também, e é por isso que o componente diz por escrito o que
+   está acontecendo. Quem pediu movimento reduzido vê a marca parada e o
+   texto, que é informação suficiente.
+   ═══════════════════════════════════════════════════════════ */
+@keyframes voultLamina {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(4%);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4%);
+  }
+}
+
+@keyframes voultLuz {
+  0% {
+    transform: translateX(-160%);
+  }
+  100% {
+    transform: translateX(160%);
+  }
+}
+
+@keyframes voultPontos {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75%,
+  100% {
+    content: "...";
+  }
+}
+
+.voult-carregando {
+  overflow: hidden;
+  /* A luz varre esta caixa, então ela precisa de um limite para varrer. */
+  padding: 0 0.75rem;
+}
+
+/* `transform-box: fill-box` faz o translateY do polígono ser relativo ao
+   próprio desenho, e não ao sistema de coordenadas do SVG inteiro. Sem
+   isso a lâmina anda muito mais do que o pretendido. */
+.voult-carregando svg polygon {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: voultLamina 1.8s ease-in-out infinite;
+}
+
+.voult-carregando svg polygon:last-of-type {
+  animation-delay: 0.9s;
+}
+
+.voult-carregando-luz {
+  position: absolute;
+  inset: -20% 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.16),
+    transparent
+  );
+  filter: blur(6px);
+  animation: voultLuz 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Reticências que contam o tempo. O valor padrão é o estado final, então
+   com movimento reduzido continua lendo "Carregando..." em vez de
+   "Carregando" pelado. */
+.voult-reticencias::after {
+  content: "...";
+  animation: voultPontos 1.6s steps(1, end) infinite;
+}

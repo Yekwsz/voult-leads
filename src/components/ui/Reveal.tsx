@@ -277,13 +277,19 @@ export function CountUp({ value, className, delay = 0 }: CountUpProps) {
   }, [value]);
 
   const [shown, setShown] = useState(0);
-  const [comecou, setComecou] = useState(false);
+
+  /// `comecou` era um estado escrito com `setComecou(true)` dentro do
+  /// corpo do efeito, junto com `setShown(0)`. Dois `setState` síncronos
+  /// ali rendem renders extras a cada entrada na tela, e o valor é
+  /// inteiramente derivável do que já se sabe. Derivado não dessincroniza
+  /// e não custa render.
+  ///
+  /// O `setShown(0)` também saiu: `animate(0, ...)` emite 0 no primeiro
+  /// quadro, então zerar à mão só antecipava o mesmo valor.
+  const comecou = inView && conta && !reduce;
 
   useEffect(() => {
-    if (!inView || !conta || reduce) return;
-
-    setComecou(true);
-    setShown(0);
+    if (!comecou) return;
 
     const controls = animate(0, target, {
       duration: 1.5,
@@ -293,7 +299,7 @@ export function CountUp({ value, className, delay = 0 }: CountUpProps) {
     });
 
     return () => controls.stop();
-  }, [inView, conta, target, delay, reduce]);
+  }, [comecou, target, delay]);
 
   // Antes de começar mostra o valor final. Assim o HTML estático já sai
   // com "60" em vez de "0", que é o que o Google lê e o que aparece se

@@ -8,11 +8,7 @@ import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import { traduzirNicho } from "@/lib/traduzir-nicho";
 import { normalizarTelefone } from "@/lib/whatsapp";
-import {
-  CidadeNaoEncontrada,
-  OverpassIndisponivel,
-  buscarNegociosOSM,
-} from "@/lib/osm";
+import { CidadeNaoEncontrada, buscarNegociosOSM } from "@/lib/osm";
 import { buscarNegociosGeoapify } from "@/lib/geoapify";
 import { PlacesSemChave, buscarNegocios } from "@/lib/places";
 import type { Lead, Negocio } from "@/lib/tipos";
@@ -387,6 +383,34 @@ export async function POST(request: Request) {
           cidade,
           uf,
         });
+      }
+
+      // ═══════════════════════════════════════════════════════
+      //  CIDADE QUE NÃO EXISTE NÃO É FONTE FORA DO AR
+      // ═══════════════════════════════════════════════════════
+      //
+      //  `CidadeNaoEncontrada` nasce dentro das funções que rodam sob o
+      //  `allSettled` acima, e allSettled NÃO propaga: a exceção vira uma
+      //  entrada `rejected` e morre ali. O `catch` lá embaixo que trata
+      //  esse caso nunca era alcançado.
+      //
+      //  Medido em 2026-09-01, buscando "barbearia" em "Xxqzptr, RS": as
+      //  duas fontes rejeitaram com CidadeNaoEncontrada e a resposta que
+      //  saía era 503 "as fontes não responderam, tente em alguns
+      //  minutos". Ou seja, um erro de digitação mandava ele esperar e
+      //  tentar de novo, para sempre.
+      //
+      //  Por isso a checagem é feita aqui, olhando o motivo de cada
+      //  rejeição, e vem ANTES da checagem de "todas falharam".
+      const cidadeNegada = resultados.find(
+        (r) =>
+          r.status === "rejected" && r.reason instanceof CidadeNaoEncontrada,
+      );
+      if (cidadeNegada?.status === "rejected") {
+        return NextResponse.json(
+          { erro: (cidadeNegada.reason as CidadeNaoEncontrada).message },
+          { status: 404 },
+        );
       }
 
       // ═══════════════════════════════════════════════════════

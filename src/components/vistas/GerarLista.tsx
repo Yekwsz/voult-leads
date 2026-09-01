@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Carregando } from "@/components/Carregando";
 import type { Busca } from "@/lib/tipos";
 import { UFS } from "@/lib/estados";
 import type { AlvoBusca } from "@/lib/tipos";
@@ -249,11 +250,15 @@ export function GerarLista({
             )}
           </div>
 
+          {/* A busca leva de 3 a 10 segundos. Uma linha de texto parada
+              nesse intervalo lê como travamento, e quem acha que travou
+              clica de novo. A marca em movimento resolve isso. */}
           {carregando && (
-            <p className="mt-4 text-sm text-ink-3">
-              Procurando os negócios e abrindo o site de cada um para medir o
-              que está quebrado. Costuma levar alguns segundos.
-            </p>
+            <Carregando
+              formato="bloco"
+              titulo="Procurando os negócios"
+              detalhe="A IA traduz o nicho para as etiquetas do mapa, e depois o site de cada empresa é aberto para medir o que está quebrado. Costuma levar alguns segundos."
+            />
           )}
         </div>
       </div>

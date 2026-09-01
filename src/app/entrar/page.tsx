@@ -237,7 +237,16 @@ export default function Entrar() {
               setErro(null);
               setAviso(null);
             }}
-            className="text-accent underline underline-offset-2 transition hover:text-accent-lit"
+            /* Medido em 2026-09-01 num viewport de 375px: este botão tinha
+               66x20 px. O mínimo da WCAG 2.5.8 é 24x24, e no dedo 20px de
+               altura erra muito. O `py-2 -my-2` cresce a área clicável sem
+               empurrar o texto ao redor, porque a margem negativa devolve o
+               espaço que o padding tomou.
+
+               `text-accent-lit` no lugar de `text-accent`: sobre grafite o
+               accent dá 4,47:1 e o mínimo para texto pequeno é 4,5. O lit
+               dá 6,38:1, e é o mesmo laranja que os cards já usam. */
+            className="-my-2 inline-block py-2 text-accent-lit underline underline-offset-2 transition hover:text-accent"
           >
             {cadastrando ? "Entrar" : "Criar conta"}
           </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { Config } from "@/lib/tipos";
 import { formatarTelefone, normalizarTelefone } from "@/lib/whatsapp";
 
@@ -47,9 +48,50 @@ export function Canais({ config, onMudar }: Props) {
   const [numero, setNumero] = useState(config.whatsappProprio);
   const [instagramPronto, setInstagramPronto] = useState<boolean | null>(null);
   const [nomeConta, setNomeConta] = useState<string | null>(null);
-  const [erroInstagram, setErroInstagram] = useState<string | null>(null);
 
-  useEffect(() => setNumero(config.whatsappProprio), [config.whatsappProprio]);
+  /// ══════════════════════════════════════════════════════════════
+  ///  RASCUNHO DO CAMPO x VALOR SALVO
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  `numero` é o que está sendo digitado; `config.whatsappProprio` é o
+  ///  que está gravado. Quando o gravado muda por fora, o campo precisa
+  ///  acompanhar.
+  ///
+  ///  Isso era um `useEffect` chamando `setNumero` no corpo, que é o
+  ///  padrão que o próprio React desaconselha: cada mudança rendia dois
+  ///  renders em cascata, com o campo exibindo o valor antigo no meio.
+  ///  Comparar com o valor anterior durante o render resolve em uma
+  ///  passada só, e é a receita da documentação para estado que depende
+  ///  de prop.
+  const [ultimoSalvo, setUltimoSalvo] = useState(config.whatsappProprio);
+  if (ultimoSalvo !== config.whatsappProprio) {
+    setUltimoSalvo(config.whatsappProprio);
+    setNumero(config.whatsappProprio);
+  }
+
+  /// ══════════════════════════════════════════════════════════════
+  ///  O MOTIVO VEM DA URL, ENTÃO NÃO É CONFIÁVEL
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  `?instagram=erro&motivo=...` é preenchido pelo nosso callback com o
+  ///  texto que a Meta devolveu, mas qualquer pessoa consegue montar essa
+  ///  URL e mandar para ele. Sem limite, dava para escrever um parágrafo
+  ///  inteiro dentro do painel, com telefone de "suporte" e tudo, e a
+  ///  mensagem apareceria com a cara do produto.
+  ///
+  ///  O React escapa o texto, então não há execução de código: o risco é
+  ///  o texto em si. Cortar em 160 caracteres preserva a mensagem real da
+  ///  Meta, que é curta, e tira o espaço para escrever um golpe.
+  ///
+  ///  Ler pelo `useSearchParams`, e não dentro de um efeito, resolve
+  ///  junto o segundo problema: o valor já está pronto no primeiro
+  ///  render, sem o `setState` em cascata que havia aqui.
+  const parametros = useSearchParams();
+  const erroInstagram =
+    parametros.get("instagram") === "erro"
+      ? (parametros.get("motivo")?.slice(0, 160) ??
+        "A autorização não foi concluída.")
+      : null;
 
   useEffect(() => {
     // A conta conectada é a que o servidor consegue ler com o token guardado
@@ -72,14 +114,6 @@ export function Canais({ config, onMudar }: Props) {
         },
       )
       .catch(() => setInstagramPronto(false));
-
-    // O callback do OAuth devolve ?instagram=erro quando a Meta recusa.
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("instagram") === "erro") {
-      setErroInstagram(
-        params.get("motivo") ?? "A autorização não foi concluída.",
-      );
-    }
     // Roda uma vez: sincronizar a cada mudança de config viraria laço.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

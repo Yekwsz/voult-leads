@@ -48,11 +48,32 @@ export function ModalContato({
   );
   const [copiado, setCopiado] = useState(false);
 
-  useEffect(() => {
+  /// ══════════════════════════════════════════════════════════════
+  ///  TROCAR DE MODELO REESCREVE O TEXTO, E SÓ ISSO
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Isto era um `useEffect` chamando `setTexto` e `setAssunto` no corpo.
+  ///  Dois problemas.
+  ///
+  ///  O primeiro é que ele rodava também na montagem, jogando fora o
+  ///  texto que os `useState` tinham acabado de calcular e forçando um
+  ///  segundo render de graça toda vez que o modal abre.
+  ///
+  ///  O segundo é o motivo real de mexer aqui: `lead` e `contexto`
+  ///  estavam nas dependências. Qualquer coisa que mudasse esses dois com
+  ///  o modal aberto reescrevia o textarea por cima do que ele tinha
+  ///  acabado de digitar, e uma mensagem revisada à mão sumia sem aviso.
+  ///
+  ///  Comparar o modelo anterior durante o render é a receita da
+  ///  documentação do React para isso: reescreve quando, e somente
+  ///  quando, ele escolhe outro modelo.
+  const [modeloAnterior, setModeloAnterior] = useState(modeloId);
+  if (modeloAnterior !== modeloId) {
     const modelo = disponiveis.find((m) => m.id === modeloId) ?? sugerido;
+    setModeloAnterior(modeloId);
     setTexto(renderizarMensagem(lead, modelo, contexto));
     setAssunto(renderizarAssunto(lead, modelo, contexto));
-  }, [modeloId, lead, contexto, sugerido, disponiveis]);
+  }
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
