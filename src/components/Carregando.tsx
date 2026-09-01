@@ -39,9 +39,61 @@ type Props = {
   /// Por que demora. Aparece menor, embaixo.
   detalhe?: string;
   /// `tela` ocupa a altura toda, para a página inteira. `bloco` fica
-  /// dentro de um painel que já existe, como na tela de busca.
+  /// dentro de um painel que já existe.
   formato?: "tela" | "bloco";
 };
+
+/// ══════════════════════════════════════════════════════════════
+///  A SOBREPOSIÇÃO, NO MEIO E FECHÁVEL
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido dele: no meio da tela, com o resto desfocado atrás, e um jeito
+///  de fechar.
+///
+///  ═══ FECHAR NÃO CANCELA ═══
+///
+///  O X esconde a sobreposição; a busca continua rodando por trás, e os
+///  leads continuam entrando na lista. É a diferença entre "não quero
+///  olhar isto agora" e "para de procurar", e confundir as duas seria
+///  jogar fora minutos de varredura por um clique.
+///
+///  Por isso também não há botão de cancelar aqui: quem quiser parar
+///  recarrega a página, e é raro querer.
+export function SobreposicaoCarregando({
+  titulo,
+  detalhe,
+  onFechar,
+}: {
+  titulo?: string;
+  detalhe?: string;
+  onFechar: () => void;
+}) {
+  return (
+    <div
+      // `backdrop-blur` no fundo inteiro: é o que separa a espera do resto
+      // sem apagar a tela. A lista continua lá atrás, desfocada, então
+      // quem fecha sabe para onde está voltando.
+      className="voult-sobreposicao fixed inset-0 z-40 flex items-center justify-center bg-graphite/70 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-label="Buscando leads"
+    >
+      <div className="relative w-full max-w-lg">
+        <button
+          onClick={onFechar}
+          aria-label="Fechar esta tela e continuar a busca em segundo plano"
+          className="absolute top-4 right-4 z-10 rounded-btn px-3 py-1.5 text-sm text-ink-3 transition hover:bg-white/10 hover:text-off"
+        >
+          Fechar
+        </button>
+        <Carregando titulo={titulo} detalhe={detalhe} formato="bloco" />
+        <p className="mt-3 text-center text-xs text-ink-3">
+          Pode fechar. A busca continua rodando e os leads vão aparecendo na
+          lista.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function Carregando({
   titulo = "Carregando",
@@ -70,7 +122,7 @@ export function Carregando({
           `glass-d` e não `.painel`: aqui o vidro cabe. O motivo de os
           CARDS não usarem vidro é volume, sessenta `backdrop-filter` na
           mesma tela derrubavam o quadro. Aqui há um só. */}
-      <div className="glass-d relative flex min-h-[60vh] w-full max-w-4xl flex-col items-center justify-center overflow-hidden rounded-panel px-8 py-16 text-center sm:min-h-[65vh]">
+      <div className="glass-d relative flex w-full flex-col items-center justify-center overflow-hidden rounded-panel px-8 py-14 text-center">
         {/* Um brilho lento por trás da marca, que dá profundidade sem
             mexer em nada: só a luz respira. */}
         <span

@@ -89,6 +89,7 @@ export type LinhaPerfil = {
   tamanho_texto: string | null;
   contraste_alto: boolean | null;
   reduzir_movimento: boolean | null;
+  mostrar_carregamento: boolean | null;
   busca_cidade: string | null;
   busca_uf: string | null;
   busca_nichos: string[] | null;
@@ -224,6 +225,9 @@ export function paraConfig(linha: LinhaPerfil | null): Config {
       : "normal",
     contrasteAlto: linha?.contraste_alto === true,
     reduzirMovimento: linha?.reduzir_movimento === true,
+    // Só é falso quando a coluna diz false. Perfil antigo, gravado antes
+    // da coluna existir, vem null e cai no padrão ligado.
+    mostrarCarregamento: linha?.mostrar_carregamento !== false,
   };
 }
 

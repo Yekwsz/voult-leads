@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
+import { SobreposicaoCarregando } from "./Carregando";
 import { ModalContato } from "./ModalContato";
 import { ModalImportar } from "./ModalImportar";
 import { VoultMark } from "./VoultMark";
@@ -98,6 +99,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// Recado que não é erro: a busca deu certo, e ele precisa saber de algo
   /// sobre o resultado. Hoje serve para dizer que o nicho foi ampliado.
   const [aviso, setAviso] = useState<string | null>(null);
+  /// Ele fechou a sobreposicao DESTA busca. Volta a aparecer na proxima,
+  /// porque fechar e escolha do momento, nao preferencia: a preferencia
+  /// permanente mora em config.mostrarCarregamento.
+  const [escondeuCarregamento, setEscondeuCarregamento] = useState(false);
   /// Quanto a busca já achou, enquanto ela ainda está rodando. Uma busca
   /// que cobre a cidade inteira leva rodadas, e sem isto a tela fica muda
   /// por um minuto, que é quando ele acha que travou e clica de novo.
@@ -323,6 +328,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     setCarregando(true);
     setErro(null);
     setAviso(null);
+    setEscondeuCarregamento(false);
     setProgresso({ achados: 0, rodada: 0, esgotou: false });
 
     // ═══════════════════════════════════════════════════════════
@@ -935,6 +941,32 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           ufPadrao={busca.uf}
           onFechar={() => setImportando(false)}
           onImportar={importar}
+        />
+      )}
+
+      {/* ═══════════════════════════════════════════════════════
+          A ESPERA, NO MEIO DA TELA
+          ═══════════════════════════════════════════════════════
+
+          Três condições, e cada uma tem um dono diferente: a busca está
+          rodando (o sistema), ele não fechou esta (o momento), e a conta
+          quer ver isto (a preferência, nas Configurações).
+
+          Fica fora do <main> de propósito: é sobreposição, cobre o painel
+          inteiro e desfoca o que está atrás. */}
+      {carregando && !escondeuCarregamento && config.mostrarCarregamento && (
+        <SobreposicaoCarregando
+          titulo={
+            progresso && progresso.achados > 0
+              ? `${progresso.achados} ${progresso.achados === 1 ? "empresa encontrada" : "empresas encontradas"}`
+              : "Procurando os negócios"
+          }
+          detalhe={
+            progresso && progresso.rodada > 1
+              ? `Rodada ${progresso.rodada}, continuando de onde parou, até chegar em ${busca.quantidade}.`
+              : "A IA amplia o nicho para os vizinhos e o mapa é varrido inteiro. Depois o site de cada empresa é aberto para achar o WhatsApp."
+          }
+          onFechar={() => setEscondeuCarregamento(true)}
         />
       )}
 

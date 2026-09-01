@@ -101,6 +101,7 @@ function perfilDaConfig(config: Config) {
     tamanho_texto: config.tamanhoTexto,
     contraste_alto: config.contrasteAlto,
     reduzir_movimento: config.reduzirMovimento,
+    mostrar_carregamento: config.mostrarCarregamento,
   };
 }
 

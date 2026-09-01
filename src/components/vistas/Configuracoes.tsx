@@ -168,6 +168,15 @@ export function Configuracoes({ config, onMudar }: Props) {
             ligado={config.reduzirMovimento}
             onMudar={(v) => onMudar({ ...config, reduzirMovimento: v })}
           />
+          {/* Separado de "reduzir movimento" de propósito: uma coisa é não
+              suportar movimento, outra é não gostar de tela cheia na
+              frente enquanto se trabalha. */}
+          <Interruptor
+            titulo="Tela de carregamento durante a busca"
+            descricao="Mostra a marca no meio da tela enquanto a busca roda, com o painel desfocado atrás. Desligada, a busca acontece em silêncio e a lista fica visível o tempo todo."
+            ligado={config.mostrarCarregamento}
+            onMudar={(v) => onMudar({ ...config, mostrarCarregamento: v })}
+          />
         </div>
       </div>
 

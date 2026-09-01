@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Carregando } from "@/components/Carregando";
 import type { Busca } from "@/lib/tipos";
 import { UFS } from "@/lib/estados";
 import type { AlvoBusca } from "@/lib/tipos";
@@ -193,12 +192,12 @@ export function GerarLista({
             <input
               type="number"
               min={1}
-              max={180}
+              max={500}
               value={busca.quantidade}
               onChange={(e) =>
                 onMudar({
                   ...busca,
-                  quantidade: Math.min(180, Math.max(1, +e.target.value || 1)),
+                  quantidade: Math.min(500, Math.max(1, +e.target.value || 1)),
                 })
               }
               className="campo tabular w-full"
@@ -254,24 +253,15 @@ export function GerarLista({
             )}
           </div>
 
-          {/* A busca varre a cidade em rodadas e pode levar mais de um
-              minuto. Texto parado nesse tempo lê como travamento, e quem
-              acha que travou clica de novo. Aqui a contagem sobe a cada
-              rodada, então dá para ver que está andando. */}
+          {/* Aviso curto, porque quem mostra o andamento agora é a
+              sobreposicao no meio da tela. Este texto continua para quem
+              desligou a sobreposicao nas Configuracoes. */}
           {carregando && (
-            <Carregando
-              formato="bloco"
-              titulo={
-                progresso && progresso.achados > 0
-                  ? `${progresso.achados} ${progresso.achados === 1 ? "empresa encontrada" : "empresas encontradas"}`
-                  : "Procurando os negócios"
-              }
-              detalhe={
-                progresso && progresso.rodada > 1
-                  ? `Rodada ${progresso.rodada}: continuando de onde parou, até chegar em ${busca.quantidade}.`
-                  : "A IA amplia o nicho para os vizinhos e o mapa é varrido inteiro. Depois o site de cada empresa é aberto para medir o que está quebrado."
-              }
-            />
+            <p className="mt-4 text-sm text-ink-3">
+              {progresso && progresso.achados > 0
+                ? `${progresso.achados} ${progresso.achados === 1 ? "empresa encontrada" : "empresas encontradas"}, procurando mais...`
+                : "Procurando os negócios..."}
+            </p>
           )}
         </div>
       </div>

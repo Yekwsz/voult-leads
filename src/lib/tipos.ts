@@ -169,6 +169,14 @@ export type Config = {
   contrasteAlto: boolean;
   /// Desliga as entradas animadas e a pastilha deslizante das abas.
   reduzirMovimento: boolean;
+  /// A sobreposição com a marca durante a busca. Ligada, ela cobre a tela
+  /// com o fundo desfocado; desligada, a busca roda com um aviso discreto
+  /// e a lista fica visível o tempo todo.
+  ///
+  /// Separado de `reduzirMovimento` de propósito: uma coisa é não suportar
+  /// movimento, outra é não gostar de tela cheia na frente. Assim as
+  /// quatro combinações existem.
+  mostrarCarregamento: boolean;
 };
 
 export const TAMANHOS_TEXTO = ["normal", "grande", "maior"] as const;
@@ -183,6 +191,9 @@ export const CONFIG_VAZIA: Config = {
   tamanhoTexto: "normal",
   contrasteAlto: false,
   reduzirMovimento: false,
+  // Nasce ligada: é o comportamento que ele pediu. Quem não gostar
+  // desliga uma vez, nas Configurações, e fica desligado.
+  mostrarCarregamento: true,
 };
 
 /// A última busca também é da conta, e não do aparelho: quem trabalha
