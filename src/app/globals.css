@@ -450,57 +450,63 @@ html[data-movimento="reduzido"] .sheen-sweep {
    inteira por um instante antes de recomeçar. Sem essa pausa a animação
    fica ofegante, e o que era abertura vira pisca-pisca.
    ═══════════════════════════════════════════════════════════ */
-/* O ciclo é longo de propósito. A primeira versão tinha 3,2s e lia como
-   pressa: o traço corria, a marca piscava e recomeçava. Aqui o desenho
-   leva quase metade do ciclo, a marca fica inteira por um bom tempo, e a
-   saída é um esmaecer, nunca um corte. */
+/* ═══════════════════════════════════════════════════════════
+   OS NÚMEROS SÃO OS DO SITE, CONFERIDOS LINHA A LINHA
+
+   Fonte: voult/src/components/sections/Hero.tsx. Não existe preloader
+   separado no site; a abertura é aquele bloco, e é ele que ele reconhece.
+
+   O que estava errado antes, e ele viu na hora:
+
+     stroke-dasharray  eu chutei 300, e o contorno da lâmina mede 241,4.
+                       Sobravam 58,6 de traço vazio, ou seja, um quinto do
+                       ciclo com a marca parada antes de começar. Agora o
+                       SVG declara pathLength="1" e o offset vai de 1 a 0
+     espessura         o site usa 1.1; eu tinha posto 3, depois 1.8
+     opacidade inicial o site parte de 0.4, não de zero: a marca já está
+                       insinuada antes de o traço andar
+     atraso da 2ª      0.18s no site; eu tinha esticado para 0.5s
+     easing            o site usa ease-glass em tudo. Eu troquei por
+                       ease-in-out achando que suavizaria, e o que fiz foi
+                       tirar justamente a assinatura do movimento
+
+   O ciclo tem 5,6s. O traço leva 1,7s, que é a duração do site, e isso dá
+   30% do ciclo. O preenchimento entra aos 2,2s (39%), também como lá. O
+   resto é a marca inteira parada, e o esmaecer que devolve ao começo, que
+   é a única parte que o site não tem, porque lá não repete.
+   ═══════════════════════════════════════════════════════════ */
 @keyframes voultRiscar {
   0% {
-    stroke-dashoffset: 300;
-    opacity: 0;
+    stroke-dashoffset: 1;
+    opacity: 0.4;
   }
-  8% {
-    opacity: 0.5;
-  }
-  45% {
+  30% {
     stroke-dashoffset: 0;
     opacity: 1;
   }
-  88% {
+  86% {
     stroke-dashoffset: 0;
     opacity: 1;
   }
   100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
+    stroke-dashoffset: 1;
+    opacity: 0.4;
   }
 }
 
+/* No site o preenchimento entra aos 2,2s e fica. Aqui ele entra na mesma
+   proporcao do ciclo, 39%, e so esmaece no fim porque isto repete. */
 @keyframes voultPreencher {
   0%,
-  48% {
+  39% {
     opacity: 0;
   }
-  70%,
-  88% {
+  60%,
+  86% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-  }
-}
-
-/* A marca inteira respira: pouco mais de um por cento de escala, no mesmo
-   compasso do desenho. É o tipo de movimento que não se nota olhando, e
-   que se sente quando falta. Exagerar aqui é o que faz uma tela parecer
-   template. */
-@keyframes voultRespirar {
-  0%,
-  100% {
-    transform: scale(0.985);
-  }
-  50% {
-    transform: scale(1.012);
   }
 }
 
@@ -537,25 +543,26 @@ html[data-movimento="reduzido"] .sheen-sweep {
 .voult-traco {
   fill: none;
   stroke: var(--accent-lit);
-  stroke-width: 3;
+  /* 1.1 é a espessura do site, no mesmo viewBox de 100x110. Com 3 a marca
+     engrossava e o vão entre as lâminas quase sumia. */
+  stroke-width: 1.1;
   stroke-linejoin: round;
-  /* 300 cobre com folga o perímetro de cada lâmina no viewBox 100x110.
-     Valor curto demais deixaria o traço aparecendo pela metade. */
-  stroke-dasharray: 300;
-  stroke-dashoffset: 300;
-  animation: voultRiscar 5.2s var(--ease-glass) infinite;
+  /* Combina com o pathLength="1" declarado no SVG. */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: voultRiscar 5.6s var(--ease-glass) infinite;
 }
 
 /* A segunda lâmina entra atrasada, igual ao site: são duas peças sendo
    encaixadas, e não um desenho só. */
 .voult-traco-2 {
-  animation-delay: 0.45s;
+  /* 0.18s e o atraso do site entre a primeira e a segunda lamina. */
+  animation-delay: 0.18s;
 }
 
-.voult-construindo {
-  transform-origin: center;
-  animation: voultRespirar 5.2s var(--ease-glass) infinite;
-}
+/* A marca NAO pulsa. No site ela so gira com o scroll, e escala em laco e
+   invencao minha: e exatamente o tipo de movimento a mais que faz uma tela
+   parecer template. Quem respira aqui e o halo, que e fundo. */
 
 .voult-halo {
   background: radial-gradient(
@@ -571,7 +578,7 @@ html[data-movimento="reduzido"] .sheen-sweep {
 .voult-preenchimento {
   fill: var(--accent);
   opacity: 0;
-  animation: voultPreencher 5.2s var(--ease-glass) infinite;
+  animation: voultPreencher 5.6s var(--ease-glass) infinite;
 }
 
 /* Com movimento reduzido as animações acima param no primeiro quadro, que

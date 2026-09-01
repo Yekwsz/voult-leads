@@ -78,12 +78,26 @@ export function SobreposicaoCarregando({
       aria-label="Buscando leads"
     >
       <div className="relative w-full max-w-lg">
+        {/* Um X, e não a palavra: o painel já tem duas linhas de texto, e
+            uma terceira competiria com elas. Laranja no hover porque é a
+            cor de ação da marca em todo o resto da ferramenta. */}
         <button
           onClick={onFechar}
           aria-label="Fechar esta tela e continuar a busca em segundo plano"
-          className="absolute top-4 right-4 z-10 rounded-btn px-3 py-1.5 text-sm text-ink-3 transition hover:bg-white/10 hover:text-off"
+          title="Fechar. A busca continua rodando."
+          className="absolute top-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-ink-3 transition-colors duration-[240ms] hover:bg-white/8 hover:text-accent-lit focus-visible:text-accent-lit"
         >
-          Fechar
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6 L18 18 M18 6 L6 18" />
+          </svg>
         </button>
         <Carregando titulo={titulo} detalhe={detalhe} formato="bloco" />
         <p className="mt-3 text-center text-xs text-ink-3">
@@ -137,9 +151,25 @@ export function Carregando({
           role="presentation"
           aria-hidden="true"
         >
-          {/* Primeiro os contornos, riscados. */}
-          <path className="voult-traco" d={MARK_LEFT_PATH} />
-          <path className="voult-traco voult-traco-2" d={MARK_RIGHT_PATH} />
+          {/* ═══════════════════════════════════════════════════════
+              pathLength="1" É O QUE DESTRAVOU A ANIMAÇÃO
+              ═══════════════════════════════════════════════════════
+
+              O contorno de cada lâmina mede 241,4 unidades. Eu tinha
+              chutado `stroke-dasharray: 300`, e a conta explica o que ele
+              viu: 58,6 unidades de traço vazio, ou seja, um quinto do
+              ciclo com a marca parada antes de qualquer coisa aparecer.
+
+              `pathLength="1"` diz ao navegador para tratar o caminho como
+              se medisse exatamente 1, seja qual for a geometria. O
+              dasharray passa a ser 1, o offset vai de 1 a 0, e o desenho
+              começa no primeiro quadro. Some o chute e some a pausa. */}
+          <path className="voult-traco" d={MARK_LEFT_PATH} pathLength={1} />
+          <path
+            className="voult-traco voult-traco-2"
+            d={MARK_RIGHT_PATH}
+            pathLength={1}
+          />
           {/* Depois o preenchimento, que fecha a marca. */}
           <g className="voult-preenchimento">
             <polygon points={MARK_LEFT} />
