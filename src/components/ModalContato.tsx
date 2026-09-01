@@ -165,7 +165,23 @@ export function ModalContato({
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
+          {/* ═══════════════════════════════════════════════════════
+              QUAL MODELO, E POR QUE ESTE
+              ═══════════════════════════════════════════════════════
+
+              O modelo certo já vinha escolhido pelo problema medido no
+              lead, mas em silêncio: a tela mostrava cinco botões, um
+              deles aceso, sem dizer o motivo. Quem abre o modal precisa
+              ver que a mensagem já está apontada para a dor daquele
+              negócio, senão relê tudo antes de cada envio. */}
           <p className="text-label mb-2 text-ink-3 uppercase">Modelo</p>
+          <p className="mb-3 text-sm text-ink-2">
+            Este lead entrou na lista porque{" "}
+            <strong className="text-accent-lit">
+              {MOTIVO_LABEL[motivo].toLowerCase()}
+            </strong>
+            , então a mensagem já começa por aí.
+          </p>
           <div className="mb-5 flex flex-wrap gap-2">
             {disponiveis.map((m) => (
               <button
@@ -178,6 +194,11 @@ export function ModalContato({
                 }`}
               >
                 {m.titulo}
+                {m.id === sugerido.id && (
+                  <span className="ml-1.5 text-xs text-accent-lit">
+                    sugerido
+                  </span>
+                )}
               </button>
             ))}
           </div>

@@ -141,9 +141,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       vivo = false;
     };
     // Roda uma vez por conta: a chave em localStorage impede repetição.
-    // O `eslint-disable` que morava aqui saiu junto com a correção de
-    // `acrescentar`: agora que ela não lê mais a variável `leads` do
-    // render, o efeito não tem dependência faltando.
+    // `acrescentar` não entra nas dependências de propósito: ela é
+    // recriada a cada render, e incluí-la faria a migração rodar de novo
+    // a cada mudança de estado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usuarioId]);
 
   /// As preferências de acessibilidade viram atributos no <html>, e o CSS
@@ -192,20 +193,52 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// uma enxerga a `leads` congelada no instante em que a promessa nasceu,
   /// então duas terminando perto uma da outra faziam a segunda gravar por
   /// cima da primeira, e os leads sumiam da tela sem erro nenhum.
+  ///
+  /// ═══ O CONTATO REPETIDO NA LISTA ═══
+  ///
+  /// Ele viu o mesmo negócio duas vezes, e a causa é a ordem em que os
+  /// dados chegam. A identidade de um lead é o telefone dele; quando não
+  /// há telefone, é nome mais cidade. Só que o telefone às vezes aparece
+  /// DEPOIS, quando o site é aberto: na primeira rodada o negócio entrou
+  /// como `lugar-recife-salaox`, na segunda voltou como `tel-5581...`, e
+  /// para esta função eram dois leads diferentes.
+  ///
+  /// Por isso a chave usada aqui é o telefone quando ele existe, e o
+  /// placeId só como último recurso. Assim o negócio que ganhou telefone
+  /// encontra a versão antiga de si mesmo e a substitui, em vez de sentar
+  /// ao lado dela.
+  function chaveDoLead(lead: Lead): string {
+    const numero = lead.canais.whatsapp?.numero;
+    return numero ? `tel-${numero}` : lead.negocio.placeId;
+  }
+
   function acrescentar(novos: Lead[]) {
     setLeads((atuais) => {
-      const porId = new Map(atuais.map((l) => [l.negocio.placeId, l]));
+      const porId = new Map(atuais.map((l) => [chaveDoLead(l), l]));
+      // Também pelo placeId, para achar a versão que ainda não tinha
+      // telefone quando a nova chega já com um.
+      const porPlace = new Map(atuais.map((l) => [l.negocio.placeId, l]));
+
       for (const lead of novos) {
-        const anterior = porId.get(lead.negocio.placeId);
+        const anterior =
+          porId.get(chaveDoLead(lead)) ?? porPlace.get(lead.negocio.placeId);
         if (anterior) {
-          porId.set(lead.negocio.placeId, {
-            ...lead,
-            canais: montarCanais(lead.negocio, anterior.canais),
-            anotacao: anterior.anotacao,
-          });
-        } else {
-          porId.set(lead.negocio.placeId, lead);
+          // Some com a linha antiga: ela pode estar guardada sob outra
+          // chave, e sem isto as duas ficariam na lista.
+          porId.delete(chaveDoLead(anterior));
+          porId.delete(anterior.negocio.placeId);
         }
+        porId.set(
+          chaveDoLead(lead),
+          anterior
+            ? {
+                ...lead,
+                canais: montarCanais(lead.negocio, anterior.canais),
+                anotacao: anterior.anotacao,
+                id: lead.id ?? anterior.id,
+              }
+            : lead,
+        );
       }
       return [...porId.values()];
     });

@@ -432,37 +432,54 @@ html[data-movimento="reduzido"] .sheen-sweep {
    documentada em src/lib/motionPolicy.ts. O bloco @media correspondente
    está comentado lá também. Reverter exige mexer nos dois. */
 
+
 /* ═══════════════════════════════════════════════════════════
-   A ESPERA COM A MARCA (src/components/Carregando.tsx)
+   A MARCA SENDO CONSTRUÍDA (src/components/Carregando.tsx)
 
-   As duas lâminas do símbolo respiram alternadas, com meio ciclo de
-   diferença, e uma luz atravessa por cima. É movimento contínuo e lento,
-   sem giro e sem salto: o tipo que informa "está trabalhando" sem
-   competir com o que a pessoa está lendo ao lado.
+   Pedido dele com a referência na mão: a abertura de voult.net.br,
+   repetindo enquanto a busca roda.
 
-   O corte de `html[data-movimento="reduzido"]` mais acima pega estas
-   animações também, e é por isso que o componente diz por escrito o que
-   está acontecendo. Quem pediu movimento reduzido vê a marca parada e o
-   texto, que é informação suficiente.
+   O original vive em voult/src/components/sections/Hero.tsx e é em dois
+   tempos: o contorno das duas lâminas é riscado progressivamente, a
+   segunda com atraso, e só então o preenchimento aparece. Aqui é o mesmo
+   desenho e a mesma ordem, com `stroke-dashoffset` no lugar do
+   `pathLength` do framer-motion, porque esta tela precisa rodar sem
+   JavaScript nenhum: ela aparece ANTES de a página carregar.
+
+   O ciclo tem 3,2 segundos e um respiro no fim, para a marca ficar
+   inteira por um instante antes de recomeçar. Sem essa pausa a animação
+   fica ofegante, e o que era abertura vira pisca-pisca.
    ═══════════════════════════════════════════════════════════ */
-@keyframes voultLamina {
-  0%,
-  100% {
-    opacity: 0.28;
-    transform: translateY(4%);
+@keyframes voultRiscar {
+  0% {
+    stroke-dashoffset: 300;
+    opacity: 0.35;
   }
-  50% {
+  40% {
+    stroke-dashoffset: 0;
     opacity: 1;
-    transform: translateY(-4%);
+  }
+  85% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
   }
 }
 
-@keyframes voultLuz {
-  0% {
-    transform: translateX(-160%);
+@keyframes voultPreencher {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  65%,
+  85% {
+    opacity: 1;
   }
   100% {
-    transform: translateX(160%);
+    opacity: 0;
   }
 }
 
@@ -482,37 +499,40 @@ html[data-movimento="reduzido"] .sheen-sweep {
   }
 }
 
-.voult-carregando {
-  overflow: hidden;
-  /* A luz varre esta caixa, então ela precisa de um limite para varrer. */
-  padding: 0 0.75rem;
+.voult-traco {
+  fill: none;
+  stroke: var(--accent-lit);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  /* 300 cobre com folga o perímetro de cada lâmina no viewBox 100x110.
+     Valor curto demais deixaria o traço aparecendo pela metade. */
+  stroke-dasharray: 300;
+  stroke-dashoffset: 300;
+  animation: voultRiscar 3.2s var(--ease-glass) infinite;
 }
 
-/* `transform-box: fill-box` faz o translateY do polígono ser relativo ao
-   próprio desenho, e não ao sistema de coordenadas do SVG inteiro. Sem
-   isso a lâmina anda muito mais do que o pretendido. */
-.voult-carregando svg polygon {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: voultLamina 1.8s ease-in-out infinite;
+/* A segunda lâmina entra atrasada, igual ao site: são duas peças sendo
+   encaixadas, e não um desenho só. */
+.voult-traco-2 {
+  animation-delay: 0.3s;
 }
 
-.voult-carregando svg polygon:last-of-type {
-  animation-delay: 0.9s;
+.voult-preenchimento {
+  fill: var(--accent);
+  opacity: 0;
+  animation: voultPreencher 3.2s var(--ease-glass) infinite;
 }
 
-.voult-carregando-luz {
-  position: absolute;
-  inset: -20% 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.16),
-    transparent
-  );
-  filter: blur(6px);
-  animation: voultLuz 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+/* Com movimento reduzido as animações acima param no primeiro quadro, que
+   deixaria a marca invisível. Aqui ela fica inteira e parada, que é a
+   informação certa: a página está carregando, sem nada se mexendo. */
+html[data-movimento="reduzido"] .voult-traco {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+html[data-movimento="reduzido"] .voult-preenchimento {
+  opacity: 1;
 }
 
 /* Reticências que contam o tempo. O valor padrão é o estado final, então
