@@ -9,6 +9,7 @@ import {
   tarefasAbertas,
   tarefasDoNicho,
 } from "@/lib/classificar";
+import { filaDoEstado } from "@/lib/cidades-br";
 import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
@@ -78,9 +79,9 @@ const Continuacao = z.object({
   /// A região inteira, na ordem de visita, com a cidade pedida na frente.
   /// Fica no bilhete para o degrau 3 poder revisitar as mesmas cidades sem
   /// perguntar as fronteiras de novo.
-  cidades: z.array(z.string().max(80)).max(16).optional(),
+  cidades: z.array(z.string().max(80)).max(40).optional(),
   /// Qual cidade da lista está sendo varrida agora.
-  indice: z.number().int().min(0).max(20).optional(),
+  indice: z.number().int().min(0).max(48).optional(),
   /// Já perguntamos ao mapa quem são as vizinhas? Sem isto, cada rodada
   /// repetiria a consulta de fronteiras.
   vizinhasBuscadas: z.boolean().optional(),
@@ -648,11 +649,27 @@ export async function POST(request: Request) {
     const desistirDaCidade = varredura.esgotou || vazias >= 2;
 
     if (desistirDaCidade) {
-      // Degrau 1 terminou: descobre a região uma vez só, e a lista viaja
-      // no bilhete daí em diante.
+      // ═══════════════════════════════════════════════════════
+      //  PARA ONDE IR QUANDO A CIDADE ACABA
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Primeiro as maiores do estado, e só depois as vizinhas de mapa.
+      //  A ordem inversa foi medida e é ruim: saindo de Recife, as
+      //  vizinhas geográficas eram Ipojuca, Sirinhaém e Nazaré da Mata,
+      //  todas com zero comércio mapeado, enquanto Jaboatão e Olinda, que
+      //  são grandes e ficam coladas, nem entravam na fila.
+      //
+      //  As vizinhas continuam entrando, no fim: elas pegam o município
+      //  pequeno que fica ao lado e que a tabela não lista, e é de graça
+      //  porque a consulta de fronteiras só acontece uma vez.
       if (!vizinhasBuscadas) {
+        const doEstado = filaDoEstado(cidade, uf);
         const vizinhas = await cidadesVizinhas(local);
-        listaCidades = [cidade, ...vizinhas];
+        const jaTem = new Set(doEstado.map((c) => c.toLowerCase()));
+        listaCidades = [
+          ...doEstado,
+          ...vizinhas.filter((v) => !jaTem.has(v.toLowerCase())),
+        ];
         vizinhasBuscadas = true;
       }
 

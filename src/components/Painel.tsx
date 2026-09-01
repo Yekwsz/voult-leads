@@ -340,7 +340,13 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     //  Três freios, cada um com seu motivo: a meta alcançada, o mapa
     //  esgotado, e um teto de rodadas para que uma cidade enorme não
     //  deixe isto rodando para sempre.
-    const MAX_RODADAS = 8;
+    // Vinte e cinco, e não oito. A fila de cidades de um estado tem até
+    // vinte nomes, e cada cidade costuma levar mais de uma rodada: com o
+    // teto antigo a busca parava na terceira cidade, o que na prática é
+    // parar cedo. Os freios de verdade continuam sendo a meta alcançada e
+    // o mapa esgotado; este é só a rede de segurança para não rodar sem
+    // fim se os outros dois falharem.
+    const MAX_RODADAS = 25;
     let continuacao: unknown = undefined;
     let total = 0;
     let recusas = 0;
