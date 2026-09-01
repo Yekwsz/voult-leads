@@ -69,11 +69,21 @@ const SERVIDORES = [
 
 const AGENTE = "voult-leads/1.0 (prospeccao local; contato@voult.net.br)";
 
-/// Espera entre consultas. Medido: com 2 segundos apareceram 429 em
-/// sequência. Cinco segundos é o preço de não ser bloqueado, e ainda cabe
-/// numa rodada porque as consultas são poucas.
-const RESPIRO_MS = 5_000;
-const RESPIRO_APOS_RECUSA_MS = 8_000;
+/// ══════════════════════════════════════════════════════════════
+///  ESPERAR O SUFICIENTE, E NÃO MAIS
+/// ══════════════════════════════════════════════════════════════
+///
+///  Estes cinco segundos vieram de uma medição feita quando o servidor era
+///  o `overpass-api.de`, que limita por IP com rigor. Só que a espera
+///  ficou paga por toda consulta, inclusive nos servidores que não
+///  reclamam, e numa rodada de 25 segundos ela sozinha comia um quinto do
+///  tempo útil.
+///
+///  Um segundo e meio continua sendo respiro, e não rajada. Se o servidor
+///  reclamar, a espera depois da recusa é que aumenta, e ela só acontece
+///  quando há motivo.
+const RESPIRO_MS = 1_500;
+const RESPIRO_APOS_RECUSA_MS = 5_000;
 
 /// Freio das duas divisões. Filtro divide até sobrar um; o mapa divide
 /// até o retângulo virar um bairro.
@@ -113,10 +123,88 @@ function dividirCaixa(caixa: Caixa): Caixa[] {
 
 type Elemento = { type: string; id: number; tags?: Record<string, string> };
 
-/// Qual servidor respondeu por último. Fica no módulo de propósito: dentro
-/// da mesma instância do servidor, uma busca que já descobriu qual está de
-/// pé não precisa redescobrir a cada consulta.
-let servidorAtual = 0;
+/// ══════════════════════════════════════════════════════════════
+///  DESCOBRIR QUEM ESTÁ DE PÉ, UMA VEZ, EM PARALELO
+/// ══════════════════════════════════════════════════════════════
+///
+///  A primeira versão tentava os servidores em ordem fixa, um de cada vez.
+///  Medido em 2026-09-01, e é o motivo de a busca ter ficado lenta:
+///
+///    overpass-api.de     10,6s  falhou
+///    kumi.systems        40,0s  erro 500
+///    private.coffee      26,1s  erro 500
+///    maps.mail.ru        11,3s  RESPONDEU
+///
+///  São 76 segundos de espera antes de chegar ao que funciona, e isso a
+///  CADA consulta. Uma rodada de 25 segundos não cabia nem na primeira
+///  tentativa: por isso uma consulta levava 33s e voltava vazia.
+///
+///  A correção tem duas partes. A sondagem pergunta a todos ao mesmo
+///  tempo, com uma consulta minúscula, e fica com o primeiro que responder
+///  direito: 76 segundos viram 11. E o resultado é lembrado, então as
+///  consultas seguintes vão direto ao servidor certo.
+let servidorEscolhido: string | null = null;
+let escolhidoEm = 0;
+
+/// Dez minutos. Curto o bastante para uma queda ser percebida na busca
+/// seguinte, e longo o bastante para uma busca inteira não sondar duas
+/// vezes.
+const ESCOLHA_VALE_MS = 10 * 60_000;
+
+/// ══════════════════════════════════════════════════════════════
+///  A CORRIDA É COM A CONSULTA DE VERDADE
+/// ══════════════════════════════════════════════════════════════
+///
+///  A primeira tentativa de conserto foi sondar os servidores com uma
+///  consulta mínima e depois usar o vencedor. Medido: a sondagem levou
+///  16,1 segundos, e a consulta real que veio depois levou 8,9. Ou seja, o
+///  pedágio para descobrir o servidor custava o dobro do trabalho útil.
+///
+///  A razão é que servidor lento é lento em tudo: o mail.ru levou 16s até
+///  para devolver um único id. Sondar não antecipa nada que a própria
+///  consulta não revele.
+///
+///  Então a primeira consulta da sessão vai para TODOS ao mesmo tempo, e
+///  vale a que chegar primeiro. Não há tempo jogado fora, porque a corrida
+///  já é o trabalho. Quem ganhou fica anotado, e as consultas seguintes
+///  vão direto para ele, sozinhas.
+async function correrEntreServidores(
+  consulta: string,
+  sinal: AbortSignal,
+): Promise<Elemento[]> {
+  const escolhidoValido =
+    servidorEscolhido && Date.now() - escolhidoEm < ESCOLHA_VALE_MS;
+
+  if (escolhidoValido) {
+    try {
+      return await tentarServidor(servidorEscolhido!, consulta, sinal);
+    } catch (erro) {
+      // Ele caiu. Esquece a escolha e cai na corrida, em vez de insistir
+      // num servidor morto pelo resto da busca.
+      if (erro instanceof ServidorFora) servidorEscolhido = null;
+      else throw erro;
+    }
+  }
+
+  const corrida = SERVIDORES.map(async (url) => {
+    const elementos = await tentarServidor(url, consulta, sinal);
+    return { url, elementos };
+  });
+
+  try {
+    // `any` devolve o primeiro que der CERTO, e não o primeiro que
+    // terminar: servidor que falha rápido não ganha a corrida.
+    const vencedor = await Promise.any(corrida);
+    servidorEscolhido = vencedor.url;
+    escolhidoEm = Date.now();
+    return vencedor.elementos;
+  } catch {
+    // Todos recusaram. Vira recusa comum: a tarefa volta à fila e viaja na
+    // continuação, em vez de derrubar a busca.
+    servidorEscolhido = null;
+    throw new ServidorFora();
+  }
+}
 
 /// Recusa do Overpass, em qualquer das formas em que ela chega.
 class Recusado extends Error {}
@@ -185,31 +273,11 @@ async function consultar(
   const dentro = local.areaId ? `(${bbox})(area.cidade)` : `(${bbox})`;
   const escopo = local.areaId ? `area(id:${local.areaId})->.cidade;` : "";
   const corpo = tarefa.filtros.map((f) => `nwr${f}${dentro};`).join("");
-  const consulta = `[out:json][timeout:90];${escopo}(${corpo});out tags;`;
+  // 40s e nao 90: o teto da rodada e menor que isso, entao consulta que
+  // passa de 40 nunca chegaria a ser usada.
+  const consulta = `[out:json][timeout:25];${escopo}(${corpo});out tags;`;
 
-  // Percorre os servidores na ordem, começando pelo que funcionou por
-  // último. Só um servidor fora do ar faz passar para o próximo: recusa
-  // por tamanho sobe na hora, porque trocar de servidor não resolveria e
-  // ainda gastaria a cota do próximo com a mesma consulta pesada.
-  for (let i = 0; i < SERVIDORES.length; i++) {
-    const indice = (servidorAtual + i) % SERVIDORES.length;
-    try {
-      const elementos = await tentarServidor(
-        SERVIDORES[indice],
-        consulta,
-        sinal,
-      );
-      servidorAtual = indice;
-      return elementos;
-    } catch (erro) {
-      if (erro instanceof ServidorFora) continue;
-      throw erro;
-    }
-  }
-
-  // Nenhum servidor de pé. Vira recusa para o laço tratar: a tarefa volta
-  // à fila e viaja na continuação, em vez de derrubar a busca.
-  throw new ServidorFora();
+  return correrEntreServidores(consulta, sinal);
 }
 
 function paraNegocio(e: Elemento, local: Local): Negocio | null {
@@ -263,7 +331,27 @@ export async function varrer(
   const inicio = Date.now();
   const aceitar = opcoes.aceitar ?? (() => true);
   const vistos = opcoes.jaVistos ?? new Set<string>();
-  const fila: Tarefa[] = [...(opcoes.tarefas ?? [])];
+  // ═══════════════════════════════════════════════════════════
+  //  CONSULTA GRANDE JÁ NASCE PARTIDA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Medido em 2026-09-01: uma tarefa com 8 filtros na cidade inteira
+  //  estourou 45 segundos no único servidor que estava aceitando conexão,
+  //  enquanto uma consulta pequena voltava em 9. Esperar a recusa para só
+  //  então dividir custa o tempo inteiro da rodada e não traz nada.
+  //
+  //  Quatro filtros por consulta é o ponto onde ela ainda é uma consulta
+  //  só por região e já cabe nos servidores ruins. A divisão por recusa
+  //  continua existindo, para quando nem isso bastar.
+  const MAX_FILTROS = 4;
+  const fila: Tarefa[] = (opcoes.tarefas ?? []).flatMap((t) => {
+    if (t.filtros.length <= MAX_FILTROS) return [t];
+    const partes: Tarefa[] = [];
+    for (let i = 0; i < t.filtros.length; i += MAX_FILTROS) {
+      partes.push({ ...t, filtros: t.filtros.slice(i, i + MAX_FILTROS) });
+    }
+    return partes;
+  });
 
   const negocios: Negocio[] = [];
   let consultas = 0;
@@ -290,7 +378,16 @@ export async function varrer(
       const elementos = await consultar(
         tarefa,
         local,
-        AbortSignal.timeout(Math.min(restante, 95_000)),
+        // 95 segundos era mais que o prazo inteiro da rodada: uma consulta
+        // lenta engolia tudo e nao sobrava para as outras. O timeout do
+        // Overpass na propria consulta e de 90s, mas quem manda aqui e o
+        // prazo que a rota tem.
+        // Doze segundos, e nao trinta. Medido em 2026-09-01: a consulta
+        // que da certo volta em 9s; a que vai passar de 12 quase sempre
+        // vai estourar de qualquer jeito. Desistir cedo e dividir rende
+        // mais que esperar, porque duas consultas leves passam onde uma
+        // pesada nao passa.
+        AbortSignal.timeout(Math.min(restante, 12_000)),
       );
 
       for (const e of elementos) {
