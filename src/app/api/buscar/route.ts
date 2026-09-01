@@ -26,6 +26,7 @@ import {
 } from "@/lib/osm";
 import type { Local } from "@/lib/osm";
 import { buscarNegociosGeoapify } from "@/lib/geoapify";
+import { selecionar } from "@/lib/qualidade";
 import { varrer } from "@/lib/varredura";
 import type { Tarefa } from "@/lib/varredura";
 import type { Lead, Negocio } from "@/lib/tipos";
@@ -327,9 +328,10 @@ function filtrarUm(negocio: Negocio, alvo: string): boolean {
   }
 }
 
-function filtrar(negocios: Negocio[], alvo: string): Negocio[] {
-  return negocios.filter((n) => filtrarUm(n, alvo));
-}
+// A antiga `filtrar` saiu daqui: quem decide o que entra na lista final é
+// `selecionar`, em qualidade.ts, junto com a validação de local, a
+// deduplicação e a pontuação. `filtrarUm` continua, porque o resgate no
+// site precisa saber quem ainda não tem contato para aquele canal.
 
 /// ══════════════════════════════════════════════════════════════
 ///  A MESMA EMPRESA, ENCONTRADA DE QUATRO JEITOS
@@ -605,14 +607,21 @@ export async function POST(request: Request) {
       alvo,
       PRAZO_MS + 15_000 - (Date.now() - comecouEm),
     );
-    // Deduplica DE NOVO, agora que os telefones do site entraram. A
-    // primeira passada não podia saber: dois leads sem telefone nenhum
-    // parecem diferentes, e viram o mesmo negócio quando o site de cada um
-    // revela o mesmo número. Foi o caso das duas unidades que saíram com a
-    // central da franquia.
-    const negocios = deduplicar(
-      alvo === "qualquer" ? resgatados : filtrar(resgatados, alvo),
-    );
+    // ═══════════════════════════════════════════════════════════
+    //  A PENEIRA, DEPOIS DE TUDO QUE DAVA PARA DESCOBRIR
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Descobrir, validar, filtrar, deduplicar, ordenar. Acontece aqui, no
+    //  fim, e não no meio da varredura, porque cada etapa anterior ainda
+    //  podia acrescentar informação: o site abre e traz um telefone, a
+    //  Geoapify traz um @. Peneirar antes disso descartaria lead que ia
+    //  ficar bom uma linha depois.
+    //
+    //  `selecionar` tira telefone de outro estado, exige contato de
+    //  verdade para o canal escolhido, junta o mesmo negócio achado por
+    //  caminhos diferentes e ordena pelo que vale mais.
+    const avaliados = selecionar(resgatados, alvo);
+    const negocios = avaliados.map((a) => a.negocio);
 
     // ═══════════════════════════════════════════════════════════
     //  A CIDADE ACABOU E A META NÃO: VAI PARA A VIZINHA

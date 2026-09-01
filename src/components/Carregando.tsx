@@ -54,16 +54,33 @@ export function Carregando({
       aria-live="polite"
       className={
         formato === "tela"
-          ? "flex min-h-[70vh] flex-col items-center justify-center px-6"
-          : "flex flex-col items-center px-6 py-8"
+          ? "flex min-h-[85vh] w-full flex-col items-center justify-center px-4 py-6 sm:px-8"
+          : "flex w-full flex-col items-center px-4 py-6 sm:px-8"
       }
     >
-      {/* O quadrado no meio da tela. `.painel` é a mesma superfície dos
-          cards, então a espera não parece de outro produto. */}
-      <div className="painel flex w-full max-w-sm flex-col items-center px-8 py-10 text-center">
+      {/* ═══════════════════════════════════════════════════════
+          O PAINEL, GRANDE
+          ═══════════════════════════════════════════════════════
+
+          Ele pediu que ocupasse a tela, e é a decisão certa mesmo fora do
+          gosto: a busca leva mais de um minuto, e um cartãozinho no meio
+          do vazio faz parecer que travou. Ocupando a área toda, a espera
+          vira uma etapa do produto em vez de um buraco nele.
+
+          `glass-d` e não `.painel`: aqui o vidro cabe. O motivo de os
+          CARDS não usarem vidro é volume, sessenta `backdrop-filter` na
+          mesma tela derrubavam o quadro. Aqui há um só. */}
+      <div className="glass-d relative flex min-h-[60vh] w-full max-w-4xl flex-col items-center justify-center overflow-hidden rounded-panel px-8 py-16 text-center sm:min-h-[65vh]">
+        {/* Um brilho lento por trás da marca, que dá profundidade sem
+            mexer em nada: só a luz respira. */}
+        <span
+          aria-hidden="true"
+          className="voult-halo pointer-events-none absolute h-[26rem] w-[26rem] rounded-full"
+        />
+
         <svg
           viewBox={MARK_VIEWBOX}
-          className="voult-construindo h-16 w-auto"
+          className="voult-construindo relative h-28 w-auto sm:h-36"
           fill="none"
           role="presentation"
           aria-hidden="true"
@@ -78,13 +95,15 @@ export function Carregando({
           </g>
         </svg>
 
-        <p className="mt-6 text-sm text-off">
+        <p className="relative mt-10 text-lg font-medium text-off">
           {titulo}
           <span aria-hidden="true" className="voult-reticencias" />
         </p>
 
         {detalhe && (
-          <p className="mt-2 text-xs leading-relaxed text-ink-3">{detalhe}</p>
+          <p className="relative mt-3 max-w-md text-sm leading-relaxed text-ink-2">
+            {detalhe}
+          </p>
         )}
       </div>
     </div>

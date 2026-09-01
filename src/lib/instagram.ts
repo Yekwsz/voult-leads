@@ -42,6 +42,22 @@ const RESERVADOS = new Set([
 const PADRAO =
   /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:#!\/)?([A-Za-z0-9._]{1,30})(?:\/)?/gi;
 
+/// ══════════════════════════════════════════════════════════════
+///  ARQUIVO DE SCRIPT NÃO É PERFIL DE NINGUÉM
+/// ══════════════════════════════════════════════════════════════
+///
+///  Visto na tela dele em 2026-09-01: o "Sami's Petshop & Hotel" saiu com
+///  o Instagram `@rsrc.php`. Esse é o nome de um arquivo de script do
+///  Facebook, que aparece dentro do HTML de qualquer site com botão de
+///  compartilhar, e passava porque tem letras, tem ponto no meio e não
+///  termina em ponto.
+///
+///  Um @ inventado é pior que @ nenhum: vira um botão que abre um perfil
+///  inexistente, e apaga da tela a informação de que aquele lead não tem
+///  Instagram.
+const EXTENSOES =
+  /\.(php|js|css|html?|json|xml|aspx|jsp|cgi|png|jpe?g|svg|gif|webp|ico)$/i;
+
 function ehUsernamePlausivel(bruto: string): boolean {
   const u = bruto.toLowerCase();
   if (RESERVADOS.has(u)) return false;
@@ -50,7 +66,49 @@ function ehUsernamePlausivel(bruto: string): boolean {
   if (u.startsWith(".") || u.endsWith(".") || u.includes("..")) return false;
   // Sequência só de dígitos costuma ser id de post, não perfil.
   if (/^\d+$/.test(u)) return false;
+  // Nome de arquivo: `rsrc.php`, `logo.png`, `bundle.js`.
+  if (EXTENSOES.test(u)) return false;
   return true;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  ESTE @ TEM CARA DE SER DESTA EMPRESA?
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido dele: "@clinicax" para a Clínica X é válido; "@joaopessoal123"
+///  não deve ser aceito automaticamente. A conferência possível sem abrir
+///  o Instagram é comparar o @ com o nome do negócio.
+///
+///  Isto NÃO descarta ninguém sozinho, e é de propósito:
+///  "@autocarro_oficial" para a "Daldão Automóveis" não tem palavra em
+///  comum e provavelmente é legítimo. O resultado entra na pontuação do
+///  lead, onde pesa junto com os outros sinais, em vez de decidir sozinho.
+export function instagramCombinaComNome(
+  username: string,
+  nomeDoNegocio: string,
+): boolean {
+  const limpar = (t: string) =>
+    t
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+
+  const handle = limpar(username);
+  const nome = limpar(nomeDoNegocio);
+  if (!handle || !nome) return false;
+
+  // Um contém o outro: "@bembonitamodaebeleza" para "Bem Bonita, Moda e
+  // Beleza" é o caso mais comum e o mais confiável.
+  if (handle.includes(nome) || nome.includes(handle)) return true;
+
+  // Ou alguma palavra de peso do nome aparece no @. Palavras de quatro
+  // letras para baixo dariam falso positivo em qualquer coisa.
+  return nomeDoNegocio
+    .split(/[^\p{L}\p{N}]+/u)
+    .map(limpar)
+    .filter((p) => p.length >= 5)
+    .some((p) => handle.includes(p));
 }
 
 /// Devolve o @ mais provável do negócio a partir do HTML do site dele.

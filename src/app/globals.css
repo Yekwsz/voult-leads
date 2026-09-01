@@ -450,16 +450,23 @@ html[data-movimento="reduzido"] .sheen-sweep {
    inteira por um instante antes de recomeçar. Sem essa pausa a animação
    fica ofegante, e o que era abertura vira pisca-pisca.
    ═══════════════════════════════════════════════════════════ */
+/* O ciclo é longo de propósito. A primeira versão tinha 3,2s e lia como
+   pressa: o traço corria, a marca piscava e recomeçava. Aqui o desenho
+   leva quase metade do ciclo, a marca fica inteira por um bom tempo, e a
+   saída é um esmaecer, nunca um corte. */
 @keyframes voultRiscar {
   0% {
     stroke-dashoffset: 300;
-    opacity: 0.35;
+    opacity: 0;
   }
-  40% {
+  8% {
+    opacity: 0.5;
+  }
+  45% {
     stroke-dashoffset: 0;
     opacity: 1;
   }
-  85% {
+  88% {
     stroke-dashoffset: 0;
     opacity: 1;
   }
@@ -471,15 +478,43 @@ html[data-movimento="reduzido"] .sheen-sweep {
 
 @keyframes voultPreencher {
   0%,
-  45% {
+  48% {
     opacity: 0;
   }
-  65%,
-  85% {
+  70%,
+  88% {
     opacity: 1;
   }
   100% {
     opacity: 0;
+  }
+}
+
+/* A marca inteira respira: pouco mais de um por cento de escala, no mesmo
+   compasso do desenho. É o tipo de movimento que não se nota olhando, e
+   que se sente quando falta. Exagerar aqui é o que faz uma tela parecer
+   template. */
+@keyframes voultRespirar {
+  0%,
+  100% {
+    transform: scale(0.985);
+  }
+  50% {
+    transform: scale(1.012);
+  }
+}
+
+/* O halo atrás, lento, fora de compasso com a marca de propósito: dois
+   movimentos no mesmo ritmo viram pulsação, e pulsação cansa. */
+@keyframes voultHalo {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.32;
+    transform: scale(1.06);
   }
 }
 
@@ -508,19 +543,35 @@ html[data-movimento="reduzido"] .sheen-sweep {
      Valor curto demais deixaria o traço aparecendo pela metade. */
   stroke-dasharray: 300;
   stroke-dashoffset: 300;
-  animation: voultRiscar 3.2s var(--ease-glass) infinite;
+  animation: voultRiscar 5.2s var(--ease-glass) infinite;
 }
 
 /* A segunda lâmina entra atrasada, igual ao site: são duas peças sendo
    encaixadas, e não um desenho só. */
 .voult-traco-2 {
-  animation-delay: 0.3s;
+  animation-delay: 0.45s;
+}
+
+.voult-construindo {
+  transform-origin: center;
+  animation: voultRespirar 5.2s var(--ease-glass) infinite;
+}
+
+.voult-halo {
+  background: radial-gradient(
+    circle,
+    rgba(232, 118, 63, 0.5) 0%,
+    rgba(232, 118, 63, 0.14) 42%,
+    transparent 70%
+  );
+  filter: blur(46px);
+  animation: voultHalo 7.5s ease-in-out infinite;
 }
 
 .voult-preenchimento {
   fill: var(--accent);
   opacity: 0;
-  animation: voultPreencher 3.2s var(--ease-glass) infinite;
+  animation: voultPreencher 5.2s var(--ease-glass) infinite;
 }
 
 /* Com movimento reduzido as animações acima param no primeiro quadro, que
@@ -533,6 +584,10 @@ html[data-movimento="reduzido"] .voult-traco {
 
 html[data-movimento="reduzido"] .voult-preenchimento {
   opacity: 1;
+}
+
+html[data-movimento="reduzido"] .voult-halo {
+  opacity: 0.2;
 }
 
 /* Reticências que contam o tempo. O valor padrão é o estado final, então
