@@ -80,12 +80,32 @@ REGRAS:
 /// duas vezes o mesmo nicho na mesma sessão do servidor.
 const memoria = new Map<string, NichoTraduzido>();
 
+/// ══════════════════════════════════════════════════════════════
+///  FALHA TAMBÉM PRECISA SER LEMBRADA
+/// ══════════════════════════════════════════════════════════════
+///
+///  A camada gratuita do Google AI devolve 429 quando é chamada demais em
+///  pouco tempo. Sem lembrar disso, cada rodada da busca perguntava de
+///  novo o mesmo nicho, levava 429 de novo, e ainda esperava o tempo
+///  limite antes de desistir. Medido em 2026-09-01: dez rodadas, dez
+///  tentativas, dez falhas, e a busca gastando segundos com uma resposta
+///  que já se sabia que não viria.
+///
+///  Cinco minutos atravessam uma busca inteira sem reperguntar, e são
+///  curtos o bastante para a próxima busca tentar de novo, já que o limite
+///  do Google se renova por minuto.
+const FALHAS_VALEM_MS = 5 * 60_000;
+const falhas = new Map<string, number>();
+
 export async function traduzirNicho(
   nicho: string,
 ): Promise<NichoTraduzido | null> {
   const chaveMemoria = nicho.trim().toLowerCase();
   const guardado = memoria.get(chaveMemoria);
   if (guardado) return guardado;
+
+  const falhouEm = falhas.get(chaveMemoria);
+  if (falhouEm && Date.now() - falhouEm < FALHAS_VALEM_MS) return null;
 
   const chave = process.env.GOOGLE_AI_API_KEY;
   if (!chave) return null;
@@ -106,6 +126,7 @@ export async function traduzirNicho(
     });
     if (!resposta.ok) {
       console.warn(`IA respondeu ${resposta.status} ao traduzir nicho.`);
+      falhas.set(chaveMemoria, Date.now());
       return null;
     }
 
@@ -162,6 +183,7 @@ export async function traduzirNicho(
     return traduzido;
   } catch (e) {
     console.warn("Não consegui traduzir o nicho:", e);
+    falhas.set(chaveMemoria, Date.now());
     return null;
   } finally {
     clearTimeout(relogio);

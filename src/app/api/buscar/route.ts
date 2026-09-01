@@ -13,7 +13,11 @@ import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
-import { classificarTelefone, normalizarTelefone } from "@/lib/whatsapp";
+import {
+  classificarTelefone,
+  normalizarTelefone,
+  ufDoTelefone,
+} from "@/lib/whatsapp";
 import { diagnosticarSite } from "@/lib/diagnostico";
 import {
   CidadeNaoEncontrada,
@@ -48,14 +52,44 @@ const Continuacao = z.object({
     )
     .max(200),
   vistos: z.array(z.string().max(60)).max(4000),
-  /// A cidade que estas tarefas estão varrendo. Pode não ser a que ele
-  /// digitou: quando a primeira esgota, a busca segue para as vizinhas.
-  cidadeAtual: z.string().max(80).optional(),
-  /// As vizinhas que ainda faltam, em ordem.
-  cidadesPendentes: z.array(z.string().max(80)).max(12).optional(),
+  /// ══════════════════════════════════════════════════════════════
+  ///  OS TRÊS DEGRAUS ATÉ OS 100
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Medido: 3,5% a 6% das empresas do OpenStreetMap têm celular. Cem
+  ///  leads com WhatsApp exigem por volta de duas mil empresas varridas, e
+  ///  um nicho só numa cidade só nunca tem duas mil. Recife inteira tem
+  ///  doze salões com contato.
+  ///
+  ///  Então a busca sobe degraus, do mais fiel ao pedido para o mais
+  ///  amplo, e só sobe quando o degrau anterior acabou:
+  ///
+  ///    1. o nicho pedido, na cidade pedida
+  ///    2. o nicho pedido, nas cidades da região
+  ///    3. TODO o comércio, na região inteira
+  ///
+  ///  O terceiro degrau é o que faz o número acontecer, e é também o que
+  ///  traz lead de outro ramo. Por isso a resposta diz em que degrau
+  ///  parou, e a tela avisa quando ampliou. Decisão dele, tomada em
+  ///  2026-09-01: prefere cem leads abordáveis com o aviso a trinta leads
+  ///  do nicho exato.
+  escopo: z.enum(["nicho", "aberto"]).optional(),
+  /// A região inteira, na ordem de visita, com a cidade pedida na frente.
+  /// Fica no bilhete para o degrau 3 poder revisitar as mesmas cidades sem
+  /// perguntar as fronteiras de novo.
+  cidades: z.array(z.string().max(80)).max(16).optional(),
+  /// Qual cidade da lista está sendo varrida agora.
+  indice: z.number().int().min(0).max(20).optional(),
   /// Já perguntamos ao mapa quem são as vizinhas? Sem isto, cada rodada
   /// repetiria a consulta de fronteiras.
   vizinhasBuscadas: z.boolean().optional(),
+  /// Quantas rodadas seguidas esta cidade rendeu zero.
+  ///
+  /// Existe por causa de um travamento medido em 2026-09-01: a busca ficou
+  /// SETE rodadas em Sirinhaém sem sair do lugar. A cidade nunca "esgotava"
+  /// porque o servidor recusava as consultas, e tarefa recusada volta para
+  /// a fila. Sem resultado e sem fim, a busca não avançava nem terminava.
+  vazias: z.number().int().min(0).max(10).optional(),
 });
 
 const Entrada = z.object({
@@ -243,11 +277,28 @@ async function resgatarContatoNoSite(
       if (!item) continue;
       const atual = porPlaceId.get(item.diagnostico.placeId);
       if (!atual) continue;
-      // O da fonte manda quando existe: veio catalogado. O do site é
-      // resgate para quem a fonte trouxe sem nada.
+
+      // ═══════════════════════════════════════════════════════
+      //  O TELEFONE DO SITE PRECISA SER DAQUELE ESTADO
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Medido em Recife, 2026-09-01: "Não+Pelo" e "Reparu's Express"
+      //  saíram os dois com o número 11 91213-0760. É central de
+      //  franquia, publicada no site de cada unidade, e São Paulo fica a
+      //  dois mil quilômetros de quem ele ia abordar.
+      //
+      //  Telefone que a FONTE trouxe fica mesmo com DDD de fora, porque
+      //  ali alguém catalogou aquele número naquele endereço, e o card
+      //  avisa. O do site é palpite nosso, e palpite com DDD de outro
+      //  estado é quase sempre o número errado.
+      const telefoneDoSite =
+        item.telefone && ufDoTelefone(item.telefone) === atual.uf
+          ? item.telefone
+          : null;
+
       porPlaceId.set(item.diagnostico.placeId, {
         ...atual,
-        telefone: atual.telefone ?? item.telefone,
+        telefone: atual.telefone ?? telefoneDoSite,
         instagram: atual.instagram ?? item.instagram,
         email: atual.email ?? item.email,
       });
@@ -411,9 +462,11 @@ export async function POST(request: Request) {
   //  Cidade que não existe precisa dizer isso, e não "as fontes não
   //  responderam". Aqui em cima a resposta é imediata e clara, em vez de
   //  vir depois de meio minuto de tentativa.
-  // A cidade desta rodada. Na primeira é a que ele digitou; depois pode
-  // ser uma vizinha, quando a anterior esgotou antes da meta.
-  const cidadeDaRodada = continuacao?.cidadeAtual ?? cidade;
+  // Onde a busca está agora: em que cidade da região, e em que degrau.
+  const escopo = continuacao?.escopo ?? "nicho";
+  const cidades = continuacao?.cidades ?? [cidade];
+  const indice = continuacao?.indice ?? 0;
+  const cidadeDaRodada = cidades[indice] ?? cidade;
 
   let local: Local;
   try {
@@ -445,16 +498,20 @@ export async function POST(request: Request) {
   // que é o passo que transforma nome em contato.
   const PRAZO_MS = 25_000;
 
-  const julgador =
-    categorias.length > 0
-      ? await julgadorDeNicho(categorias, alvo)
-      : julgadorAberto(alvo);
+  // No degrau 3 o nicho sai de cena: o que vale é ser comércio e ter como
+  // ser contatado.
+  const porNicho = categorias.length > 0 && escopo === "nicho";
+
+  const julgador = porNicho
+    ? await julgadorDeNicho(categorias, alvo)
+    : julgadorAberto(alvo);
 
   const tarefas: Tarefa[] =
-    continuacao?.tarefas ??
-    (categorias.length > 0
-      ? tarefasDoNicho(julgador, local.caixa)
-      : tarefasAbertas(local.caixa));
+    continuacao?.tarefas && continuacao.tarefas.length > 0
+      ? continuacao.tarefas
+      : porNicho
+        ? tarefasDoNicho(julgador, local.caixa)
+        : tarefasAbertas(local.caixa);
 
   const jaVistos = new Set(continuacao?.vistos ?? []);
 
@@ -487,7 +544,7 @@ export async function POST(request: Request) {
     //  de cada cidade. É serviço gerenciado com 3.000 requisições por dia,
     //  então o custo disso é folgado, e é o que mantém a ferramenta de pé
     //  quando o Overpass some.
-    if (!continuacao || continuacao.cidadeAtual !== cidadeDaRodada) {
+    if (!continuacao || continuacao.indice !== indice) {
       const consultas =
         categorias.length > 0
           ? categorias.map((c) =>
@@ -548,7 +605,14 @@ export async function POST(request: Request) {
       alvo,
       PRAZO_MS + 15_000 - (Date.now() - comecouEm),
     );
-    const negocios = alvo === "qualquer" ? resgatados : filtrar(resgatados, alvo);
+    // Deduplica DE NOVO, agora que os telefones do site entraram. A
+    // primeira passada não podia saber: dois leads sem telefone nenhum
+    // parecem diferentes, e viram o mesmo negócio quando o site de cada um
+    // revela o mesmo número. Foi o caso das duas unidades que saíram com a
+    // central da franquia.
+    const negocios = deduplicar(
+      alvo === "qualquer" ? resgatados : filtrar(resgatados, alvo),
+    );
 
     // ═══════════════════════════════════════════════════════════
     //  A CIDADE ACABOU E A META NÃO: VAI PARA A VIZINHA
@@ -561,40 +625,69 @@ export async function POST(request: Request) {
     //
     //  A lista de vizinhas é pedida uma vez só, na primeira vez que uma
     //  cidade esgota, e viaja no bilhete de continuação daí em diante.
-    let cidadesPendentes = continuacao?.cidadesPendentes ?? [];
+    let listaCidades = [...cidades];
     let vizinhasBuscadas = continuacao?.vizinhasBuscadas ?? false;
-    let proximaCidade: string | undefined;
+    let proximoIndice = indice;
+    let proximoEscopo: "nicho" | "aberto" = escopo;
+    let acabou = false;
 
-    if (varredura.esgotou && negocios.length < quantidade) {
+    // Duas rodadas seguidas sem nada nesta cidade valem como esgotada.
+    // Pode ser cidade pequena mesmo, ou o servidor recusando: nos dois
+    // casos insistir aqui não leva a lead nenhum, e o que resolve é
+    // andar. Sem este freio a busca ficava presa até o teto de rodadas.
+    const vazias = negocios.length === 0 ? (continuacao?.vazias ?? 0) + 1 : 0;
+    const desistirDaCidade = varredura.esgotou || vazias >= 2;
+
+    if (desistirDaCidade) {
+      // Degrau 1 terminou: descobre a região uma vez só, e a lista viaja
+      // no bilhete daí em diante.
       if (!vizinhasBuscadas) {
-        cidadesPendentes = await cidadesVizinhas(local);
+        const vizinhas = await cidadesVizinhas(local);
+        listaCidades = [cidade, ...vizinhas];
         vizinhasBuscadas = true;
       }
-      proximaCidade = cidadesPendentes.shift();
+
+      // ═══════════════════════════════════════════════════════
+      //  AMPLIAR O NICHO ANTES DE TROCAR DE CIDADE
+      // ═══════════════════════════════════════════════════════
+      //
+      //  A ordem inversa foi medida e é ruim: partindo de Recife, a busca
+      //  gastou oito rodadas em Ipojuca, Sirinhaém, Limoeiro e Escada,
+      //  cada uma devolvendo ZERO, e nem chegou a ampliar o nicho. As
+      //  cidades pequenas mal têm comércio mapeado.
+      //
+      //  Todo o comércio de Recife, por outro lado, rendeu 148 candidatos
+      //  e 35 leads prontos numa rodada. A densidade está na cidade
+      //  grande, e é lá que vale insistir antes de sair viajando.
+      if (proximoEscopo === "nicho" && categorias.length > 0) {
+        proximoEscopo = "aberto";
+      } else if (proximoIndice + 1 < listaCidades.length) {
+        // Cidade nova já entra no modo amplo: se o nicho não encheu a
+        // cidade grande, não vai encher a vizinha menor.
+        proximoIndice += 1;
+      } else {
+        acabou = true;
+      }
     }
 
     // O bilhete da próxima rodada, montado uma vez e usado nas duas
     // saídas abaixo. Vazio quando não há mais nada a fazer.
-    const seguir =
-      varredura.esgotou && proximaCidade
-        ? {
-            // Cidade nova começa com a lista de tarefas do zero: as caixas
-            // da anterior não servem para outro município.
-            tarefas: [],
-            vistos: [...jaVistos],
-            cidadeAtual: proximaCidade,
-            cidadesPendentes,
-            vizinhasBuscadas,
-          }
-        : varredura.esgotou
-          ? null
-          : {
-              tarefas: varredura.pendentes,
-              vistos: [...jaVistos],
-              cidadeAtual: cidadeDaRodada,
-              cidadesPendentes,
-              vizinhasBuscadas,
-            };
+    const seguir = acabou
+      ? null
+      : {
+          // Cidade ou degrau novo recomeça com a lista de tarefas vazia:
+          // as caixas da cidade anterior não servem para outro município,
+          // e as do nicho não servem para o modo aberto.
+          tarefas: desistirDaCidade ? [] : varredura.pendentes,
+          vistos: [...jaVistos],
+          escopo: proximoEscopo,
+          cidades: listaCidades,
+          indice: proximoIndice,
+          vizinhasBuscadas,
+          // Zera ao trocar de cidade: a contagem de vazias é da cidade
+          // atual, não da busca inteira.
+          vazias: desistirDaCidade ? 0 : vazias,
+        };
 
     // Nada nesta cidade: é resposta legítima, e é diferente de erro. Se há
     // vizinha para tentar, a busca continua; senão termina dizendo que o
@@ -607,6 +700,7 @@ export async function POST(request: Request) {
         esgotou: seguir === null,
         continuacao: seguir,
         cidadeVarrida: local.cidade,
+      escopoUsado: escopo,
         diagnosticoDaBusca: {
           consultas: varredura.consultas,
           recusas: varredura.recusas,
@@ -631,6 +725,7 @@ export async function POST(request: Request) {
       esgotou: seguir === null,
       continuacao: seguir,
       cidadeVarrida: local.cidade,
+      escopoUsado: escopo,
       diagnosticoDaBusca: {
         consultas: varredura.consultas,
         recusas: varredura.recusas,

@@ -95,6 +95,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const [config, setConfig] = useState<Config>(inicial.config);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /// Recado que não é erro: a busca deu certo, e ele precisa saber de algo
+  /// sobre o resultado. Hoje serve para dizer que o nicho foi ampliado.
+  const [aviso, setAviso] = useState<string | null>(null);
   /// Quanto a busca já achou, enquanto ela ainda está rodando. Uma busca
   /// que cobre a cidade inteira leva rodadas, e sem isto a tela fica muda
   /// por um minuto, que é quando ele acha que travou e clica de novo.
@@ -286,6 +289,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     }
     setCarregando(true);
     setErro(null);
+    setAviso(null);
     setProgresso({ achados: 0, rodada: 0, esgotou: false });
 
     // ═══════════════════════════════════════════════════════════
@@ -308,6 +312,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     let total = 0;
     let recusas = 0;
     let esgotou = false;
+    /// A busca subiu para o degrau que ignora o nicho. Ele precisa saber:
+    /// parte da lista não vai ser do ramo que ele pediu.
+    let ampliou = false;
+    const cidadesVarridas = new Set<string>();
 
     try {
       for (let rodada = 1; rodada <= MAX_RODADAS; rodada++) {
@@ -333,6 +341,8 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         total += (dados.leads as Lead[]).length;
         recusas += dados.diagnosticoDaBusca?.recusas ?? 0;
         esgotou = Boolean(dados.esgotou);
+        if (dados.escopoUsado === "aberto") ampliou = true;
+        if (dados.cidadeVarrida) cidadesVarridas.add(dados.cidadeVarrida);
         setOrigem(dados.origem);
         // Troca de vista já na primeira rodada, para ele ver a lista
         // crescer em vez de esperar de olho numa tela parada.
@@ -368,8 +378,16 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           "Não achei nenhuma empresa desse nicho por aí. O OpenStreetMap tem cobertura irregular no Brasil: tente um nicho mais amplo, uma cidade maior, ou mude o canal para qualquer um.",
         );
       } else if (total < busca.quantidade && esgotou) {
+        const onde =
+          cidadesVarridas.size > 1
+            ? `${cidadesVarridas.size} cidades da região`
+            : "a cidade inteira";
         setErro(
-          `Varri a cidade e as vizinhas inteiras e achei ${total} ${total === 1 ? "empresa" : "empresas"}, não ${busca.quantidade}. É tudo que existe mapeado com esse nicho e esse canal na região. Para achar mais: acrescente nichos, ou escolha o canal "qualquer um".`,
+          `Varri ${onde} e cheguei a ${total} ${total === 1 ? "lead pronto" : "leads prontos"}, não ${busca.quantidade}. É tudo que existe mapeado por aí com telefone que dá para abordar. Para achar mais: acrescente nichos, ou escolha uma cidade maior.`,
+        );
+      } else if (ampliou) {
+        setAviso(
+          `O nicho pedido acabou antes de ${busca.quantidade}, então ampliei para todo o comércio da região, como combinado. Parte da lista é de outros ramos, e todos têm telefone para abordar.`,
         );
       }
     } catch (e) {
@@ -595,6 +613,12 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         {erro && (
           <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">
             {erro}
+          </div>
+        )}
+
+        {aviso && (
+          <div className="mb-6 border-l-2 border-ok bg-ok/8 px-4 py-3 text-sm text-ink-2">
+            {aviso}
           </div>
         )}
 
