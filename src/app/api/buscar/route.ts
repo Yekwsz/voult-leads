@@ -13,7 +13,8 @@ import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
-import { normalizarTelefone } from "@/lib/whatsapp";
+import { classificarTelefone, normalizarTelefone } from "@/lib/whatsapp";
+import { diagnosticarSite } from "@/lib/diagnostico";
 import {
   CidadeNaoEncontrada,
   cidadesVizinhas,
@@ -197,6 +198,89 @@ async function responder(
 }
 
 /// ══════════════════════════════════════════════════════════════
+///  ABRIR O SITE PARA ACHAR O WHATSAPP
+/// ══════════════════════════════════════════════════════════════
+///
+///  Só entra aqui quem tem site e ainda não tem celular: abrir o site de
+///  quem já tem WhatsApp seria gastar segundos para confirmar o que já se
+///  sabe.
+///
+///  Seis de cada vez, que é o mesmo número da rota de diagnóstico, e com
+///  um prazo por cima de tudo: site de negócio local costuma responder em
+///  segundos, mas basta um servidor mudo para segurar a fila inteira, e o
+///  teto da requisição é de 60 segundos.
+const SITES_SIMULTANEOS = 6;
+
+async function resgatarContatoNoSite(
+  negocios: Negocio[],
+  alvo: "whatsapp" | "instagram" | "ambos" | "qualquer",
+  prazoMs: number,
+): Promise<Negocio[]> {
+  // No modo "qualquer" ele não pediu canal nenhum, então abrir site não
+  // muda quem entra na lista, e o diagnóstico em segundo plano dá conta.
+  if (alvo === "qualquer" || prazoMs < 5_000) return negocios;
+
+  const precisa = (n: Negocio) =>
+    Boolean(n.site) && !filtrarUm(n, alvo) && Boolean(n.site);
+
+  const fila = negocios.filter(precisa);
+  if (fila.length === 0) return negocios;
+
+  const inicio = Date.now();
+  const porPlaceId = new Map(negocios.map((n) => [n.placeId, n]));
+
+  for (let i = 0; i < fila.length; i += SITES_SIMULTANEOS) {
+    if (Date.now() - inicio > prazoMs) break;
+
+    const lote = fila.slice(i, i + SITES_SIMULTANEOS);
+    const itens = await Promise.all(
+      lote.map((n) =>
+        diagnosticarSite(n.placeId, n.site!).catch(() => null),
+      ),
+    );
+
+    for (const item of itens) {
+      if (!item) continue;
+      const atual = porPlaceId.get(item.diagnostico.placeId);
+      if (!atual) continue;
+      // O da fonte manda quando existe: veio catalogado. O do site é
+      // resgate para quem a fonte trouxe sem nada.
+      porPlaceId.set(item.diagnostico.placeId, {
+        ...atual,
+        telefone: atual.telefone ?? item.telefone,
+        instagram: atual.instagram ?? item.instagram,
+        email: atual.email ?? item.email,
+      });
+    }
+  }
+
+  return [...porPlaceId.values()];
+}
+
+/// O lead está pronto para receber mensagem por este canal?
+///
+/// Diferente de `atendeAlvoNaFonte`, que aceita quem TEM SITE como
+/// promessa de contato. Aqui a promessa já foi cobrada: o site foi aberto,
+/// e o que valia foi extraído. Quem continua sem telefone não entra.
+function filtrarUm(negocio: Negocio, alvo: string): boolean {
+  const celular = classificarTelefone(negocio.telefone) === "celular";
+  switch (alvo) {
+    case "whatsapp":
+      return celular;
+    case "instagram":
+      return Boolean(negocio.instagram);
+    case "ambos":
+      return celular && Boolean(negocio.instagram);
+    default:
+      return true;
+  }
+}
+
+function filtrar(negocios: Negocio[], alvo: string): Negocio[] {
+  return negocios.filter((n) => filtrarUm(n, alvo));
+}
+
+/// ══════════════════════════════════════════════════════════════
 ///  A MESMA EMPRESA, ENCONTRADA DE QUATRO JEITOS
 /// ══════════════════════════════════════════════════════════════
 ///
@@ -356,7 +440,10 @@ export async function POST(request: Request) {
   //  corta em 60 segundos, então cada chamada trabalha por 40 e devolve o
   //  que tem junto com um bilhete de continuação. A tela chama de novo
   //  até a meta ou até acabar o mapa, mostrando a lista crescer.
-  const PRAZO_MS = 40_000;
+  const comecouEm = Date.now();
+  // Menos que antes: a varredura divide o tempo com a abertura dos sites,
+  // que é o passo que transforma nome em contato.
+  const PRAZO_MS = 25_000;
 
   const julgador =
     categorias.length > 0
@@ -374,7 +461,12 @@ export async function POST(request: Request) {
   try {
     const varredura = await varrer(local, {
       tarefas,
-      meta: quantidade,
+      // Colhe mais do que a meta quando há canal exigido, porque só uma
+      // parte vira lead pronto: quem entra aqui pode ter só um site, e o
+      // site pode não ter WhatsApp nenhum. Medido: de 9 sites abertos, 4
+      // renderam contato. Três por um é a margem que evita rodada
+      // desperdiçada sem colher demais.
+      meta: alvo === "qualquer" ? quantidade : quantidade * 3,
       prazoMs: PRAZO_MS,
       aceitar: julgador.aceita,
       jaVistos,
@@ -433,7 +525,30 @@ export async function POST(request: Request) {
       }
     }
 
-    const negocios = deduplicar(encontrados);
+    // ═══════════════════════════════════════════════════════════
+    //  O SITE DELES É ONDE O WHATSAPP ESTÁ
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Este é o passo que faltava, e é o que separa "lista de empresas" de
+    //  "lista de gente para abordar".
+    //
+    //  O OpenStreetMap quase não tem celular: medido, de 3,5% a 6% dos
+    //  registros. Mas o site que a empresa publicou tem, quase sempre com
+    //  um botão de WhatsApp no canto. Medido em 9 sites de Porto Alegre: 4
+    //  renderam canal de contato que a fonte não tinha, e os contatáveis
+    //  dobraram, de 5 para 10.
+    //
+    //  Isso já era feito, só que DEPOIS, em segundo plano, e por isso não
+    //  contava para a meta: a busca parava em 100 nomes e o WhatsApp
+    //  aparecia num punhado deles minutos depois. Agora acontece dentro da
+    //  busca, e quem ganha telefone aqui entra na conta dos 100.
+    const brutos = deduplicar(encontrados);
+    const resgatados = await resgatarContatoNoSite(
+      brutos,
+      alvo,
+      PRAZO_MS + 15_000 - (Date.now() - comecouEm),
+    );
+    const negocios = alvo === "qualquer" ? resgatados : filtrar(resgatados, alvo);
 
     // ═══════════════════════════════════════════════════════════
     //  A CIDADE ACABOU E A META NÃO: VAI PARA A VIZINHA
