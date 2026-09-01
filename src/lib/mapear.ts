@@ -1,4 +1,5 @@
 import { TAMANHOS_TEXTO } from "./tipos";
+import { classificarTelefone } from "./whatsapp";
 import type {
   Busca,
   CanaisDoLead,
@@ -141,6 +142,13 @@ export function paraCanais(linhas: LinhaCanal[] | null): CanaisDoLead {
     if (!linha.identificador) continue;
 
     if (linha.canal === "whatsapp") {
+      // Os leads buscados antes de 2026-08-31 têm canal de WhatsApp
+      // gravado em cima de telefone fixo, porque até aquele dia
+      // `montarCanais` aceitava qualquer número. Eles continuam no banco, e
+      // sem este filtro o botão quebrado voltaria a aparecer na próxima vez
+      // que a lista fosse carregada. Filtrar na leitura conserta o passado
+      // sem mexer numa linha sequer do banco.
+      if (classificarTelefone(linha.identificador) !== "celular") continue;
       canais.whatsapp = {
         numero: linha.identificador,
         status: linha.status,

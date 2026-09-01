@@ -296,14 +296,39 @@ type Elemento = {
   tags?: Record<string, string>;
 };
 
+/// ══════════════════════════════════════════════════════════════
+///  QUAL DOS TELEFONES, QUANDO A EMPRESA PUBLICOU MAIS DE UM
+/// ══════════════════════════════════════════════════════════════
+///
+///  A ordem anterior pegava `contact:phone` primeiro, que é onde mora o
+///  fixo, e só olhava `mobile` se não houvesse nenhum outro. Empresa com
+///  fixo e celular cadastrados entregava o fixo, e o fixo virava um botão
+///  de WhatsApp que não abre conversa nenhuma.
+///
+///  A ordem agora segue o quanto a própria empresa se comprometeu com o
+///  número:
+///
+///    contact:whatsapp   ela escreveu, na tag chamada whatsapp, que é ali
+///                       que se fala com ela. Não é palpite
+///    contact:mobile     celular declarado como celular
+///    contact:phone      pode ser qualquer coisa, inclusive o fixo da
+///                       recepção
+///
+///  Quem separa celular de fixo depois é `classificarTelefone`, e quem
+///  decide se aquilo vira canal é `montarCanais`.
 export function telefoneDe(tags: Record<string, string>): string | null {
-  return (
-    tags["contact:phone"] ??
-    tags.phone ??
+  const bruto =
+    tags["contact:whatsapp"] ??
+    tags.whatsapp ??
     tags["contact:mobile"] ??
     tags.mobile ??
-    null
-  );
+    tags["contact:phone"] ??
+    tags.phone ??
+    null;
+  // Vários registros trazem mais de um número separado por ponto e
+  // vírgula, igual ao que já acontece com o site. O primeiro é o que a
+  // empresa pôs na frente.
+  return bruto ? bruto.split(";")[0].trim() || null : null;
 }
 
 export function siteDe(tags: Record<string, string>): string | null {

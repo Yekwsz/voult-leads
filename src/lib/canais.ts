@@ -1,10 +1,16 @@
 import type { AlvoBusca, CanaisDoLead, CanalId, Lead, Negocio } from "./tipos";
-import { normalizarTelefone } from "./whatsapp";
+import { classificarTelefone, normalizarTelefone } from "./whatsapp";
 
 /// Monta os canais existentes para um negócio. A chave só aparece quando o
 /// canal REALMENTE existe: telefone que não vira número de WhatsApp válido
 /// não gera canal, e @ ausente não gera canal. É isso que garante que o
 /// card nunca ofereça um botão que não leva a lugar nenhum.
+///
+/// Telefone fixo era o caso que faltava aqui. Ele passa por
+/// `normalizarTelefone` sem problema nenhum, porque é telefone de verdade,
+/// e até 2026-08-31 virava canal de WhatsApp: o botão aparecia, o wa.me
+/// abria e não havia conta do outro lado. Fixo continua no lead, para
+/// ligar, mas não vira canal.
 export function montarCanais(
   negocio: Negocio,
   anteriores?: CanaisDoLead,
@@ -12,7 +18,7 @@ export function montarCanais(
   const canais: CanaisDoLead = {};
 
   const numero = normalizarTelefone(negocio.telefone);
-  if (numero) {
+  if (numero && classificarTelefone(numero) === "celular") {
     canais.whatsapp = anteriores?.whatsapp
       ? { ...anteriores.whatsapp, numero }
       : { numero, status: "nao_contatado", contatadoEm: null };
@@ -66,7 +72,18 @@ export function atendeAlvo(lead: Lead, alvo: AlvoBusca): boolean {
     case "qualquer":
       // O e-mail entra aqui: sem isso, um lead que só tem e-mail seria
       // encontrado pela busca e sumiria da lista, que é o pior dos mundos.
-      return temWhats || temInsta || temEmail;
+      //
+      // O telefone fixo entra pelo mesmo motivo, e passou a precisar de
+      // linha própria: desde que fixo deixou de virar canal de WhatsApp,
+      // um lead que só tem o fixo não tem canal nenhum e sumiria da
+      // lista. Ele é um lead legítimo, dá para ligar, e o card mostra o
+      // número dizendo que ali não há WhatsApp.
+      return (
+        temWhats ||
+        temInsta ||
+        temEmail ||
+        normalizarTelefone(lead.negocio.telefone) !== null
+      );
   }
 }
 

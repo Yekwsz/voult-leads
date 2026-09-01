@@ -112,19 +112,31 @@ export function extrairTelefone(html: string): string | null {
   }
 
   // Link de ligação e telefone escrito no texto vêm em formato nacional.
+  //
+  //  Aqui a ordem do HTML não decide sozinha. Site de bairro costuma pôr o
+  //  fixo no cabeçalho e o celular no rodapé, e quem para no primeiro
+  //  achado leva o fixo, que é o número onde o WhatsApp não existe. Então
+  //  os dois são guardados e o celular ganha, mesmo aparecendo depois.
   const nacionais = [
     /href=["']tel:([^"']+)["']/gi,
     /\(?\b\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g,
   ];
 
+  let fixoEncontrado: string | null = null;
+
   for (const padrao of nacionais) {
     for (const achado of html.matchAll(padrao)) {
       const numero = normalizarTelefone(achado[1] ?? achado[0]);
-      if (numero) return numero;
+      if (!numero) continue;
+      if (classificarTelefone(numero) === "celular") return numero;
+      fixoEncontrado ??= numero;
     }
   }
 
-  return null;
+  // Fixo é devolvido do mesmo jeito: ele é telefone de verdade e serve
+  // para ligar. Quem decide que ele não vira botão de WhatsApp é
+  // `montarCanais`, olhando a classificação.
+  return fixoEncontrado;
 }
 
 /// Estado a que o DDD pertence, ou null se o número não for válido. A tela
@@ -135,12 +147,40 @@ export function ufDoTelefone(bruto: string | null): string | null {
   return UF_POR_DDD[normalizado.slice(2, 4)] ?? null;
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  CELULAR OU FIXO: A DIFERENÇA QUE ABRIU CONVERSA COM NINGUÉM
+/// ══════════════════════════════════════════════════════════════
+///
+///  Encontrado em 2026-08-31: um lead tinha telefone fixo, dez dígitos,
+///  sem o nove, e a tela oferecia o botão de WhatsApp mesmo assim. O
+///  wa.me abria e o número não existia lá. Botão que não leva a lugar
+///  nenhum é pior que nenhum botão, e este ainda gastava o tempo dele
+///  lead a lead.
+///
+///  A regra da Anatel é objetiva: celular tem nove dígitos depois do DDD
+///  e começa em 9; fixo tem oito. Dá para decidir isso pelos dígitos, sem
+///  consultar nada e sem enviar nada.
+///
+///  Fixo com WhatsApp Business existe, mas é exceção e não há como
+///  conferir sem enviar. Aqui dado de terceiro entra conferido ou não
+///  entra, então fixo não vira canal de WhatsApp: aparece como telefone
+///  para ligar, dito com todas as letras.
+export type TipoTelefone = "celular" | "fixo";
+
+export function classificarTelefone(bruto: string | null): TipoTelefone | null {
+  const normalizado = normalizarTelefone(bruto);
+  if (!normalizado) return null;
+  const semPais = normalizado.slice(2);
+  // Onze dígitos sem o 9 depois do DDD não são celular nem fixo: é um
+  // dígito a mais em algum lugar. Não classificar é a resposta honesta, e
+  // o número some da tela em vez de virar botão quebrado.
+  if (semPais.length === 11) return semPais[2] === "9" ? "celular" : null;
+  return "fixo";
+}
+
 /// Celular brasileiro tem 9 dígitos após o DDD e começa com 9.
 export function pareceCelular(bruto: string | null): boolean {
-  const normalizado = normalizarTelefone(bruto);
-  if (!normalizado) return false;
-  const semPais = normalizado.slice(2);
-  return semPais.length === 11 && semPais[2] === "9";
+  return classificarTelefone(bruto) === "celular";
 }
 
 export function linkWhatsapp(

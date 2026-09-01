@@ -4,7 +4,11 @@ import { canaisDisponiveis } from "@/lib/canais";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
 import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
-import { formatarTelefone, ufDoTelefone } from "@/lib/whatsapp";
+import {
+  classificarTelefone,
+  formatarTelefone,
+  ufDoTelefone,
+} from "@/lib/whatsapp";
 
 type Props = {
   lead: Lead;
@@ -15,6 +19,13 @@ export function CardLead({ lead, onProspectar }: Props) {
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
   const canais = canaisDisponiveis(lead);
   const tempo = lead.diagnostico?.tempoCarregamentoMs;
+
+  // O telefone do negócio quando ele é fixo. Não existe canal para ele, por
+  // isso vem de `negocio` e não de `canais`.
+  const fixo =
+    classificarTelefone(lead.negocio.telefone) === "fixo"
+      ? lead.negocio.telefone
+      : null;
 
   return (
     // `.painel` no lugar de <GlassCard>: uma busca traz até 60 cards, e
@@ -72,13 +83,26 @@ export function CardLead({ lead, onProspectar }: Props) {
               )}
             </div>
           )}
+          {/* Telefone fixo aparece, e aparece dizendo o que é. Ele deixou de
+              virar botão de WhatsApp em 2026-08-31, porque o wa.me abria
+              num número onde não existe conta. Sumir da tela seria pior:
+              é um telefone real, e dá para ligar. */}
+          {fixo && (
+            <div className="flex flex-wrap items-center gap-2">
+              <dt className="text-ink-3">Telefone fixo:</dt>
+              <dd className="tabular">{formatarTelefone(fixo)}</dd>
+              <dd className="text-xs text-ink-3">
+                Fixo não tem WhatsApp. Serve para ligar.
+              </dd>
+            </div>
+          )}
           {lead.canais.instagram && (
             <div className="flex gap-2">
               <dt className="text-ink-3">Instagram:</dt>
               <dd>@{lead.canais.instagram.username}</dd>
             </div>
           )}
-          {canais.length === 0 && (
+          {canais.length === 0 && !fixo && (
             <p className="text-ink-3">
               Sem telefone válido nem Instagram encontrado.
             </p>
