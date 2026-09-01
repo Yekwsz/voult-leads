@@ -95,6 +95,14 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const [config, setConfig] = useState<Config>(inicial.config);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /// Quanto a busca já achou, enquanto ela ainda está rodando. Uma busca
+  /// que cobre a cidade inteira leva rodadas, e sem isto a tela fica muda
+  /// por um minuto, que é quando ele acha que travou e clica de novo.
+  const [progresso, setProgresso] = useState<{
+    achados: number;
+    rodada: number;
+    esgotou: boolean;
+  } | null>(null);
   const [origem, setOrigem] = useState<"places" | "osm" | "exemplo" | null>(
     null,
   );
@@ -278,25 +286,95 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     }
     setCarregando(true);
     setErro(null);
+    setProgresso({ achados: 0, rodada: 0, esgotou: false });
+
+    // ═══════════════════════════════════════════════════════════
+    //  A BUSCA CONTINUA ATÉ A META, EM VÁRIAS CHAMADAS
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  O servidor corta qualquer requisição em 60 segundos, e uma busca
+    //  que precisa cobrir a cidade inteira não cabe nisso. Então a rota
+    //  trabalha por 40 segundos, devolve o que achou e um bilhete de onde
+    //  parou, e este laço chama de novo.
+    //
+    //  O ganho não é só técnico: a lista aparece na primeira rodada e vai
+    //  crescendo, em vez de a tela ficar parada até o fim.
+    //
+    //  Três freios, cada um com seu motivo: a meta alcançada, o mapa
+    //  esgotado, e um teto de rodadas para que uma cidade enorme não
+    //  deixe isto rodando para sempre.
+    const MAX_RODADAS = 8;
+    let continuacao: unknown = undefined;
+    let total = 0;
+    let recusas = 0;
+    let esgotou = false;
+
     try {
-      const resposta = await fetch("/api/buscar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          categorias: nichos,
-          cidade: busca.cidade,
-          uf: busca.uf,
-          quantidade: busca.quantidade,
-        }),
-      });
-      const dados = await resposta.json();
-      if (!resposta.ok) throw new Error(dados.erro ?? "Falha na busca");
-      acrescentar(dados.leads);
-      setOrigem(dados.origem);
-      setVista("leads");
-      // Não espera: a lista já está na tela, o diagnóstico chega depois.
-      void diagnosticarEmSegundoPlano(dados.leads as Lead[]);
+      for (let rodada = 1; rodada <= MAX_RODADAS; rodada++) {
+        const resposta = await fetch("/api/buscar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            categorias: nichos,
+            cidade: busca.cidade,
+            uf: busca.uf,
+            quantidade: busca.quantidade,
+            // O alvo entra na meta, e não só no filtro da lista: quem
+            // pede 100 com WhatsApp faz a busca varrer até achar 100 com
+            // WhatsApp.
+            alvo: busca.alvo,
+            continuacao,
+          }),
+        });
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro ?? "Falha na busca");
+
+        acrescentar(dados.leads);
+        total += (dados.leads as Lead[]).length;
+        recusas += dados.diagnosticoDaBusca?.recusas ?? 0;
+        esgotou = Boolean(dados.esgotou);
+        setOrigem(dados.origem);
+        // Troca de vista já na primeira rodada, para ele ver a lista
+        // crescer em vez de esperar de olho numa tela parada.
+        if (rodada === 1) setVista("leads");
+        setProgresso({
+          achados: total,
+          rodada,
+          esgotou: Boolean(dados.esgotou),
+        });
+
+        // Não espera: a lista já está na tela, o diagnóstico chega depois.
+        void diagnosticarEmSegundoPlano(dados.leads as Lead[]);
+
+        continuacao = dados.continuacao ?? undefined;
+        if (!continuacao || dados.esgotou) break;
+        if (total >= busca.quantidade) break;
+      }
+
+      // ═══════════════════════════════════════════════════════
+      //  DIZER POR QUE VIERAM MENOS DO QUE ELE PEDIU
+      // ═══════════════════════════════════════════════════════
+      //
+      //  São três motivos diferentes, e confundi-los é o que fazia a
+      //  ferramenta parecer quebrada quando estava certa. Medido em
+      //  Recife: a cidade inteira tem 12 salões com caminho de contato.
+      //  Isso não é falha, é a resposta.
+      if (total === 0 && recusas > 0) {
+        setErro(
+          "O servidor do OpenStreetMap está recusando consultas agora. Ele é mantido por doação e limita quem consulta muito. Espere um minuto e busque de novo.",
+        );
+      } else if (total === 0) {
+        setErro(
+          "Não achei nenhuma empresa desse nicho por aí. O OpenStreetMap tem cobertura irregular no Brasil: tente um nicho mais amplo, uma cidade maior, ou mude o canal para qualquer um.",
+        );
+      } else if (total < busca.quantidade && esgotou) {
+        setErro(
+          `Varri a cidade e as vizinhas inteiras e achei ${total} ${total === 1 ? "empresa" : "empresas"}, não ${busca.quantidade}. É tudo que existe mapeado com esse nicho e esse canal na região. Para achar mais: acrescente nichos, ou escolha o canal "qualquer um".`,
+        );
+      }
     } catch (e) {
+      // O que já entrou na lista fica: uma rodada que falha no meio não
+      // apaga as anteriores, que já estão gravadas na conta.
       setErro(e instanceof Error ? e.message : "Falha na busca");
     } finally {
       setCarregando(false);
@@ -682,6 +760,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             <GerarLista
               busca={busca}
               carregando={carregando}
+              progresso={progresso}
               onMudar={atualizarBusca}
               onBuscar={buscar}
               onImportar={() => setImportando(true)}

@@ -343,7 +343,82 @@ export function instagramDe(tags: Record<string, string>): string | null {
   return bruto ? normalizarUsername(bruto.split(";")[0]) : null;
 }
 
-function enderecoDe(tags: Record<string, string>, local: Local): string {
+/// ══════════════════════════════════════════════════════════════
+///  QUANDO A CIDADE ACABA, A REGIÃO CONTINUA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido em 2026-09-01: Recife inteira tem 12 salões e barbearias com
+///  algum caminho de contato no OpenStreetMap. Uma busca que pede 100 e
+///  esgota a cidade em 9 segundos deu a resposta certa e não resolveu o
+///  problema dele.
+///
+///  A saída é a região metropolitana, que é como esse tipo de venda
+///  funciona de qualquer jeito: quem atende Recife atende Olinda e
+///  Jaboatão.
+///
+///  Os vizinhos vêm do próprio mapa, e não da IA. Pedir nomes de cidade a
+///  um modelo devolve município que não existe, ou de outro estado, e o
+///  erro só aparece depois. Aqui a pergunta é geométrica: quais fronteiras
+///  municipais encostam na caixa desta cidade. O que volta é, por
+///  definição, um município de verdade.
+export async function cidadesVizinhas(
+  local: Local,
+  limite = 8,
+): Promise<string[]> {
+  const { sul, oeste, norte, leste } = local.caixa;
+  // Uma margem em volta da cidade. Meio grau é da ordem de 50 km, que
+  // cobre a região metropolitana sem puxar o estado inteiro.
+  const margem = 0.35;
+  const bbox = `${sul - margem},${oeste - margem},${norte + margem},${leste + margem}`;
+
+  const consulta = `[out:json][timeout:60];relation["boundary"="administrative"]["admin_level"="8"]["name"](${bbox});out tags;`;
+
+  try {
+    const resposta = await fetch(OVERPASS, {
+      method: "POST",
+      headers: {
+        "User-Agent": AGENTE,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ data: consulta }),
+      signal: AbortSignal.timeout(60_000),
+    });
+
+    const texto = await resposta.text();
+    if (!resposta.ok || !texto.trimStart().startsWith("{")) return [];
+
+    const dados = JSON.parse(texto) as {
+      elements?: { tags?: Record<string, string> }[];
+      remark?: string;
+    };
+    if (dados.remark) return [];
+
+    const nomes: string[] = [];
+    for (const e of dados.elements ?? []) {
+      const nome = e.tags?.name;
+      if (!nome) continue;
+      // A própria cidade não é vizinha dela mesma.
+      if (mesmoNome(nome, local.cidade)) continue;
+      // Fronteira de outro estado entra na caixa quando a cidade é de
+      // divisa. O estado é conferido, nunca presumido: foi um lead de
+      // outro estado que criou essa regra no projeto.
+      const uf = e.tags?.["ISO3166-2"]?.replace("BR-", "");
+      if (uf && uf !== local.uf) continue;
+      nomes.push(nome);
+    }
+
+    return nomes.slice(0, limite);
+  } catch {
+    // Sem vizinhas a busca simplesmente termina na cidade pedida, que é o
+    // comportamento de antes. Não é erro.
+    return [];
+  }
+}
+
+export function enderecoDe(
+  tags: Record<string, string>,
+  local: Local,
+): string {
   const rua = tags["addr:street"];
   const numero = tags["addr:housenumber"];
   const bairro = tags["addr:suburb"] ?? tags["addr:neighbourhood"];

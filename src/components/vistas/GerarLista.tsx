@@ -9,6 +9,9 @@ import type { AlvoBusca } from "@/lib/tipos";
 type Props = {
   busca: Busca;
   carregando: boolean;
+  /// Quanto a busca já achou enquanto ainda está rodando. Null quando não
+  /// há busca em curso.
+  progresso: { achados: number; rodada: number; esgotou: boolean } | null;
   onMudar: (b: Busca) => void;
   onBuscar: (nichos: string[]) => void;
   onImportar: () => void;
@@ -51,6 +54,7 @@ const ALVOS: { id: AlvoBusca; titulo: string; descricao: string }[] = [
 export function GerarLista({
   busca,
   carregando,
+  progresso,
   onMudar,
   onBuscar,
   onImportar,
@@ -250,14 +254,23 @@ export function GerarLista({
             )}
           </div>
 
-          {/* A busca leva de 3 a 10 segundos. Uma linha de texto parada
-              nesse intervalo lê como travamento, e quem acha que travou
-              clica de novo. A marca em movimento resolve isso. */}
+          {/* A busca varre a cidade em rodadas e pode levar mais de um
+              minuto. Texto parado nesse tempo lê como travamento, e quem
+              acha que travou clica de novo. Aqui a contagem sobe a cada
+              rodada, então dá para ver que está andando. */}
           {carregando && (
             <Carregando
               formato="bloco"
-              titulo="Procurando os negócios"
-              detalhe="A IA traduz o nicho para as etiquetas do mapa, e depois o site de cada empresa é aberto para medir o que está quebrado. Costuma levar alguns segundos."
+              titulo={
+                progresso && progresso.achados > 0
+                  ? `${progresso.achados} ${progresso.achados === 1 ? "empresa encontrada" : "empresas encontradas"}`
+                  : "Procurando os negócios"
+              }
+              detalhe={
+                progresso && progresso.rodada > 1
+                  ? `Rodada ${progresso.rodada}: continuando de onde parou, até chegar em ${busca.quantidade}.`
+                  : "A IA amplia o nicho para os vizinhos e o mapa é varrido inteiro. Depois o site de cada empresa é aberto para medir o que está quebrado."
+              }
             />
           )}
         </div>

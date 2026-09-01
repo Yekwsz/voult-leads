@@ -1,53 +1,82 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { montarCanais } from "@/lib/canais";
-import { negociosExemplo } from "@/lib/dados-exemplo";
+import {
+  atendeAlvoNaFonte,
+  ehDescartavel,
+  julgadorAberto,
+  julgadorDeNicho,
+  tarefasAbertas,
+  tarefasDoNicho,
+} from "@/lib/classificar";
 import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
-import { traduzirNicho } from "@/lib/traduzir-nicho";
 import { normalizarTelefone } from "@/lib/whatsapp";
-import { CidadeNaoEncontrada, buscarNegociosOSM } from "@/lib/osm";
+import {
+  CidadeNaoEncontrada,
+  cidadesVizinhas,
+  localizarCidade,
+} from "@/lib/osm";
+import type { Local } from "@/lib/osm";
 import { buscarNegociosGeoapify } from "@/lib/geoapify";
-import { PlacesSemChave, buscarNegocios } from "@/lib/places";
+import { varrer } from "@/lib/varredura";
+import type { Tarefa } from "@/lib/varredura";
 import type { Lead, Negocio } from "@/lib/tipos";
 
 export const maxDuration = 60;
 
-const Entrada = z.object({
-  categorias: z.array(z.string().trim().min(2).max(80)).min(1).max(12),
-  cidade: z.string().trim().min(2).max(80),
-  uf: z.enum(SIGLAS as [string, ...string[]]),
-  quantidade: z.number().int().min(1).max(180).default(20),
+/// O bilhete que a tela devolve para continuar de onde a busca parou.
+/// Ele sai daqui na resposta anterior, mas volta pela rede como qualquer
+/// outra entrada, então é conferido igual: retângulo inválido ou lista
+/// gigante de ids é recusada antes de virar consulta.
+const Continuacao = z.object({
+  tarefas: z
+    .array(
+      z.object({
+        filtros: z.array(z.string().max(120)).min(1).max(40),
+        caixa: z.object({
+          sul: z.number(),
+          oeste: z.number(),
+          norte: z.number(),
+          leste: z.number(),
+        }),
+        nivelMapa: z.number().int().min(0).max(6),
+      }),
+    )
+    .max(200),
+  vistos: z.array(z.string().max(60)).max(4000),
+  /// A cidade que estas tarefas estão varrendo. Pode não ser a que ele
+  /// digitou: quando a primeira esgota, a busca segue para as vizinhas.
+  cidadeAtual: z.string().max(80).optional(),
+  /// As vizinhas que ainda faltam, em ordem.
+  cidadesPendentes: z.array(z.string().max(80)).max(12).optional(),
+  /// Já perguntamos ao mapa quem são as vizinhas? Sem isto, cada rodada
+  /// repetiria a consulta de fronteiras.
+  vizinhasBuscadas: z.boolean().optional(),
 });
 
-/// Places (New) devolve no máximo 20 por página e 3 páginas por consulta.
-const MAX_PAGINAS = 3;
+const Entrada = z.object({
+  /// Vazio significa "me mostra tudo que existe aí", que é o modo aberto.
+  categorias: z.array(z.string().trim().min(2).max(80)).max(12).default([]),
+  cidade: z.string().trim().min(2).max(80),
+  uf: z.enum(SIGLAS as [string, ...string[]]),
+  /// Meta, não corte. Ver o comentário no handler.
+  quantidade: z.number().int().min(1).max(500).default(20),
+  /// Por onde ele pretende abordar. Entra na META: pedir 100 com WhatsApp
+  /// faz a busca continuar até achar 100 com WhatsApp, em vez de parar em
+  /// 100 nomes dos quais 7 dão para contatar.
+  alvo: z
+    .enum(["whatsapp", "instagram", "ambos", "qualquer"])
+    .default("qualquer"),
+  continuacao: Continuacao.optional(),
+});
 
-/// Cada busca custa dinheiro real na Places API. Sem esse teto, quem
-/// descobrir a URL consegue esvaziar a cota do Google em minutos.
+/// Teto por conta e por hora. Uma busca que continua em várias rodadas
+/// conta uma vez só: quem gasta a cota é a primeira chamada, e as
+/// continuações são a mesma busca terminando.
 const BUSCAS_POR_HORA = 20;
-
-async function coletarTodasPaginas(
-  categoria: string,
-  local: string,
-): Promise<Negocio[]> {
-  const todos: Negocio[] = [];
-  let token: string | undefined;
-
-  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
-    const { negocios, proximaPagina } = await buscarNegocios(
-      categoria,
-      local,
-      token,
-    );
-    todos.push(...negocios);
-    if (!proximaPagina) break;
-    token = proximaPagina;
-  }
-  return todos;
-}
 
 /// ══════════════════════════════════════════════════════════════
 ///  A BUSCA NÃO ESPERA O DIAGNÓSTICO
@@ -289,162 +318,218 @@ export async function POST(request: Request) {
     );
   }
 
-  const { categorias, cidade, uf, quantidade } = corpo.data;
-  const local = `${cidade}, ${uf}`;
+  const { categorias, cidade, uf, quantidade, alvo, continuacao } = corpo.data;
+
+  // ═══════════════════════════════════════════════════════════
+  //  A CIDADE É CONFERIDA ANTES DE QUALQUER BUSCA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Cidade que não existe precisa dizer isso, e não "as fontes não
+  //  responderam". Aqui em cima a resposta é imediata e clara, em vez de
+  //  vir depois de meio minuto de tentativa.
+  // A cidade desta rodada. Na primeira é a que ele digitou; depois pode
+  // ser uma vizinha, quando a anterior esgotou antes da meta.
+  const cidadeDaRodada = continuacao?.cidadeAtual ?? cidade;
+
+  let local: Local;
+  try {
+    local = await localizarCidade(cidadeDaRodada, uf);
+  } catch (e) {
+    if (e instanceof CidadeNaoEncontrada) {
+      return NextResponse.json({ erro: e.message }, { status: 404 });
+    }
+    return NextResponse.json(
+      { erro: "Não consegui confirmar essa cidade agora. Tente em instantes." },
+      { status: 503 },
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  A QUANTIDADE PEDIDA É UMA META, NÃO UM CORTE
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Antes, `quantidade` cortava a lista no fim: pedir 100 e receber 34
+  //  era normal. Agora ela é meta, e a busca continua enquanto não
+  //  alcançar: mais consultas, e quando a cidade esgota, as vizinhas.
+  //
+  //  O que impede isso de virar uma requisição eterna é o prazo. A Vercel
+  //  corta em 60 segundos, então cada chamada trabalha por 40 e devolve o
+  //  que tem junto com um bilhete de continuação. A tela chama de novo
+  //  até a meta ou até acabar o mapa, mostrando a lista crescer.
+  const PRAZO_MS = 40_000;
+
+  const julgador =
+    categorias.length > 0
+      ? await julgadorDeNicho(categorias, alvo)
+      : julgadorAberto(alvo);
+
+  const tarefas: Tarefa[] =
+    continuacao?.tarefas ??
+    (categorias.length > 0
+      ? tarefasDoNicho(julgador, local.caixa)
+      : tarefasAbertas(local.caixa));
+
+  const jaVistos = new Set(continuacao?.vistos ?? []);
 
   try {
-    const porNicho = await Promise.all(
-      categorias.map((c) => coletarTodasPaginas(c, local)),
-    );
-    const negocios = deduplicar(porNicho.flat()).slice(0, quantidade);
-    return responder(negocios, "places", sessao.usuarioId, {
+    const varredura = await varrer(local, {
+      tarefas,
+      meta: quantidade,
+      prazoMs: PRAZO_MS,
+      aceitar: julgador.aceita,
+      jaVistos,
+    });
+
+    const encontrados = varredura.negocios;
+
+    // ═══════════════════════════════════════════════════════════
+    //  A GEOAPIFY NÃO É ENFEITE: É O PLANO B DE VERDADE
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  O Overpass bloqueia por IP, e quando bloqueia bloqueia inteiro:
+    //  medido em 2026-09-01, ele parou de aceitar conexão desta máquina
+    //  enquanto Nominatim e Geoapify seguiam normais. Com a Geoapify como
+    //  apoio de uma linha só, a busca inteira ia a zero nesses momentos.
+    //
+    //  Agora ela cobre todos os nichos, em paralelo, e na primeira rodada
+    //  de cada cidade. É serviço gerenciado com 3.000 requisições por dia,
+    //  então o custo disso é folgado, e é o que mantém a ferramenta de pé
+    //  quando o Overpass some.
+    if (!continuacao || continuacao.cidadeAtual !== cidadeDaRodada) {
+      const consultas =
+        categorias.length > 0
+          ? categorias.map((c) =>
+              buscarNegociosGeoapify(c, local.cidade, uf, undefined),
+            )
+          : [buscarNegociosGeoapify("", local.cidade, uf, undefined)];
+
+      const vindos = await Promise.allSettled(consultas);
+      for (const v of vindos) {
+        if (v.status !== "fulfilled") continue;
+        // O mesmo julgamento de nicho e de canal que a varredura usa. Sem
+        // isto, a Geoapify entraria por uma porta sem porteiro e traria
+        // igreja e escola de volta para a lista.
+        for (const n of v.value) {
+          const tags: Record<string, string> = {
+            name: n.nome,
+            ...(n.telefone ? { phone: n.telefone } : {}),
+            ...(n.site ? { website: n.site } : {}),
+            ...(n.instagram ? { "contact:instagram": n.instagram } : {}),
+            ...(n.email ? { email: n.email } : {}),
+          };
+          // Aqui NÃO se julga o nicho de novo, e a diferença é grande:
+          // medido em Recife, o julgamento completo aprovava 14 de 58
+          // leads legítimos. O motivo é que a Geoapify já consultou POR
+          // categoria, então o que ela devolve é do nicho por construção;
+          // o que falta nela são as etiquetas do OSM, e sem etiqueta a
+          // decisão caía no nome, que é a camada mais fraca.
+          //
+          // O que continua valendo é o descarte de quem nunca é lead e o
+          // canal de contato, porque esses dois não dependem do nicho.
+          if (ehDescartavel(tags)) continue;
+          if (!atendeAlvoNaFonte(tags, alvo)) continue;
+          encontrados.push(n);
+        }
+      }
+    }
+
+    const negocios = deduplicar(encontrados);
+
+    // ═══════════════════════════════════════════════════════════
+    //  A CIDADE ACABOU E A META NÃO: VAI PARA A VIZINHA
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Recife inteira tem 12 salões com caminho de contato. Parar aí seria
+    //  a resposta certa para a pergunta errada: ele não quer "tudo de
+    //  Recife", quer 100 leads para trabalhar, e quem atende Recife atende
+    //  Olinda e Jaboatão.
+    //
+    //  A lista de vizinhas é pedida uma vez só, na primeira vez que uma
+    //  cidade esgota, e viaja no bilhete de continuação daí em diante.
+    let cidadesPendentes = continuacao?.cidadesPendentes ?? [];
+    let vizinhasBuscadas = continuacao?.vizinhasBuscadas ?? false;
+    let proximaCidade: string | undefined;
+
+    if (varredura.esgotou && negocios.length < quantidade) {
+      if (!vizinhasBuscadas) {
+        cidadesPendentes = await cidadesVizinhas(local);
+        vizinhasBuscadas = true;
+      }
+      proximaCidade = cidadesPendentes.shift();
+    }
+
+    // O bilhete da próxima rodada, montado uma vez e usado nas duas
+    // saídas abaixo. Vazio quando não há mais nada a fazer.
+    const seguir =
+      varredura.esgotou && proximaCidade
+        ? {
+            // Cidade nova começa com a lista de tarefas do zero: as caixas
+            // da anterior não servem para outro município.
+            tarefas: [],
+            vistos: [...jaVistos],
+            cidadeAtual: proximaCidade,
+            cidadesPendentes,
+            vizinhasBuscadas,
+          }
+        : varredura.esgotou
+          ? null
+          : {
+              tarefas: varredura.pendentes,
+              vistos: [...jaVistos],
+              cidadeAtual: cidadeDaRodada,
+              cidadesPendentes,
+              vizinhasBuscadas,
+            };
+
+    // Nada nesta cidade: é resposta legítima, e é diferente de erro. Se há
+    // vizinha para tentar, a busca continua; senão termina dizendo que o
+    // mapa acabou. Dado de demonstração não entra aqui, porque é inventado.
+    if (negocios.length === 0) {
+      return NextResponse.json({
+        leads: [],
+        origem: "osm",
+        gravado: false,
+        esgotou: seguir === null,
+        continuacao: seguir,
+        cidadeVarrida: local.cidade,
+        diagnosticoDaBusca: {
+          consultas: varredura.consultas,
+          recusas: varredura.recusas,
+          viaIA: julgador.viaIA,
+          etiquetas: julgador.etiquetas.length,
+        },
+      });
+    }
+
+    const resposta = await responder(negocios, "osm", sessao.usuarioId, {
       categorias,
-      cidade,
+      cidade: local.cidade,
       uf,
+    });
+
+    // `vistos` volta no bilhete para a próxima chamada não recontar o que
+    // já veio: é isso que faz a meta ser cumulativa entre as rodadas em
+    // vez de reiniciar a cada uma.
+    const dados = await resposta.json();
+    return NextResponse.json({
+      ...dados,
+      esgotou: seguir === null,
+      continuacao: seguir,
+      cidadeVarrida: local.cidade,
+      diagnosticoDaBusca: {
+        consultas: varredura.consultas,
+        recusas: varredura.recusas,
+        viaIA: julgador.viaIA,
+        etiquetas: julgador.etiquetas.length,
+      },
     });
   } catch (e) {
-    // QUALQUER falha do Google cai para o OpenStreetMap, não só a chave
-    // ausente. A versão anterior só tratava `PlacesSemChave`, então quando
-    // o Google passou a recusar a chave com 403 (faturamento em modo teste
-    // não libera o Maps Platform) TODA busca virava erro 502 e o sistema
-    // ficava inutilizável, mesmo com uma fonte gratuita funcionando ao lado.
-    //
-    // Fonte paga indisponível não pode derrubar o produto quando existe
-    // alternativa gratuita.
-    if (!(e instanceof PlacesSemChave)) {
-      console.warn("Places API indisponível, usando OpenStreetMap:", e);
-    }
-
-    // ═══ DUAS FONTES GRATUITAS, EM PARALELO ═══
-    //
-    // Mesmo dado do OpenStreetMap por dois caminhos:
-    //   Overpass   acha mais (etiqueta + nome), mas é mantido por doação e
-    //              recusa quem consulta demais
-    //   Geoapify   acha menos (categoria mais estreita), mas é serviço
-    //              gerenciado com 3.000 requisições por dia
-    //
-    // `allSettled` e não `all`: se uma cair, a outra sustenta a busca. Com
-    // `all`, uma recusa do Overpass zeraria um resultado que a Geoapify já
-    // tinha entregue.
-    try {
-      // ═══════════════════════════════════════════════════════
-      //  A IA PERGUNTA CERTO, E É ISSO QUE MUDA O NÚMERO
-      // ═══════════════════════════════════════════════════════
-      //
-      //  O OpenStreetMap não conhece "consultório odontológico", conhece
-      //  `amenity=dentist`. Essa tradução era uma lista fixa de 12 nichos
-      //  escrita à mão, e tudo fora dela virava busca por nome, que rende
-      //  quase nada. Foi o que devolveu DOIS dentistas em Canoas.
-      //
-      //  Agora a IA traduz qualquer nicho, e devolve junto as etiquetas
-      //  dos nichos vizinhos: "salão de beleza" passa a cobrir barbearia,
-      //  estética e manicure na MESMA consulta, sem multiplicar
-      //  requisição, porque o Overpass aceita todos os filtros de uma vez.
-      //
-      //  Falha da IA não trava nada: `traduzirNicho` devolve null e a
-      //  lista fixa assume, que é como funcionava antes.
-      //  Em sequência e não em paralelo: a camada gratuita do Google AI
-      //  limita requisições por minuto, e quatro traduções simultâneas
-      //  levaram 429 no teste. O nicho que falha cai na lista fixa, então
-      //  o prejuízo é local, mas evitar já é melhor. Tradução fica em
-      //  memória, então a segunda busca do mesmo nicho não chama de novo.
-      const traduzidos: {
-        categoria: string;
-        traducao: Awaited<ReturnType<typeof traduzirNicho>>;
-      }[] = [];
-      for (const c of categorias) {
-        traduzidos.push({ categoria: c, traducao: await traduzirNicho(c) });
-      }
-
-      const tentativas = traduzidos.flatMap(({ categoria, traducao }) => [
-        buscarNegociosOSM(categoria, cidade, uf, traducao?.etiquetasOSM),
-        buscarNegociosGeoapify(
-          categoria,
-          cidade,
-          uf,
-          traducao?.categoriasGeoapify,
-        ),
-      ]);
-
-      const resultados = await Promise.allSettled(tentativas);
-      const encontrados = resultados
-        .filter((r) => r.status === "fulfilled")
-        .flatMap((r) => r.value);
-
-      for (const r of resultados) {
-        if (r.status === "rejected")
-          console.warn("Uma fonte falhou:", r.reason);
-      }
-
-      const negocios = deduplicar(encontrados).slice(0, quantidade);
-      if (negocios.length > 0) {
-        return responder(negocios, "osm", sessao.usuarioId, {
-          categorias,
-          cidade,
-          uf,
-        });
-      }
-
-      // ═══════════════════════════════════════════════════════
-      //  CIDADE QUE NÃO EXISTE NÃO É FONTE FORA DO AR
-      // ═══════════════════════════════════════════════════════
-      //
-      //  `CidadeNaoEncontrada` nasce dentro das funções que rodam sob o
-      //  `allSettled` acima, e allSettled NÃO propaga: a exceção vira uma
-      //  entrada `rejected` e morre ali. O `catch` lá embaixo que trata
-      //  esse caso nunca era alcançado.
-      //
-      //  Medido em 2026-09-01, buscando "barbearia" em "Xxqzptr, RS": as
-      //  duas fontes rejeitaram com CidadeNaoEncontrada e a resposta que
-      //  saía era 503 "as fontes não responderam, tente em alguns
-      //  minutos". Ou seja, um erro de digitação mandava ele esperar e
-      //  tentar de novo, para sempre.
-      //
-      //  Por isso a checagem é feita aqui, olhando o motivo de cada
-      //  rejeição, e vem ANTES da checagem de "todas falharam".
-      const cidadeNegada = resultados.find(
-        (r) =>
-          r.status === "rejected" && r.reason instanceof CidadeNaoEncontrada,
-      );
-      if (cidadeNegada?.status === "rejected") {
-        return NextResponse.json(
-          { erro: (cidadeNegada.reason as CidadeNaoEncontrada).message },
-          { status: 404 },
-        );
-      }
-
-      // ═══════════════════════════════════════════════════════
-      //  FONTE MUDA NÃO É CIDADE VAZIA
-      // ═══════════════════════════════════════════════════════
-      //
-      //  Se TODAS as tentativas falharam, não se sabe nada sobre esta
-      //  cidade: pode estar cheia de empresas. Mostrar dados de
-      //  demonstração aqui seria responder uma pergunta que ninguém
-      //  conseguiu fazer, e foi assim que lead inventado apareceu no
-      //  lugar de lead que não deu para buscar.
-      if (resultados.every((r) => r.status === "rejected")) {
-        return NextResponse.json(
-          {
-            erro: "As fontes de busca não responderam agora. Tente de novo em alguns minutos.",
-          },
-          { status: 503 },
-        );
-      }
-    } catch (osmErro) {
-      if (osmErro instanceof CidadeNaoEncontrada) {
-        return NextResponse.json({ erro: osmErro.message }, { status: 502 });
-      }
-      console.warn("Falha nas fontes gratuitas:", osmErro);
-    }
-
-    // Última opção: dados de demonstração, sempre rotulados como tal.
-    const exemplos = deduplicar(
-      categorias.flatMap((c) => negociosExemplo(c, cidade, uf)),
-    ).slice(0, quantidade);
-    return responder(exemplos, "exemplo", sessao.usuarioId, {
-      categorias,
-      cidade,
-      uf,
-    });
+    console.warn("Falha na busca:", e);
+    return NextResponse.json(
+      {
+        erro: "Não consegui completar a busca agora. Tente de novo em alguns instantes.",
+      },
+      { status: 503 },
+    );
   }
 }
