@@ -1,0 +1,183 @@
+/// ══════════════════════════════════════════════════════════════
+///  O QUE O MAPA CHAMA DE hairdresser, ELE CHAMA DE CABELEIREIRO
+/// ══════════════════════════════════════════════════════════════
+///
+///  A categoria de um lead vem da etiqueta do OpenStreetMap, escrita em
+///  inglês técnico e feita para máquina: `car_parts`, `greengrocer`,
+///  `doityourself`. Isso vazava direto para a tela e para o filtro, e ele
+///  pediu em português, com razão: ninguém trabalha com uma lista de
+///  segmentos que precisa ser traduzida de cabeça a cada leitura.
+///
+///  A lista cobre o que aparece de verdade em cidade brasileira. O que não
+///  estiver aqui aparece assim mesmo, com o sublinhado virando espaço, e
+///  isso é melhor que sumir: segmento estranho na tela é um convite para
+///  acrescentar a tradução, enquanto campo vazio esconde o lead.
+const EM_PORTUGUES: Record<string, string> = {
+  // ── Beleza e estética ──
+  hairdresser: "Cabeleireiro",
+  barber: "Barbearia",
+  beauty: "Estética e beleza",
+  nails: "Manicure",
+  cosmetics: "Cosméticos",
+  massage: "Massagem",
+  spa: "Spa",
+  tattoo: "Tatuagem",
+  perfumery: "Perfumaria",
+
+  // ── Saúde ──
+  dentist: "Odontologia",
+  doctors: "Consultório médico",
+  clinic: "Clínica",
+  hospital: "Hospital",
+  pharmacy: "Farmácia",
+  chemist: "Farmácia e drogaria",
+  optician: "Ótica",
+  veterinary: "Veterinário",
+  physiotherapist: "Fisioterapia",
+  psychotherapist: "Psicologia",
+  nutrition_supplements: "Suplementos e nutrição",
+  hearing_aids: "Aparelhos auditivos",
+  medical_supply: "Produtos médicos",
+
+  // ── Serviços profissionais ──
+  lawyer: "Advocacia",
+  accountant: "Contabilidade",
+  estate_agent: "Imobiliária",
+  architect: "Arquitetura",
+  insurance: "Seguros",
+  financial: "Serviços financeiros",
+  employment_agency: "Agência de empregos",
+  travel_agent: "Agência de viagens",
+  advertising_agency: "Agência de publicidade",
+  it: "Tecnologia e informática",
+  engineer: "Engenharia",
+  notary: "Cartório",
+  educational_institution: "Instituição de ensino",
+  company: "Escritório",
+  telecommunication: "Telecomunicações",
+
+  // ── Alimentação ──
+  restaurant: "Restaurante",
+  fast_food: "Lanchonete",
+  cafe: "Cafeteria",
+  bar: "Bar",
+  pub: "Bar",
+  ice_cream: "Sorveteria",
+  bakery: "Padaria",
+  pastry: "Confeitaria",
+  butcher: "Açougue",
+  greengrocer: "Hortifruti",
+  confectionery: "Doces e bombons",
+  deli: "Empório",
+  seafood: "Peixaria",
+  beverages: "Bebidas",
+  supermarket: "Supermercado",
+  convenience: "Mercearia",
+  food_court: "Praça de alimentação",
+
+  // ── Veículos ──
+  car: "Concessionária",
+  car_repair: "Oficina mecânica",
+  car_parts: "Autopeças",
+  motorcycle: "Motos",
+  motorcycle_repair: "Oficina de motos",
+  tyres: "Borracharia",
+  car_wash: "Lava-rápido",
+  fuel: "Posto de combustível",
+  driving_school: "Autoescola",
+  bicycle: "Bicicletaria",
+
+  // ── Casa e construção ──
+  hardware: "Materiais de construção",
+  doityourself: "Materiais de construção",
+  furniture: "Móveis",
+  paint: "Tintas",
+  electrical: "Material elétrico",
+  garden_centre: "Jardinagem",
+  interior_decoration: "Decoração",
+  flooring: "Pisos e revestimentos",
+  kitchen: "Cozinhas planejadas",
+  bed: "Colchões",
+  houseware: "Utilidades domésticas",
+  locksmith: "Chaveiro",
+
+  // ── Comércio ──
+  clothes: "Roupas",
+  shoes: "Calçados",
+  jewelry: "Joalheria",
+  bag: "Bolsas e acessórios",
+  boutique: "Boutique",
+  fabric: "Tecidos",
+  sports: "Artigos esportivos",
+  toys: "Brinquedos",
+  books: "Livraria",
+  stationery: "Papelaria",
+  gift: "Presentes",
+  florist: "Floricultura",
+  pet: "Pet shop",
+  pet_grooming: "Banho e tosa",
+  mobile_phone: "Celulares",
+  computer: "Informática",
+  electronics: "Eletrônicos",
+  photo: "Fotografia",
+  music: "Música",
+  variety_store: "Loja de variedades",
+  department_store: "Loja de departamentos",
+  mall: "Shopping",
+  laundry: "Lavanderia",
+  dry_cleaning: "Lavanderia",
+  copyshop: "Gráfica rápida",
+  printer: "Gráfica",
+  travel_agency: "Agência de viagens",
+  funeral_directors: "Funerária",
+  second_hand: "Brechó",
+  charity: "Bazar beneficente",
+  tobacco: "Tabacaria",
+  wholesale: "Atacado",
+  trade: "Materiais e atacado",
+
+  // ── Lazer e hospedagem ──
+  fitness_centre: "Academia",
+  sports_centre: "Centro esportivo",
+  hotel: "Hotel",
+  guest_house: "Pousada",
+  hostel: "Hostel",
+  apartment: "Apart-hotel",
+  swimming_pool: "Piscina",
+  dance: "Escola de dança",
+  cinema: "Cinema",
+  nightclub: "Casa noturna",
+  theatre: "Teatro",
+
+  // ── Ofícios ──
+  carpenter: "Marcenaria",
+  electrician: "Eletricista",
+  plumber: "Encanador",
+  painter: "Pintor",
+  photographer: "Fotógrafo",
+  shoemaker: "Sapateiro",
+  tailor: "Alfaiataria",
+  jeweller: "Joalheiro",
+  gardener: "Jardineiro",
+  brewery: "Cervejaria",
+  confectioner: "Confeiteiro",
+  sign_maker: "Comunicação visual",
+  key_cutter: "Chaveiro",
+  upholsterer: "Estofador",
+  window_construction: "Esquadrias",
+  metal_construction: "Serralheria",
+};
+
+/// O segmento como ele deve aparecer na tela.
+///
+/// O que não está no dicionário volta legível mesmo assim: um
+/// `pet_grooming` desconhecido viraria "Pet grooming" em vez de sumir.
+/// Some só o que chegou vazio, porque aí não há segmento a mostrar.
+export function segmentoEmPortugues(bruto: string | null | undefined): string {
+  if (!bruto) return "";
+  const conhecido = EM_PORTUGUES[bruto.toLowerCase()];
+  if (conhecido) return conhecido;
+
+  const legivel = bruto.replace(/_/g, " ").trim();
+  return legivel.charAt(0).toUpperCase() + legivel.slice(1);
+}

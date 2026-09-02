@@ -2,6 +2,7 @@
 
 import { canaisDisponiveis } from "@/lib/canais";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
+import { segmentoEmPortugues } from "@/lib/segmentos";
 import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
 import {
@@ -38,7 +39,7 @@ export function CardLead({ lead, onProspectar }: Props) {
         </h3>
 
         <p className="mt-1.5 text-sm text-ink-3">
-          {lead.negocio.categoria} · {lead.negocio.cidade}
+          {segmentoEmPortugues(lead.negocio.categoria)} · {lead.negocio.cidade}
           {lead.negocio.uf && `, ${lead.negocio.uf}`}
         </p>
 

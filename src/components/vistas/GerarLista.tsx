@@ -16,15 +16,42 @@ type Props = {
   onImportar: () => void;
 };
 
+/// ══════════════════════════════════════════════════════════════
+///  QUEM PAGA MAIS POR UM SITE
+/// ══════════════════════════════════════════════════════════════
+///
+///  A lista anterior era um apanhado de exemplos. Ele pediu sugestões que
+///  valham a pena de verdade, e a escolha aqui segue três critérios, nesta
+///  ordem:
+///
+///    ticket alto      um implante dentário paga o site inteiro; um corte
+///                     de cabelo não. Onde o cliente final gasta muito, o
+///                     dono aceita investir para conseguir esse cliente
+///    vive de imagem   estética, arquitetura e odontologia vendem antes
+///                     pelo que a pessoa vê. Site ruim custa cliente de
+///                     forma visível, e isso encurta a conversa
+///    concorrência     advocacia, imobiliária e clínica disputam a mesma
+///                     busca no Google. Quem está atrás sente no caixa
+///
+///  Barbearia e pet shop saíram da sugestão por isso, e não por não
+///  servirem: continuam achando lead, mas o ticket é baixo e a negociação
+///  é mais dura. Quem quiser é só digitar.
 const NICHOS_SUGERIDOS = [
   "clínica de estética",
-  "consultório odontológico",
-  "fisioterapia",
-  "salão de beleza",
-  "pet shop",
-  "oficina mecânica",
+  "clínica odontológica",
   "escritório de advocacia",
+  "imobiliária",
+  "arquitetura e design de interiores",
+  "clínica veterinária",
+  "studio de pilates",
+  "clínica médica",
   "escritório de contabilidade",
+  "cirurgia plástica",
+  "psicologia e terapia",
+  "nutricionista",
+  "academia",
+  "escola de idiomas",
+  "construtora",
 ];
 
 const ALVOS: { id: AlvoBusca; titulo: string; descricao: string }[] = [

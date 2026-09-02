@@ -27,6 +27,7 @@ import {
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
 import { montarCanais, ordenarPorPotencial } from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
+import { segmentoEmPortugues } from "@/lib/segmentos";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
   Busca,
@@ -596,7 +597,8 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const segmentosNaLista = useMemo(
     () =>
       [...new Set(leads.map((l) => l.negocio.categoria).filter(Boolean))].sort(
-        (a, b) => a.localeCompare(b, "pt-BR"),
+        (a, b) =>
+          segmentoEmPortugues(a).localeCompare(segmentoEmPortugues(b), "pt-BR"),
       ),
     [leads],
   );
@@ -981,7 +983,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                     </option>
                     {segmentosNaLista.map((s) => (
                       <option key={s} value={s}>
-                        {s}
+                        {segmentoEmPortugues(s)}
                       </option>
                     ))}
                   </select>
