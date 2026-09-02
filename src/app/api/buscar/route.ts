@@ -52,8 +52,28 @@ const Continuacao = z.object({
         nivelMapa: z.number().int().min(0).max(6),
       }),
     )
-    .max(200),
-  vistos: z.array(z.string().max(60)).max(4000),
+    // 400 pelo mesmo motivo da lista de vistos: no modo aberto uma cidade
+    // grande gera muita tarefa ao dividir, e recusar o bilhete mata a
+    // busca inteira em vez de só atrasá-la.
+    .max(400),
+  /// ═══════════════════════════════════════════════════════════
+  ///  ESTE LIMITE MATOU UMA BUSCA DE 82 LEADS
+  /// ═══════════════════════════════════════════════════════════
+  ///
+  ///  Era 4.000. Medido em 2026-09-01, buscando 100 leads em Porto
+  ///  Alegre: a busca foi bem por cinco rodadas, chegou a 82 leads, e a
+  ///  sexta morreu com "Informe nicho, cidade e estado", que é a mensagem
+  ///  de entrada inválida e não tinha nada a ver com o que aconteceu.
+  ///
+  ///  No modo aberto a varredura passa por TUDO que existe na cidade, e
+  ///  Porto Alegre sozinha tem mais de 1.600 lugares só em shop. A lista
+  ///  de já vistos passa de 4.000 em poucas rodadas, o Zod recusava o
+  ///  bilhete inteiro, e a busca morria carregando os leads que já tinha.
+  ///
+  ///  Vinte mil cobre uma região metropolitana inteira. Acima disso a
+  ///  rota corta os mais antigos em vez de recusar: repetir um lead é
+  ///  irrelevante, porque a peneira deduplica no fim de qualquer jeito.
+  vistos: z.array(z.string().max(60)).max(20000),
   /// ══════════════════════════════════════════════════════════════
   ///  OS TRÊS DEGRAUS ATÉ OS 100
   /// ══════════════════════════════════════════════════════════════
@@ -450,8 +470,17 @@ export async function POST(request: Request) {
 
   const corpo = Entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
+    // A mensagem agora depende de QUAL campo caiu. Antes era sempre
+    // "informe nicho, cidade e estado", o que mandou procurar o problema
+    // no lugar errado quando quem falhou foi o bilhete de continuação.
+    const onde = corpo.error.issues[0]?.path.join(".") ?? "entrada";
+    console.warn("Entrada recusada em:", onde, corpo.error.issues[0]?.message);
     return NextResponse.json(
-      { erro: "Informe nicho, cidade e estado." },
+      {
+        erro: onde.startsWith("continuacao")
+          ? "A busca ficou grande demais para continuar de onde parou. Os leads encontrados até aqui estão salvos na sua conta."
+          : "Informe nicho, cidade e estado.",
+      },
       { status: 400 },
     );
   }
@@ -705,7 +734,10 @@ export async function POST(request: Request) {
           // as caixas da cidade anterior não servem para outro município,
           // e as do nicho não servem para o modo aberto.
           tarefas: desistirDaCidade ? [] : varredura.pendentes,
-          vistos: [...jaVistos],
+          // Os 20.000 mais recentes. Cortar os antigos e melhor que
+          // recusar o bilhete: um lead repetido cai na deduplicacao, um
+          // bilhete recusado mata a busca inteira.
+          vistos: [...jaVistos].slice(-20000),
           escopo: proximoEscopo,
           cidades: listaCidades,
           indice: proximoIndice,
