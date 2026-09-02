@@ -282,6 +282,83 @@ async function responder(
 }
 
 /// ══════════════════════════════════════════════════════════════
+///  O QUE JÁ FOI ACHADO UMA VEZ NÃO PRECISA SER ACHADO DE NOVO
+/// ══════════════════════════════════════════════════════════════
+///
+///  A tabela `negocios` é cache GLOBAL, sem dono: qualquer conta que
+///  busque em Canoas alimenta a mesma tabela que a próxima vai usar. Ela
+///  existia desde o começo e era só escrita. Consultada em 2026-09-02: 306
+///  negócios guardados, 263 deles com telefone, e a busca ignorando todos
+///  para ir perguntar ao Overpass de novo.
+///
+///  Isso é desperdício hoje e é ruptura amanhã. O Overpass público limita
+///  por IP, e na Vercel todos os clientes saem pelo mesmo punhado de IPs:
+///  o cliente A buscando bloqueia o cliente B, sem ninguém ter exagerado.
+///  Cada busca que o cache atende é uma que não chega lá.
+///
+///  E tem o efeito que faz o negócio fechar: quanto mais gente usa, mais
+///  o cache cobre, e mais barata fica a busca seguinte. É o contrário de
+///  uma conta que cresce com o número de clientes.
+///
+///  ═══ O QUE O CACHE NÃO FAZ ═══
+///
+///  Ele não substitui a varredura, complementa. O que vem daqui entra
+///  primeiro, e a varredura continua para buscar o que falta até a meta.
+///  Um cache que "resolve" a busca com dados de três meses atrás seria
+///  pior que consulta lenta.
+async function lerDoCache(
+  cidade: string,
+  uf: string,
+  limite: number,
+): Promise<Negocio[]> {
+  try {
+    const supabase = await clienteServidor();
+    const { data, error } = await supabase
+      .from("negocios")
+      .select(
+        "place_id, nome, endereco, cidade, uf, telefone, site, instagram, email, categoria",
+      )
+      .eq("uf", uf)
+      .eq("cidade", cidade)
+      .limit(limite);
+
+    if (error || !data) return [];
+
+    return (data as LinhaCacheNegocio[]).map((n) => ({
+      placeId: n.place_id,
+      nome: n.nome,
+      endereco: n.endereco ?? "",
+      cidade: n.cidade,
+      uf: n.uf,
+      telefone: n.telefone,
+      site: n.site,
+      instagram: n.instagram,
+      email: n.email,
+      nota: null,
+      totalAvaliacoes: null,
+      categoria: n.categoria ?? "",
+    }));
+  } catch {
+    // Cache é atalho, nunca requisito: falha aqui só significa que a
+    // busca vai pelo caminho longo, como ia antes de ele existir.
+    return [];
+  }
+}
+
+type LinhaCacheNegocio = {
+  place_id: string;
+  nome: string;
+  endereco: string | null;
+  cidade: string;
+  uf: string;
+  telefone: string | null;
+  site: string | null;
+  instagram: string | null;
+  email: string | null;
+  categoria: string | null;
+};
+
+/// ══════════════════════════════════════════════════════════════
 ///  ABRIR O SITE PARA ACHAR O WHATSAPP
 /// ══════════════════════════════════════════════════════════════
 ///
@@ -599,6 +676,12 @@ export async function POST(request: Request) {
     //  cidade seguinte. O prazo continua sendo o mesmo e o teto de 60
     //  segundos do servidor continua respeitado: o que muda é que o tempo
     //  vai para procurar, e não para ir e voltar.
+    // O cache entra ANTES da varredura, e o que ele traz já conta para a
+    // meta: se a cidade já foi varrida por alguém, a busca começa com a
+    // lista quase pronta e o Overpass só é chamado para o que falta.
+    const doCache = await lerDoCache(local.cidade, uf, quantidade * 4);
+    for (const n of doCache) jaVistos.add(n.placeId);
+
     let varredura = await varrer(local, {
       tarefas,
       // Colhe mais do que a meta quando há canal exigido, porque só uma
@@ -678,7 +761,26 @@ export async function POST(request: Request) {
     indiceFinal = indiceLocal;
     cidadesFinal = cidadesLocais;
 
-    const encontrados = varredura.negocios;
+    // O que veio do cache entra junto com o que a varredura achou. A
+    // peneira lá embaixo deduplica e ordena os dois como se fossem um só,
+    // então um negócio que estava no cache E foi reencontrado agora
+    // aparece uma vez, com os dois lados somados.
+    const encontrados = [
+      ...doCache.filter((n) => {
+        const tags: Record<string, string> = {
+          name: n.nome,
+          shop: n.categoria,
+          amenity: n.categoria,
+          craft: n.categoria,
+          ...(n.telefone ? { phone: n.telefone } : {}),
+          ...(n.site ? { website: n.site } : {}),
+          ...(n.instagram ? { "contact:instagram": n.instagram } : {}),
+          ...(n.email ? { email: n.email } : {}),
+        };
+        return julgador.aceita(tags);
+      }),
+      ...varredura.negocios,
+    ];
 
     // ═══════════════════════════════════════════════════════════
     //  A GEOAPIFY NÃO É ENFEITE: É O PLANO B DE VERDADE
