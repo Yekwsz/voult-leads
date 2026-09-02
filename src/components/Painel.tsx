@@ -25,7 +25,7 @@ import {
   sincronizarCanais,
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
-import { atendeAlvo, montarCanais, ordenarPorPotencial } from "@/lib/canais";
+import { montarCanais, ordenarPorPotencial } from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
@@ -122,6 +122,13 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// Quantos sites ainda estão sendo abertos em segundo plano.
   const [analisando, setAnalisando] = useState(0);
   const [soSemSite, setSoSemSite] = useState(false);
+  /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
+  /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
+  /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
+  const [filtroCanal, setFiltroCanal] = useState<CanalId | "todos">("todos");
+  const [filtroCidade, setFiltroCidade] = useState("todas");
+  const [filtroSegmento, setFiltroSegmento] = useState("todos");
+  const [filtroTexto, setFiltroTexto] = useState("");
   /// Ligado por padrão, a pedido dele: quem já foi marcado como contatado
   /// sai da lista de trabalho, para não correr risco de abordar a mesma
   /// pessoa duas vezes. Quem foi abordado SEM marcar continua aparecendo,
@@ -565,9 +572,52 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     }
   }
 
+  /// ══════════════════════════════════════════════════════════════
+  ///  O CANAL DA BUSCA NÃO É FILTRO ETERNO DA LISTA
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Ele viu "56 de 306" e perguntou onde estavam os outros 250. Estavam
+  ///  na conta dele, escondidos: a lista filtrava por `busca.alvo`, que é
+  ///  o canal escolhido na ÚLTIMA busca. Quem buscou uma vez com WhatsApp
+  ///  perdia de vista, para sempre, todo lead que só tinha Instagram.
+  ///
+  ///  Confundir os dois é o erro: o canal decide o que a BUSCA vai atrás,
+  ///  não o que a lista guardada mostra. Depois de salvo, o lead é dele.
+  ///
+  ///  Os filtros agora são explícitos, ficam na tela e começam abertos.
+  const cidadesNaLista = useMemo(
+    () =>
+      [...new Set(leads.map((l) => l.negocio.cidade).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, "pt-BR"),
+      ),
+    [leads],
+  );
+
+  const segmentosNaLista = useMemo(
+    () =>
+      [...new Set(leads.map((l) => l.negocio.categoria).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, "pt-BR"),
+      ),
+    [leads],
+  );
+
   const visiveis = useMemo(() => {
+    const procurado = filtroTexto.trim().toLowerCase();
+
     const filtrados = leads.filter((lead) => {
-      if (!atendeAlvo(lead, busca.alvo)) return false;
+      if (filtroCanal !== "todos" && !lead.canais[filtroCanal]) return false;
+      if (filtroCidade !== "todas" && lead.negocio.cidade !== filtroCidade) {
+        return false;
+      }
+      if (
+        filtroSegmento !== "todos" &&
+        lead.negocio.categoria !== filtroSegmento
+      ) {
+        return false;
+      }
+      if (procurado && !lead.negocio.nome.toLowerCase().includes(procurado)) {
+        return false;
+      }
       if (soSemSite && lead.negocio.site) return false;
       if (escondeTratados) {
         const algum = Object.values(lead.canais).some(
@@ -582,7 +632,15 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     // para o critério: sem ordem, o melhor contato do dia fica na posição
     // sessenta e nunca é visto.
     return ordenarPorPotencial(filtrados);
-  }, [leads, busca.alvo, soSemSite, escondeTratados]);
+  }, [
+    leads,
+    filtroCanal,
+    filtroCidade,
+    filtroSegmento,
+    filtroTexto,
+    soSemSite,
+    escondeTratados,
+  ]);
 
   return (
     <div className="relative min-h-full">
@@ -875,13 +933,72 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                 </button>
                 {leads.length > 0 && (
                   <button
-                    onClick={() => baixarCSV(leads)}
+                    onClick={() => baixarCSV(visiveis)}
                     className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+                    title="Exporta o que está na tela, com os filtros aplicados"
                   >
                     Exportar CSV
                   </button>
                 )}
               </div>
+
+              {/* ═══════════════════════════════════════════════════════
+                  OS FILTROS DA LISTA
+                  ═══════════════════════════════════════════════════════
+
+                  Cidade e segmento saem do que ELE tem, não de uma lista
+                  fixa: quem nunca buscou em Pelotas não precisa ver
+                  Pelotas na caixa. */}
+              {leads.length > 0 && (
+                <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <input
+                    value={filtroTexto}
+                    onChange={(e) => setFiltroTexto(e.target.value)}
+                    placeholder="Procurar pelo nome"
+                    className="campo w-full"
+                  />
+                  <select
+                    value={filtroCidade}
+                    onChange={(e) => setFiltroCidade(e.target.value)}
+                    className="campo w-full"
+                  >
+                    <option value="todas">
+                      Todas as cidades ({cidadesNaLista.length})
+                    </option>
+                    {cidadesNaLista.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroSegmento}
+                    onChange={(e) => setFiltroSegmento(e.target.value)}
+                    className="campo w-full"
+                  >
+                    <option value="todos">
+                      Todos os segmentos ({segmentosNaLista.length})
+                    </option>
+                    {segmentosNaLista.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCanal}
+                    onChange={(e) =>
+                      setFiltroCanal(e.target.value as CanalId | "todos")
+                    }
+                    className="campo w-full"
+                  >
+                    <option value="todos">Qualquer canal</option>
+                    <option value="whatsapp">Só com WhatsApp</option>
+                    <option value="instagram">Só com Instagram</option>
+                    <option value="email">Só com e-mail</option>
+                  </select>
+                </div>
+              )}
 
               {visiveis.length === 0 ? (
                 <p className="py-16 text-center text-sm text-ink-3">
