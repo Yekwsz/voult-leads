@@ -28,6 +28,13 @@ export function escolherModelo(
 
 export type ContextoMensagem = {
   remetente: string;
+  /// Quem assina, quando ha empresa. Vazio usa so o nome da pessoa.
+  empresa?: string;
+  /// O que ela faz, na voz dela. Sem isto a mensagem usa um texto
+  /// generico que serve a qualquer profissao, e nao um que presume que
+  /// ela vende site.
+  profissao?: string;
+  servico?: string;
   /// Só existe quando o usuário anotou à mão. Nunca é adivinhado.
   nomeResponsavel?: string;
 };
@@ -67,6 +74,23 @@ function preencher(
     ),
     remetente: contexto.remetente,
     nome_responsavel: contexto.nomeResponsavel ?? "",
+    // ═══════════════════════════════════════════════════════
+    //  QUEM ESTA MANDANDO, E O QUE ELE FAZ
+    // ═══════════════════════════════════════════════════════
+    //
+    //  Os modelos diziam "da VOULT" e "trabalho com sites" escritos no
+    //  codigo. Isso servia a uma pessoa so. Gestor de trafego, designer
+    //  e social media prospectam a mesma empresa local e precisam da
+    //  mesma lista, com outra frase.
+    //
+    //  Sem preenchimento, os dois caem em texto que funciona para
+    //  qualquer um: melhor generico do que errado.
+    minha_empresa: contexto.empresa?.trim() || contexto.remetente,
+    minha_profissao:
+      contexto.profissao?.trim() || "presenca digital para negocios locais",
+    meu_servico:
+      contexto.servico?.trim() ||
+      "ajudo negocios locais a aparecer melhor para quem procura por eles",
   };
 
   let texto = gabarito.replace(/\{(\w+)\}/g, (original, chave: string) =>

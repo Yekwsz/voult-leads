@@ -105,6 +105,81 @@ export function Configuracoes({ config, onMudar }: Props) {
         />
       </div>
 
+      {/* ═══════════════════════════════════════════════════════
+          O QUE VOCÊ FAZ
+          ═══════════════════════════════════════════════════════
+
+          Até 2026-09-02 as mensagens diziam "da VOULT" e "trabalho com
+          sites" escritas no código: a ferramenta só servia a uma pessoa.
+          Gestor de tráfego, designer e social media prospectam a mesma
+          empresa local, usam a mesma lista e precisam de outra frase.
+
+          Nada aqui é obrigatório. Em branco, a mensagem usa um texto que
+          serve a qualquer profissão: melhor genérico do que errado, e
+          exigir cadastro completo antes do primeiro uso é o jeito mais
+          rápido de alguém fechar a aba. */}
+      <div className="painel p-7">
+        <h2 className="text-base font-medium">O que você faz</h2>
+        <p className="mt-1 text-sm text-ink-3">
+          Isto entra nas mensagens e faz a abordagem falar do seu serviço, e
+          não de um serviço qualquer. Pode deixar em branco: o texto padrão
+          funciona para qualquer área.
+        </p>
+
+        <div className="mt-5 space-y-4">
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">
+              Empresa
+            </label>
+            <input
+              value={config.empresa}
+              onChange={(e) => onMudar({ ...config, empresa: e.target.value })}
+              placeholder="VOULT"
+              className="campo w-full sm:max-w-sm"
+            />
+            <p className="mt-1.5 text-xs text-ink-3">
+              Substitui <code>{"{minha_empresa}"}</code>. Vazio, assina só com
+              o seu nome.
+            </p>
+          </div>
+
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">
+              Sua área
+            </label>
+            <input
+              value={config.profissao}
+              onChange={(e) =>
+                onMudar({ ...config, profissao: e.target.value })
+              }
+              placeholder="criação de sites, gestão de tráfego, design..."
+              className="campo w-full sm:max-w-lg"
+            />
+            <p className="mt-1.5 text-xs text-ink-3">
+              Substitui <code>{"{minha_profissao}"}</code>. Uma linha, do jeito
+              que você diria ao cliente.
+            </p>
+          </div>
+
+          <div>
+            <label className="text-label mb-2 block text-ink-3 uppercase">
+              O que você entrega
+            </label>
+            <textarea
+              value={config.servico}
+              onChange={(e) => onMudar({ ...config, servico: e.target.value })}
+              rows={3}
+              placeholder="Ex: crio sites rápidos que aparecem no Google e trazem cliente pelo WhatsApp"
+              className="campo w-full resize-y sm:max-w-lg"
+            />
+            <p className="mt-1.5 text-xs text-ink-3">
+              Substitui <code>{"{meu_servico}"}</code>. Uma frase curta, na sua
+              voz, sobre o resultado que você dá.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="painel p-7">
         <h2 className="text-base font-medium">Canal preferencial</h2>
         <p className="mt-1 text-sm text-ink-3">

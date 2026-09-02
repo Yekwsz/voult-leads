@@ -148,6 +148,26 @@ export type AlvoBusca = "whatsapp" | "instagram" | "ambos" | "qualquer";
 export type Config = {
   /// Nome que assina as mensagens.
   remetente: string;
+
+  // ── Quem usa a ferramenta ───────────────────────────────────
+  //
+  // Decisão de 2026-09-02: o motor de busca serve a qualquer um que
+  // prospecte empresa local, e não só a quem vende site. Gestor de
+  // tráfego, designer, social media e agência usam a mesma lista e
+  // precisam de outra mensagem.
+  //
+  // Estes três campos são o que muda o texto sem trocar o motor. Ficam
+  // vazios por padrão, e o texto genérico cobre quem não preencheu:
+  // exigir cadastro completo antes do primeiro uso é o jeito mais rápido
+  // de alguém desistir na tela de entrada.
+
+  /// Nome que assina no lugar do pessoal. Vazio usa `remetente`.
+  empresa: string;
+  /// O que a pessoa faz, em uma linha: "criação de sites", "gestão de
+  /// tráfego". Entra na mensagem e decide quais modelos são sugeridos.
+  profissao: string;
+  /// A descrição do serviço, na voz dela. Entra no corpo da mensagem.
+  servico: string;
   /// Número do próprio usuário. Ver a nota em Canais: não existe OAuth de
   /// WhatsApp pessoal, o "conectar" aqui é cadastrar e validar.
   whatsappProprio: string;
@@ -184,6 +204,9 @@ export type TamanhoTexto = (typeof TAMANHOS_TEXTO)[number];
 
 export const CONFIG_VAZIA: Config = {
   remetente: "",
+  empresa: "",
+  profissao: "",
+  servico: "",
   whatsappProprio: "",
   instagramUsername: null,
   canalPreferido: "perguntar",

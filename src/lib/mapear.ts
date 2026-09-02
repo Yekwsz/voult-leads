@@ -82,6 +82,9 @@ export type LinhaProspeccao = {
 
 export type LinhaPerfil = {
   nome: string | null;
+  empresa: string | null;
+  profissao: string | null;
+  servico: string | null;
   whatsapp_proprio: string | null;
   instagram_username: string | null;
   canal_preferido: string | null;
@@ -210,6 +213,9 @@ export function paraConfig(linha: LinhaPerfil | null): Config {
 
   return {
     remetente: linha?.nome ?? "",
+    empresa: linha?.empresa ?? "",
+    profissao: linha?.profissao ?? "",
+    servico: linha?.servico ?? "",
     whatsappProprio: linha?.whatsapp_proprio ?? "",
     instagramUsername: linha?.instagram_username ?? null,
     canalPreferido:

@@ -1094,6 +1094,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           lead={prospectando.lead}
           canal={prospectando.canal}
           remetente={config.remetente}
+          empresa={config.empresa}
+          profissao={config.profissao}
+          servico={config.servico}
           onFechar={() => setProspectando(null)}
           onContatado={(canal) => {
             marcarCanal(

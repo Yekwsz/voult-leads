@@ -94,6 +94,9 @@ export async function salvarAnotacao(leadId: string, anotacao: string) {
 function perfilDaConfig(config: Config) {
   return {
     nome: config.remetente,
+    empresa: config.empresa,
+    profissao: config.profissao,
+    servico: config.servico,
     whatsapp_proprio: config.whatsappProprio,
     instagram_username: config.instagramUsername,
     canal_preferido: config.canalPreferido,

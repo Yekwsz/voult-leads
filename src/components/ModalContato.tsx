@@ -18,6 +18,12 @@ type Props = {
   lead: Lead;
   canal: CanalId;
   remetente: string;
+  /// Quem assina e o que a pessoa faz. Entram na mensagem para o texto
+  /// servir a quem vende site, a quem gerencia trafego e a qualquer
+  /// outro que use a mesma lista.
+  empresa?: string;
+  profissao?: string;
+  servico?: string;
   nomeResponsavel?: string;
   onFechar: () => void;
   onContatado: (canal: CanalId) => void;
@@ -27,6 +33,9 @@ export function ModalContato({
   lead,
   canal,
   remetente,
+  empresa,
+  profissao,
+  servico,
   nomeResponsavel,
   onFechar,
   onContatado,
@@ -36,8 +45,14 @@ export function ModalContato({
   const [modeloId, setModeloId] = useState(sugerido.id);
 
   const contexto = useMemo(
-    () => ({ remetente: remetente || "[seu nome]", nomeResponsavel }),
-    [remetente, nomeResponsavel],
+    () => ({
+      remetente: remetente || "[seu nome]",
+      empresa,
+      profissao,
+      servico,
+      nomeResponsavel,
+    }),
+    [remetente, empresa, profissao, servico, nomeResponsavel],
   );
 
   const [texto, setTexto] = useState(() =>
