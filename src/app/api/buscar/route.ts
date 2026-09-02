@@ -739,17 +739,32 @@ export async function POST(request: Request) {
         break;
       }
 
+      // ═══════════════════════════════════════════════════════
+      //  NÃO INVENTAR TEMPO QUE NÃO EXISTE
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Aqui estava `Math.max(8_000, prazo - decorrido)`, e o piso de 8
+      //  segundos era uma armadilha: quando o prazo JÁ tinha acabado, a
+      //  subtração dava negativo e o `max` concedia 8 segundos que não
+      //  existiam. Cada volta do laço podia repetir isso.
+      //
+      //  O risco não é a busca ficar lenta: é a requisição passar dos 60
+      //  segundos que a Vercel permite e ser cortada no meio. Aí não volta
+      //  resposta nenhuma, e os leads já achados nesta chamada se perdem
+      //  junto com o bilhete que permitiria continuar.
+      //
+      //  Agora, sem tempo para uma varredura inteira, o laço para e
+      //  devolve o que tem. A tela chama de novo, que é barato.
+      const sobrando = PRAZO_MS + 12_000 - (Date.now() - comecouEm);
+      if (sobrando < 8_000) break;
+
       varredura = await varrer(localAtual, {
         tarefas:
           escopoLocal === "nicho"
             ? tarefasDoNicho(julgadorAtual, localAtual.caixa)
             : tarefasAbertas(localAtual.caixa),
         meta: alvo === "qualquer" ? quantidade : quantidade * 3,
-        // O que sobrou do prazo, e nunca menos que nada.
-        prazoMs: Math.max(
-          8_000,
-          PRAZO_MS + 12_000 - (Date.now() - comecouEm),
-        ),
+        prazoMs: sobrando,
         aceitar: julgadorAtual.aceita,
         jaVistos,
       });

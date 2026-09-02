@@ -195,23 +195,56 @@ export function selecionar(negocios: Negocio[], alvo: AlvoBusca): Avaliacao[] {
   const limpos = negocios.map(limpar).filter((n) => prontoPara(n, alvo));
 
   const porIdentidade = new Map<string, Negocio>();
+
   for (const n of limpos) {
-    const anterior = identidades(n)
-      .map((c) => porIdentidade.get(c))
-      .find(Boolean);
+    // ═══════════════════════════════════════════════════════════
+    //  UM LEAD PODE CASAR COM MAIS DE UM ANTERIOR
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Acontece quando as fontes viram pedaços diferentes do mesmo
+    //  negócio: uma trouxe só o telefone, outra só o @, e uma terceira
+    //  trouxe os dois. Essa terceira é a prova de que as duas primeiras
+    //  eram a mesma empresa.
+    //
+    //  A versão anterior pegava só o PRIMEIRO anterior que batia, fundia
+    //  com ele e regravava as chaves por cima. O segundo anterior era
+    //  sobrescrito no mapa e desaparecia levando junto o que tinha: se o
+    //  @ vinha só dele, o lead final saía sem Instagram.
+    //
+    //  Agora todos os anteriores que batem são recolhidos e fundidos numa
+    //  peça só. `Set` porque o mesmo objeto costuma estar guardado sob
+    //  várias chaves, e ele não deve ser fundido consigo mesmo.
+    const anteriores = new Set<Negocio>();
+    for (const chave of identidades(n)) {
+      const achado = porIdentidade.get(chave);
+      if (achado) anteriores.add(achado);
+    }
 
-    // Junta em vez de escolher: uma fonte trouxe o telefone, a outra o @,
-    // e o lead completo é melhor que qualquer uma das metades.
-    const atual: Negocio = anterior
-      ? {
-          ...anterior,
-          telefone: anterior.telefone ?? n.telefone,
-          instagram: anterior.instagram ?? n.instagram,
-          email: anterior.email ?? n.email,
-          site: anterior.site ?? n.site,
-        }
-      : n;
+    // Junta em vez de escolher: cada fonte enxerga um pedaço, e o lead
+    // completo é melhor que qualquer uma das partes.
+    let atual: Negocio = n;
+    for (const anterior of anteriores) {
+      atual = {
+        ...anterior,
+        telefone: anterior.telefone ?? atual.telefone,
+        instagram: anterior.instagram ?? atual.instagram,
+        email: anterior.email ?? atual.email,
+        site: anterior.site ?? atual.site,
+        // O endereço mais completo é o mais útil na hora de conferir se é
+        // mesmo aquela empresa.
+        endereco:
+          (anterior.endereco?.length ?? 0) >= (atual.endereco?.length ?? 0)
+            ? anterior.endereco
+            : atual.endereco,
+      };
+    }
 
+    // Regrava TODAS as chaves apontando para a peça fundida, inclusive as
+    // dos anteriores: sem isso, uma chave órfã continuaria apontando para
+    // um objeto que já não representa o negócio inteiro.
+    for (const anterior of anteriores) {
+      for (const c of identidades(anterior)) porIdentidade.set(c, atual);
+    }
     for (const c of identidades(atual)) porIdentidade.set(c, atual);
   }
 
