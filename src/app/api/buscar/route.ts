@@ -187,6 +187,7 @@ async function gravarLeads(
   usuarioId: string,
   origem: Origem,
   busca: { categorias: string[]; cidade: string; uf: string },
+  primeiraRodada: boolean,
 ): Promise<Lead[]> {
   const supabase = await clienteServidor();
 
@@ -208,18 +209,38 @@ async function gravarLeads(
     ]),
   );
 
-  // Uma linha por nicho: buscar cinco nichos de uma vez custa cinco
-  // consultas às fontes, então conta como cinco.
-  await supabase.from("buscas").insert(
-    busca.categorias.map((categoria) => ({
+  // ═══════════════════════════════════════════════════════════
+  //  UMA LINHA POR BUSCA. UMA.
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Esta tabela não é só histórico: é ela que impõe o teto de 20 buscas
+  //  por hora. E até 2026-09-02 ela ganhava uma linha por NICHO a cada
+  //  RODADA.
+  //
+  //  A conta que isso dá, medida no banco depois de uma busca de 100
+  //  leads em Porto Alegre: 11 rodadas vezes 2 nichos, 25 linhas. Contra
+  //  um teto de 20. Ou seja, UMA busca deixava a conta bloqueada por uma
+  //  hora, e o dono descobria isso ao tentar a segunda.
+  //
+  //  No dia em que houver cliente pagando, ele faz a primeira busca da
+  //  vida e trava. Este é o tipo de erro que não aparece em teste curto,
+  //  porque busca de 20 leads acaba em uma rodada.
+  //
+  //  Agora é uma linha por busca, gravada só na primeira rodada. As
+  //  continuações são a mesma busca terminando, e cobrar por elas seria
+  //  cobrar duas vezes pelo mesmo trabalho.
+  if (primeiraRodada) {
+    await supabase.from("buscas").insert({
       usuario_id: usuarioId,
-      categoria,
+      // Os nichos juntos numa linha só. O campo continua servindo ao
+      // histórico, e o custo real da busca está em `resultados`.
+      categoria: busca.categorias.join(", ").slice(0, 200) || "todos",
       cidade: busca.cidade,
       uf: busca.uf,
       fonte: origem,
       resultados: leads.length,
-    })),
-  );
+    });
+  }
 
   return leads.map((lead) => ({
     ...lead,
@@ -232,6 +253,7 @@ async function responder(
   origem: Origem,
   usuarioId: string,
   busca: { categorias: string[]; cidade: string; uf: string },
+  primeiraRodada: boolean,
 ) {
   const leads = montarLeads(negocios);
 
@@ -243,7 +265,13 @@ async function responder(
   }
 
   try {
-    const gravados = await gravarLeads(leads, usuarioId, origem, busca);
+    const gravados = await gravarLeads(
+      leads,
+      usuarioId,
+      origem,
+      busca,
+      primeiraRodada,
+    );
     return NextResponse.json({ leads: gravados, origem, gravado: true });
   } catch (e) {
     // A busca já custou tempo e cota. Devolver a lista sem gravar é
@@ -768,11 +796,13 @@ export async function POST(request: Request) {
       });
     }
 
-    const resposta = await responder(negocios, "osm", sessao.usuarioId, {
-      categorias,
-      cidade: local.cidade,
-      uf,
-    });
+    const resposta = await responder(
+      negocios,
+      "osm",
+      sessao.usuarioId,
+      { categorias, cidade: local.cidade, uf },
+      !continuacao,
+    );
 
     // `vistos` volta no bilhete para a próxima chamada não recontar o que
     // já veio: é isso que faz a meta ser cumulativa entre as rodadas em
