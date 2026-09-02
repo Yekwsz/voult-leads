@@ -575,8 +575,31 @@ export async function POST(request: Request) {
 
   const jaVistos = new Set(continuacao?.vistos ?? []);
 
+  // Onde a requisição terminou de verdade. Pode diferir de onde começou:
+  // a busca anda por várias cidades dentro da mesma chamada quando as
+  // primeiras não rendem.
+  let escopoFinal = escopo;
+  let indiceFinal = indice;
+  let cidadesFinal = cidades;
+
   try {
-    const varredura = await varrer(local, {
+    // ═══════════════════════════════════════════════════════════
+    //  CIDADE VAZIA NÃO GASTA UMA RODADA INTEIRA
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Medido em 2026-09-01, buscando 100 leads em Porto Alegre: 6 das 11
+    //  rodadas voltaram ZERO, cada uma levando uns 40 segundos. São 4 dos
+    //  6 minutos gastos para dizer "não tem nada aqui".
+    //
+    //  A causa era o desenho: a rota varria UMA cidade, e se ela não
+    //  rendesse, devolvia uma resposta vazia e esperava o navegador
+    //  chamar de novo. Cada "nada aqui" custava uma viagem completa.
+    //
+    //  Agora, enquanto sobrar tempo, a própria requisição segue para a
+    //  cidade seguinte. O prazo continua sendo o mesmo e o teto de 60
+    //  segundos do servidor continua respeitado: o que muda é que o tempo
+    //  vai para procurar, e não para ir e voltar.
+    let varredura = await varrer(local, {
       tarefas,
       // Colhe mais do que a meta quando há canal exigido, porque só uma
       // parte vira lead pronto: quem entra aqui pode ter só um site, e o
@@ -588,6 +611,72 @@ export async function POST(request: Request) {
       aceitar: julgador.aceita,
       jaVistos,
     });
+
+    // A fila de cidades desta requisição. Começa onde o bilhete parou.
+    let cidadesLocais = continuacao?.cidades ?? [];
+    let indiceLocal = indice;
+    let escopoLocal = escopo;
+    let localAtual = local;
+    let julgadorAtual = julgador;
+
+    // Enquanto a cidade não rendeu nada, o mapa dela acabou, e ainda há
+    // tempo para outra tentativa, anda para a próxima em vez de devolver
+    // uma resposta vazia.
+    while (
+      varredura.negocios.length === 0 &&
+      varredura.esgotou &&
+      Date.now() - comecouEm < PRAZO_MS + 12_000
+    ) {
+      // Descobre a região na primeira vez que precisa dela.
+      if (cidadesLocais.length === 0) {
+        const doEstado = filaDoEstado(cidade, uf);
+        const vizinhas = await cidadesVizinhas(localAtual);
+        const jaTem = new Set(doEstado.map((c) => c.toLowerCase()));
+        cidadesLocais = [
+          ...doEstado,
+          ...vizinhas.filter((v) => !jaTem.has(v.toLowerCase())),
+        ];
+      }
+
+      // Ampliar o nicho antes de trocar de cidade, pela mesma medição de
+      // sempre: a cidade grande no modo aberto rende mais que a vizinha
+      // pequena no nicho exato.
+      if (escopoLocal === "nicho" && categorias.length > 0) {
+        escopoLocal = "aberto";
+        julgadorAtual = julgadorAberto(alvo);
+      } else if (indiceLocal + 1 < cidadesLocais.length) {
+        indiceLocal += 1;
+        try {
+          localAtual = await localizarCidade(cidadesLocais[indiceLocal], uf);
+        } catch {
+          // Cidade da tabela que o mapa não conhece: pula, não trava.
+          continue;
+        }
+      } else {
+        break;
+      }
+
+      varredura = await varrer(localAtual, {
+        tarefas:
+          escopoLocal === "nicho"
+            ? tarefasDoNicho(julgadorAtual, localAtual.caixa)
+            : tarefasAbertas(localAtual.caixa),
+        meta: alvo === "qualquer" ? quantidade : quantidade * 3,
+        // O que sobrou do prazo, e nunca menos que nada.
+        prazoMs: Math.max(
+          8_000,
+          PRAZO_MS + 12_000 - (Date.now() - comecouEm),
+        ),
+        aceitar: julgadorAtual.aceita,
+        jaVistos,
+      });
+    }
+
+    // A cidade e o degrau em que a requisição realmente terminou.
+    local = localAtual;
+    escopoFinal = escopoLocal;
+    indiceFinal = indiceLocal;
+    cidadesFinal = cidadesLocais;
 
     const encontrados = varredura.negocios;
 
@@ -692,10 +781,14 @@ export async function POST(request: Request) {
     //
     //  A lista de vizinhas é pedida uma vez só, na primeira vez que uma
     //  cidade esgota, e viaja no bilhete de continuação daí em diante.
-    let listaCidades = [...cidades];
-    let vizinhasBuscadas = continuacao?.vizinhasBuscadas ?? false;
-    let proximoIndice = indice;
-    let proximoEscopo: "nicho" | "aberto" = escopo;
+    // A partir de onde a requisição realmente parou, e não de onde ela
+    // começou: o laço acima pode ter andado várias cidades.
+    let listaCidades =
+      cidadesFinal.length > 0 ? [...cidadesFinal] : [...cidades];
+    let vizinhasBuscadas =
+      (continuacao?.vizinhasBuscadas ?? false) || cidadesFinal.length > 0;
+    let proximoIndice = indiceFinal;
+    let proximoEscopo: "nicho" | "aberto" = escopoFinal;
     let acabou = false;
 
     // Duas rodadas seguidas sem nada nesta cidade valem como esgotada.
@@ -786,7 +879,7 @@ export async function POST(request: Request) {
         esgotou: seguir === null,
         continuacao: seguir,
         cidadeVarrida: local.cidade,
-      escopoUsado: escopo,
+      escopoUsado: escopoFinal,
         diagnosticoDaBusca: {
           consultas: varredura.consultas,
           recusas: varredura.recusas,
@@ -813,7 +906,7 @@ export async function POST(request: Request) {
       esgotou: seguir === null,
       continuacao: seguir,
       cidadeVarrida: local.cidade,
-      escopoUsado: escopo,
+      escopoUsado: escopoFinal,
       diagnosticoDaBusca: {
         consultas: varredura.consultas,
         recusas: varredura.recusas,
