@@ -1,5 +1,6 @@
 import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
 import { MODELOS_PADRAO } from "./modelos-padrao";
+import { segmentoEmPortugues } from "./segmentos";
 import type { CanalId, Lead, ModeloMensagem } from "./tipos";
 
 function formatarSegundos(ms: number | null): string {
@@ -66,7 +67,19 @@ function preencher(
 
   const valores: Record<string, string> = {
     nome_empresa: lead.negocio.nome,
-    segmento: lead.negocio.categoria,
+    // ═══════════════════════════════════════════════════════════
+    //  O SEGMENTO SAÍA CRU, EM INGLÊS, DENTRO DA MENSAGEM
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Visto no WhatsApp dele em 2026-09-02, já enviado para pessoas de
+    //  verdade: «quem procura "prep_school em Florianópolis"» e «quem
+    //  procura "desenvolvimento_de_sistemas_e_soluções em Porto Alegre"».
+    //
+    //  A tradução já existia e estava sendo usada no card e no filtro,
+    //  mas não aqui, que é o único lugar onde o texto sai do sistema e
+    //  chega num estranho. Etiqueta técnica numa mensagem fria não é só
+    //  feia: entrega que aquilo foi disparado por robô.
+    segmento: segmentoEmPortugues(lead.negocio.categoria).toLowerCase(),
     cidade: lead.negocio.cidade,
     motivo: MOTIVO_FRASE[motivo],
     tempo_carregamento: formatarSegundos(
@@ -85,12 +98,28 @@ function preencher(
     //
     //  Sem preenchimento, os dois caem em texto que funciona para
     //  qualquer um: melhor generico do que errado.
-    minha_empresa: contexto.empresa?.trim() || contexto.remetente,
-    minha_profissao:
-      contexto.profissao?.trim() || "presenca digital para negocios locais",
+    // ═══════════════════════════════════════════════════════════
+    //  "SOU PIETRO, DA PIETRO"
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Foi o que saiu no WhatsApp dele. O modelo diz "Sou {remetente}, da
+    //  {minha_empresa}", e sem empresa preenchida eu caía no nome da
+    //  pessoa: a frase repetia o nome e denunciava o preenchimento
+    //  automático logo na primeira linha.
+    //
+    //  Sem empresa, o certo é não ter a segunda metade da frase. Como o
+    //  modelo é um texto fixo, quem resolve isso é a limpeza no fim desta
+    //  função, que apaga o ", da " órfão.
+    minha_empresa: contexto.empresa?.trim() ?? "",
+    // O modelo já diz "pra negócios de {cidade}", e o meu texto padrão
+    // dizia "presença digital para negócios locais". Somados viravam
+    // "para negócios locais pra negócios de Florianópolis", que foi o que
+    // saiu no WhatsApp. O padrão agora é só a área, sem complemento, e
+    // sem os acentos comidos que também apareceram lá.
+    minha_profissao: contexto.profissao?.trim() || "presença digital",
     meu_servico:
       contexto.servico?.trim() ||
-      "ajudo negocios locais a aparecer melhor para quem procura por eles",
+      "ajudo negócios locais a aparecer melhor para quem procura por eles",
   };
 
   let texto = gabarito.replace(/\{(\w+)\}/g, (original, chave: string) =>
@@ -100,6 +129,10 @@ function preencher(
   // Sem nome do responsável a saudação viraria "Olá, !" — limpa a
   // pontuação órfã em vez de deixar a mensagem com cara de mala direta.
   texto = texto.replace(/,\s*!/g, "!").replace(/[ \t]{2,}/g, " ");
+
+  // Sem empresa preenchida, "Sou Pietro, da ." fica pior que "Sou
+  // Pietro.". Some com a preposição que ficou sem complemento.
+  texto = texto.replace(/,\s*d[ao]\s*([.!?,])/gi, "$1");
 
   return texto.trim();
 }

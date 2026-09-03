@@ -13,7 +13,27 @@ export const MOTIVO_LABEL: Record<Motivo, string> = {
 
 /// Descrição em primeira pessoa, para entrar direto na mensagem de abordagem.
 export const MOTIVO_FRASE: Record<Motivo, string> = {
-  sem_site: "vocês ainda não têm site",
+  // ═══════════════════════════════════════════════════════════
+  //  "TÁ MAL INFORMADO"
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Resposta literal de um lead em 2026-09-02. A mensagem afirmava
+  //  "vocês ainda não têm site", e a Barra Floripa Surf School tinha:
+  //  ela respondeu mandando o próprio link.
+  //
+  //  O erro não está no dado, está na afirmação. O sistema sabe que a
+  //  FONTE não trouxe site nenhum, e isso não é a mesma coisa que a
+  //  empresa não ter site: o OpenStreetMap é preenchido por voluntários,
+  //  e site é campo que quase ninguém preenche.
+  //
+  //  A frase nova diz só o que se sabe, e funciona melhor como abertura:
+  //  quem não tem site confirma, e quem tem responde com o link, o que é
+  //  uma conversa começada em vez de uma porta fechada.
+  //
+  //  A frase entra depois de "Vi que", então precisa ser o que se
+  //  observou, e não o que se concluiu: "vi que não encontrei" fica
+  //  esquisito, e "vi que vocês não têm" é o que estava errado.
+  sem_site: "vocês não aparecem com um site na busca",
   site_fora_do_ar: "o site de vocês não está abrindo",
   site_lento: "o site de vocês demora pra abrir no celular",
   site_sem_mobile: "o site de vocês não se ajusta à tela do celular",
