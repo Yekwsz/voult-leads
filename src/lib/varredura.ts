@@ -305,7 +305,28 @@ function paraNegocio(e: Elemento, local: Local): Negocio | null {
     email: emailDe(tags),
     nota: null,
     totalAvaliacoes: null,
-    categoria: tags.shop ?? tags.amenity ?? tags.craft ?? tags.office ?? "",
+    // ═══════════════════════════════════════════════════════
+    //  A CATEGORIA PRECISA COBRIR AS MESMAS CHAVES QUE A BUSCA
+    // ═══════════════════════════════════════════════════════
+    //
+    //  Faltavam `healthcare`, `leisure`, `tourism` e `club`, que são
+    //  chaves que o modo aberto CONSULTA. O resultado é que academia,
+    //  hotel e clínica voltavam com categoria vazia, e daí saía
+    //  "Estava procurando negócios de  em Porto Alegre" na mensagem que
+    //  chega num estranho.
+    //
+    //  A ordem é a mesma de `CHAVES_DE_TIPO`, do mais específico para o
+    //  mais genérico: `shop=bakery` diz mais que `office=yes`.
+    categoria:
+      tags.shop ??
+      tags.amenity ??
+      tags.craft ??
+      tags.healthcare ??
+      tags.leisure ??
+      tags.tourism ??
+      tags.office ??
+      tags.club ??
+      "",
   };
 }
 

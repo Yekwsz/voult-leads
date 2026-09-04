@@ -112,6 +112,26 @@ const Continuacao = z.object({
   /// porque o servidor recusava as consultas, e tarefa recusada volta para
   /// a fila. Sem resultado e sem fim, a busca não avançava nem terminava.
   vazias: z.number().int().min(0).max(10).optional(),
+  /// ═══════════════════════════════════════════════════════════
+  ///  DE QUAL CIDADE O CACHE JÁ FOI LIDO
+  /// ═══════════════════════════════════════════════════════════
+  ///
+  ///  Existe porque a pergunta "esta é a primeira rodada nesta cidade?"
+  ///  não tinha resposta. O código perguntava `continuacao.indice !==
+  ///  indice`, e `indice` é definido como `continuacao?.indice ?? 0`:
+  ///  são a mesma variável comparada consigo mesma, e a resposta era
+  ///  sempre "não".
+  ///
+  ///  O efeito era grande e silencioso. A Geoapify, que é o plano B para
+  ///  quando o Overpass bloqueia por IP, só rodava na primeiríssima
+  ///  rodada da busca inteira: em toda cidade nova ela ficava de fora,
+  ///  justamente quando o Overpass já vinha de muitas consultas seguidas
+  ///  e é mais provável que recuse.
+  ///
+  ///  Aqui a resposta é explícita: o índice da cidade cujo cache e cuja
+  ///  Geoapify já foram consultados. Diferente do índice atual significa
+  ///  cidade nova, e cidade nova consulta as duas.
+  cacheDaCidade: z.number().int().min(0).max(48).optional(),
 });
 
 const Entrada = z.object({
@@ -679,8 +699,40 @@ export async function POST(request: Request) {
     // O cache entra ANTES da varredura, e o que ele traz já conta para a
     // meta: se a cidade já foi varrida por alguém, a busca começa com a
     // lista quase pronta e o Overpass só é chamado para o que falta.
-    const doCache = await lerDoCache(local.cidade, uf, quantidade * 4);
-    for (const n of doCache) jaVistos.add(n.placeId);
+    // ═══════════════════════════════════════════════════════════
+    //  O CACHE É LIDO UMA VEZ POR CIDADE, NÃO UMA VEZ POR RODADA
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Ele estava sendo lido em TODAS as rodadas, e devolvia sempre as
+    //  mesmas linhas da mesma cidade. Três estragos, e o terceiro é o que
+    //  aparece na tela dele:
+    //
+    //    1. até 400 linhas do banco lidas por rodada, para nada
+    //    2. os mesmos negócios reentravam na peneira toda vez
+    //    3. `negocios.length` nunca dava zero, então o freio de cidade
+    //       vazia (`vazias >= 2`) não disparava, e a busca podia ficar
+    //       presa numa cidade repetindo o que já tinha
+    //
+    //  Agora só na primeira rodada de cada cidade, que é quando ele de
+    //  fato traz coisa nova. Nas continuações a varredura já sabe o que
+    //  falta, e é ela que precisa do tempo.
+    const primeiraDaCidade = continuacao?.cacheDaCidade !== indice;
+    const doCache = primeiraDaCidade
+      ? await lerDoCache(local.cidade, uf, quantidade * 4)
+      : [];
+    // ═══════════════════════════════════════════════════════════
+    //  O ID DO CACHE PRECISA FALAR A LÍNGUA DA VARREDURA
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  `jaVistos` é comparado dentro de `varrer` contra `${type}-${id}`,
+    //  ou seja "node-3515200892". O cache guarda "osm-node-3515200892".
+    //  Nenhum dos dois casava com o outro, então marcar o cache como
+    //  visto não evitava nada: o Overpass devolvia os mesmos negócios de
+    //  novo, e a lista de vistos inchava em direção ao teto de 20.000
+    //  carregando strings que nunca serviriam para comparar.
+    for (const n of doCache) {
+      jaVistos.add(n.placeId.replace(/^osm-/, ""));
+    }
 
     let varredura = await varrer(local, {
       tarefas,
@@ -810,7 +862,11 @@ export async function POST(request: Request) {
     //  de cada cidade. É serviço gerenciado com 3.000 requisições por dia,
     //  então o custo disso é folgado, e é o que mantém a ferramenta de pé
     //  quando o Overpass some.
-    if (!continuacao || continuacao.indice !== indice) {
+    // Cidade nova, ou primeira rodada da busca. A comparação antiga
+    // (`continuacao.indice !== indice`) era a variável contra ela mesma e
+    // nunca dava verdadeiro depois da primeira rodada, então a Geoapify
+    // simplesmente não existia nas cidades seguintes.
+    if (primeiraDaCidade || indiceFinal !== indice) {
       const consultas =
         categorias.length > 0
           ? categorias.map((c) =>
@@ -983,6 +1039,12 @@ export async function POST(request: Request) {
           // Zera ao trocar de cidade: a contagem de vazias é da cidade
           // atual, não da busca inteira.
           vazias: desistirDaCidade ? 0 : vazias,
+          // A cidade cujo cache e cuja Geoapify já foram consultados
+          // nesta requisição. Quando a próxima rodada continuar na mesma
+          // cidade, isto bate com o `indice` dela e as duas consultas são
+          // puladas; quando trocar de cidade, não bate, e a cidade nova
+          // ganha as duas de novo.
+          cacheDaCidade: indiceFinal,
         };
 
     // Nada nesta cidade: é resposta legítima, e é diferente de erro. Se há

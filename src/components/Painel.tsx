@@ -362,7 +362,43 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     // fim se os outros dois falharem.
     const MAX_RODADAS = 25;
     let continuacao: unknown = undefined;
+
+    // ═══════════════════════════════════════════════════════════
+    //  A CONTAGEM ESTAVA SOMANDO O MESMO LEAD VÁRIAS VEZES
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Era `total += dados.leads.length` a cada rodada. Só que a rota
+    //  devolve, junto com o que achou de novo, o que veio do cache da
+    //  cidade, e a lista na tela deduplica isso enquanto a soma não
+    //  deduplicava nada.
+    //
+    //  Dois estragos, e os dois aparecem na tela dele:
+    //
+    //    o número mente     "100 empresas encontradas" com 78 na lista
+    //    a busca para cedo  o freio `total >= quantidade` disparava com a
+    //                       meta não cumprida, e a busca encerrava
+    //                       achando que tinha terminado
+    //
+    //  Pedir 100 e receber 78 com a ferramenta dizendo 100 é o tipo de
+    //  erro que faz duvidar do resto. Agora a conta é de leads distintos,
+    //  pelas mesmas chaves que a lista usa.
+    const chavesDaBusca = new Set<string>();
+    const placesDaBusca = new Set<string>();
     let total = 0;
+
+    /// A mesma dupla de chaves de `acrescentar`: o telefone quando existe,
+    /// o placeId como segunda via, porque um negócio que ganha telefone no
+    /// meio da busca troca de chave e não pode ser contado duas vezes.
+    function contarDistintos(novos: Lead[]): void {
+      for (const lead of novos) {
+        const chave = chaveDoLead(lead);
+        const repetido =
+          chavesDaBusca.has(chave) || placesDaBusca.has(lead.negocio.placeId);
+        chavesDaBusca.add(chave);
+        placesDaBusca.add(lead.negocio.placeId);
+        if (!repetido) total += 1;
+      }
+    }
     let recusas = 0;
     let esgotou = false;
     /// A busca subiu para o degrau que ignora o nicho. Ele precisa saber:
@@ -391,7 +427,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         if (!resposta.ok) throw new Error(dados.erro ?? "Falha na busca");
 
         acrescentar(dados.leads);
-        total += (dados.leads as Lead[]).length;
+        contarDistintos(dados.leads as Lead[]);
         recusas += dados.diagnosticoDaBusca?.recusas ?? 0;
         esgotou = Boolean(dados.esgotou);
         if (dados.escopoUsado === "aberto") ampliou = true;

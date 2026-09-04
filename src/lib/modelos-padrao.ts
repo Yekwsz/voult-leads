@@ -82,7 +82,7 @@ Se quiser, vejo o que houve e te falo. Sem custo, é rápido.`,
     motivo: "site_sem_mobile",
     corpo: `Oi! Tudo bem?
 
-Abri o site de vocês no celular e ele não se ajusta à tela, fica preciso dar zoom pra ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
+Abri o site de vocês no celular e ele não se ajusta à tela, precisa dar zoom pra conseguir ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
 
 Sou {remetente}, da {minha_empresa}.
 
@@ -95,7 +95,7 @@ Posso te mandar um print de como está aparecendo, se quiser ver.`,
     motivo: "sem_problema_claro",
     corpo: `Oi! Tudo bem?
 
-Estava procurando negócios de {segmento} em {cidade} e acabei chegando em vocês.
+Estava procurando {segmento} em {cidade} e acabei chegando em vocês.
 
 Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
@@ -150,7 +150,11 @@ Se fizer sentido em algum momento, é só chamar aqui.`,
     canal: "email",
     titulo: "Sem site",
     motivo: "sem_site",
-    assunto: "{nome_empresa} não aparece no Google",
+    // O assunto anterior era "{nome_empresa} não aparece no Google", e é
+    // exatamente a afirmação que rendeu o "tá mal informado" no WhatsApp:
+    // o sistema sabe que a FONTE não trouxe site, e não que a empresa não
+    // tenha um. Pergunta abre a conversa; afirmação errada fecha.
+    assunto: "O site da {nome_empresa}",
     corpo: `Oi, tudo bem?
 
 Estava procurando {segmento} em {cidade} e cheguei até vocês, mas {motivo}. Quem busca por esse serviço na região acaba encontrando primeiro quem tem.
@@ -209,7 +213,7 @@ Posso te mandar um print de como está aparecendo, se quiser ver com os próprio
     assunto: "Sobre a {nome_empresa}",
     corpo: `Oi, tudo bem?
 
-Estava olhando negócios de {segmento} em {cidade} e acabei chegando em vocês.
+Estava olhando {segmento} em {cidade} e acabei chegando em vocês.
 
 Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 

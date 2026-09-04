@@ -79,7 +79,20 @@ function preencher(
     //  mas não aqui, que é o único lugar onde o texto sai do sistema e
     //  chega num estranho. Etiqueta técnica numa mensagem fria não é só
     //  feia: entrega que aquilo foi disparado por robô.
-    segmento: segmentoEmPortugues(lead.negocio.categoria).toLowerCase(),
+    // ═══════════════════════════════════════════════════════════
+    //  E QUANDO NÃO HÁ SEGMENTO NENHUM
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Acontece no modo aberto e nos leads da Geoapify: a fonte não traz
+    //  a etiqueta de tipo, e a categoria chega vazia. Sem isto a frase
+    //  saía "Procurei  em Porto Alegre", com o buraco onde devia estar o
+    //  ramo, e ninguém escreve assim.
+    //
+    //  "comércio local" é verdade em qualquer um desses casos e cabe em
+    //  todos os modelos, que dizem "procurei {segmento} em {cidade}".
+    segmento:
+      segmentoEmPortugues(lead.negocio.categoria).toLowerCase() ||
+      "comércio local",
     cidade: lead.negocio.cidade,
     motivo: MOTIVO_FRASE[motivo],
     tempo_carregamento: formatarSegundos(

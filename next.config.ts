@@ -33,6 +33,22 @@ const seguranca = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
+  // ═══════════════════════════════════════════════════════════
+  //  HTTPS OBRIGATÓRIO, INCLUSIVE NA PRIMEIRA VISITA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Sem isto, quem digita "voult.net.br" no navegador faz a primeira
+  //  requisição em HTTP puro antes de ser redirecionado. Nessa ida sem
+  //  proteção, quem estiver no caminho, num wi-fi de café por exemplo,
+  //  lê o cookie de sessão dele e entra na conta.
+  //
+  //  Um ano de validade, incluindo subdomínios. Não entra `preload` de
+  //  propósito: a lista dos navegadores é difícil de desfazer, e isso é
+  //  decisão para quando o domínio estiver estável.
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=31536000; includeSubDomains",
+  },
 ];
 
 const nextConfig: NextConfig = {
