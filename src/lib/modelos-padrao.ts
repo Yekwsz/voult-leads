@@ -1,13 +1,39 @@
 import type { ModeloMensagem } from "./tipos";
 
-/// Variáveis aceitas em qualquer modelo:
-/// {nome_empresa}, {nome_responsavel}, {segmento}, {cidade}, {motivo},
-/// {tempo_carregamento}, {remetente}
+/// ══════════════════════════════════════════════════════════════
+///  COMO ESTES TEXTOS SÃO ESCRITOS
+/// ══════════════════════════════════════════════════════════════
 ///
-/// {nome_responsavel} só é preenchido quando o usuário anotou o nome à mão —
-/// nem a Places API nem o site trazem isso de forma confiável, e chutar o
-/// nome de uma pessoa na primeira mensagem é o jeito mais rápido de queimar
-/// o contato.
+///  Reescritos em 2026-09-02, depois de duas conversas reais azedarem.
+///  Ele leu as mensagens que saíram e disse: tira a cara de IA.
+///
+///  O que dava essa cara, e que sumiu daqui:
+///
+///    abertura dupla      "Olá, X! Tudo bem?" seguido de "Sou fulano, da
+///                        tal". Duas linhas antes de dizer a que veio
+///    apresentação antes  quem escreve de verdade começa pelo NEGÓCIO da
+///    da observação       pessoa, não por si mesmo. A observação vem
+///                        primeiro; o nome vem depois, e curto
+///    catálogo            listar serviços é anúncio, não conversa
+///    a mesma muleta      "Se fizer sentido" em todos os modelos entrega
+///                        que é gabarito. Cada um fecha de um jeito
+///    exclamação demais   uma por mensagem é simpatia, três é vendedor
+///
+///  O que ficou, porque é dele e funciona:
+///
+///    sem travessão       pedido explícito, para o texto soar falado
+///    observação real     nunca "reparei que vocês precisam de site". Só
+///                        o que foi medido naquele negócio
+///    fecha em diagnóstico sem custo, nunca em reunião e nunca em preço
+///
+///  Variáveis: {nome_empresa}, {nome_responsavel}, {segmento}, {cidade},
+///  {motivo}, {tempo_carregamento}, {remetente}, {minha_empresa},
+///  {minha_profissao}, {meu_servico}
+///
+///  {nome_responsavel} só é preenchido quando o usuário anotou o nome à
+///  mão. Nem a fonte nem o site trazem isso de forma confiável, e chutar o
+///  nome de uma pessoa na primeira mensagem é o jeito mais rápido de
+///  queimar o contato.
 export const MODELOS_PADRAO: ModeloMensagem[] = [
   // ── WhatsApp ────────────────────────────────────────────────
   {
@@ -15,199 +41,178 @@ export const MODELOS_PADRAO: ModeloMensagem[] = [
     canal: "whatsapp",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    corpo: `Oi! Tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Trabalho com {minha_profissao} pra negócios de {cidade}.
+Procurei {segmento} em {cidade} e cheguei em vocês, mas {motivo}.
 
-Vi que {motivo}. Hoje quem procura "{segmento} em {cidade}" no Google encontra o concorrente antes de vocês.
+Sou {remetente}, da {minha_empresa}. Trabalho com {minha_profissao} aqui na região.
 
-Se fizer sentido, consigo fazer um diagnóstico rápido, sem custo, mostrando o que dá pra melhorar. Só me chamar.`,
+Se quiser, dou uma olhada e te mostro sem custo o que a concorrência de vocês está fazendo pra aparecer. Sem compromisso nenhum.`,
   },
   {
     id: "wpp-site-lento",
     canal: "whatsapp",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    corpo: `Oi! Tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Testei o site de vocês e ele leva {tempo_carregamento} pra abrir no celular, e mais da metade das pessoas desiste antes disso.
+Abri o site de vocês agora pelo celular e ele levou {tempo_carregamento} pra carregar. Boa parte das pessoas fecha antes disso.
 
-Se fizer sentido, faço um diagnóstico rápido, sem custo, mostrando onde está travando.`,
+Sou {remetente}, da {minha_empresa}.
+
+Consigo te mostrar rapidinho onde está travando, sem custo. Quer que eu mande?`,
   },
   {
     id: "wpp-site-fora",
     canal: "whatsapp",
     titulo: "Site fora do ar",
     motivo: "site_fora_do_ar",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    corpo: `Oi! Tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Tentei abrir o site de vocês e {motivo}. Quem procura "{segmento} em {cidade}" e clica no link acaba indo pro concorrente.
+Tentei abrir o site de vocês hoje e ele não carregou. Como já vi isso acontecer sem o dono saber, achei melhor avisar.
 
-Se quiserem, faço um diagnóstico rápido, sem custo, pra entender o que aconteceu.`,
+Sou {remetente}, da {minha_empresa}.
+
+Se quiser, vejo o que houve e te falo. Sem custo, é rápido.`,
   },
   {
     id: "wpp-sem-mobile",
     canal: "whatsapp",
     titulo: "Não adapta ao celular",
     motivo: "site_sem_mobile",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    corpo: `Oi! Tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Abri o site de vocês no celular e {motivo}. E é do celular que vem a maior parte de quem procura {segmento} em {cidade}.
+Abri o site de vocês no celular e ele não se ajusta à tela, fica preciso dar zoom pra ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
 
-Se fizer sentido, faço um diagnóstico rápido, sem custo.`,
+Sou {remetente}, da {minha_empresa}.
+
+Posso te mandar um print de como está aparecendo, se quiser ver.`,
   },
   {
     id: "wpp-generico",
     canal: "whatsapp",
     titulo: "Genérico",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    motivo: "sem_problema_claro",
+    corpo: `Oi! Tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Trabalho com criação de sites e presença digital pra negócios de {cidade}.
+Estava procurando negócios de {segmento} em {cidade} e acabei chegando em vocês.
 
-Olhei a presença de vocês no Google e {motivo}.
+Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Se fizer sentido, consigo fazer um diagnóstico rápido, sem custo.`,
+Se em algum momento fizer sentido, é só me chamar. Fico por aqui.`,
   },
 
   // ── Instagram ───────────────────────────────────────────────
   //
-  // Registro mais leve de propósito: no direct a mensagem chega de um
-  // perfil, não de um número, e abertura de venda dura costuma ser
-  // ignorada ou marcada como spam.
+  // Mais curto que o WhatsApp de propósito: DM longa de perfil
+  // desconhecido some na aba de solicitações sem ser lida.
   {
     id: "ig-sem-site",
     canal: "instagram",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Olá! Tudo bem?
+    corpo: `Oi! Achei vocês procurando {segmento} em {cidade}.
 
-Conheci o perfil da {nome_empresa} e gostei bastante do trabalho de vocês.
+Sou {remetente}, da {minha_empresa}. Vi que {motivo}, e quem procura no Google acaba caindo no concorrente.
 
-Sou {remetente}, da {minha_empresa}. Trabalho com sites e presença digital. Reparei que {motivo}, e preparei uma ideia que pode fazer sentido pra vocês.
-
-Posso te mostrar?`,
+Se quiser, te mostro sem custo o que dá pra fazer. Só responder aqui.`,
   },
   {
     id: "ig-site-lento",
     canal: "instagram",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Olá! Tudo bem?
+    corpo: `Oi! Sou {remetente}, da {minha_empresa}.
 
-Conheci o perfil da {nome_empresa} e gostei do trabalho de vocês.
+Abri o site de vocês pelo celular e ele levou {tempo_carregamento}. Nesse tempo a maioria já desistiu.
 
-Sou {remetente}, da {minha_empresa}. Testei o site de vocês e ele leva {tempo_carregamento} pra abrir no celular, e dá pra melhorar bastante isso.
-
-Posso te mostrar o que encontrei?`,
+Consigo te mostrar onde trava, sem custo. Quer ver?`,
   },
   {
     id: "ig-generico",
     canal: "instagram",
     titulo: "Genérico",
-    corpo: `Olá! Tudo bem?
+    motivo: "sem_problema_claro",
+    corpo: `Oi! Achei o perfil de vocês procurando {segmento} em {cidade}.
 
-Conheci o perfil da {nome_empresa} e gostei bastante do trabalho de vocês.
+Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Sou {remetente}, da {minha_empresa}. Trabalho com criação de sites e presença digital, e preparei uma ideia que pode fazer sentido pra empresa de vocês.
-
-Posso te mostrar?`,
+Se fizer sentido em algum momento, é só chamar aqui.`,
   },
 
   // ── E-mail ──────────────────────────────────────────────────
   //
-  // Duas diferenças em relação aos outros canais, as duas decididas em
-  // 2026-08-25 e registradas na memória do projeto:
-  //
-  //   o ASSUNTO afirma um fato que o diagnóstico mediu. "O site da X leva
-  //     6,2s para abrir no celular" abre mais que "Proposta comercial", e
-  //     não é isca: é o que a medição disse.
-  //
-  //   fecha com UM link, o do site dele, que já reúne todos os trabalhos.
-  //     Nunca o link direto do projeto de um cliente. Em e-mail isso ainda
-  //     ajuda a entrega: o domínio de quem envia bate com o do link.
-  //
-  // O vídeo, que é a prova no Instagram, não entra aqui. Anexo de vídeo em
-  // e-mail frio vai direto para o spam.
+  // O único canal onde cabe uma linha a mais de contexto, porque o
+  // e-mail é lido sentado. Ainda assim curto: assunto que promete e
+  // corpo que entrega em quatro linhas.
   {
     id: "email-sem-site",
     canal: "email",
     titulo: "Sem site",
     motivo: "sem_site",
-    assunto: "A {nome_empresa} não aparece para quem procura em {cidade}",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    assunto: "{nome_empresa} não aparece no Google",
+    corpo: `Oi, tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Trabalho com sites e presença digital para negócios de {cidade}.
+Estava procurando {segmento} em {cidade} e cheguei até vocês, mas {motivo}. Quem busca por esse serviço na região acaba encontrando primeiro quem tem.
 
-Vi que {motivo}. Hoje, quem procura "{segmento} em {cidade}" no Google encontra o concorrente antes de vocês.
+Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Se fizer sentido, consigo fazer um diagnóstico rápido, sem custo, mostrando o que dá para melhorar no caso de vocês.
-
-Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br
-
-{remetente}`,
+Se quiser, faço uma olhada sem custo e te mando o que encontrei. É só responder este e-mail.`,
   },
   {
     id: "email-site-lento",
     canal: "email",
     titulo: "Site lento",
     motivo: "site_lento",
-    assunto:
-      "O site da {nome_empresa} leva {tempo_carregamento} para abrir no celular",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    assunto: "O site de vocês leva {tempo_carregamento} pra abrir",
+    corpo: `Oi, tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Testei o site de vocês pelo celular e ele leva {tempo_carregamento} para abrir. Mais da metade das pessoas desiste antes disso.
+Abri o site de vocês pelo celular e cronometrei: {tempo_carregamento} até carregar. É tempo suficiente pra boa parte das pessoas desistir e voltar pra busca.
 
-Se fizer sentido, faço um diagnóstico rápido, sem custo, mostrando onde está travando.
+Sou {remetente}, da {minha_empresa}.
 
-Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br
-
-{remetente}`,
+Consigo te mandar sem custo um resumo do que está pesando. Quer que eu mande?`,
   },
   {
     id: "email-site-fora",
     canal: "email",
     titulo: "Site fora do ar",
     motivo: "site_fora_do_ar",
-    assunto: "O site da {nome_empresa} não está abrindo",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    assunto: "O site de vocês não está abrindo",
+    corpo: `Oi, tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Tentei abrir o site de vocês e {motivo}. Quem procura "{segmento} em {cidade}", clica no link e não abre, acaba indo para o concorrente.
+Tentei abrir o site de vocês hoje e ele não carregou. Mando este e-mail porque já vi isso acontecer por semanas sem o dono perceber, e quem clica no link vai direto pro concorrente.
 
-Se quiserem, faço um diagnóstico rápido, sem custo, para entender o que aconteceu.
+Sou {remetente}, da {minha_empresa}.
 
-Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br
-
-{remetente}`,
+Se quiser, verifico o que aconteceu e te retorno. Sem custo.`,
   },
   {
     id: "email-sem-mobile",
     canal: "email",
-    titulo: "Site sem versão de celular",
+    titulo: "Não adapta ao celular",
     motivo: "site_sem_mobile",
-    assunto: "O site da {nome_empresa} não se ajusta ao celular",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    assunto: "O site de vocês no celular",
+    corpo: `Oi, tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Abri o site de vocês pelo celular e {motivo}. Como a maior parte das visitas hoje vem de celular, isso custa contato todo dia.
+Abri o site de vocês no celular e ele não se ajusta à tela: precisa dar zoom pra conseguir ler. E é do celular que vem a maior parte de quem procura {segmento} em {cidade}.
 
-Se fizer sentido, faço um diagnóstico rápido, sem custo, mostrando o que dá para melhorar.
+Sou {remetente}, da {minha_empresa}.
 
-Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br
-
-{remetente}`,
+Posso te mandar um print de como está aparecendo, se quiser ver com os próprios olhos.`,
   },
   {
     id: "email-generico",
     canal: "email",
     titulo: "Genérico",
-    assunto: "Uma ideia para a {nome_empresa}",
-    corpo: `Olá, {nome_empresa}! Tudo bem?
+    motivo: "sem_problema_claro",
+    assunto: "Sobre a {nome_empresa}",
+    corpo: `Oi, tudo bem?
 
-Sou {remetente}, da {minha_empresa}. Trabalho com criação de sites e presença digital para negócios de {cidade}.
+Estava olhando negócios de {segmento} em {cidade} e acabei chegando em vocês.
 
-Se fizer sentido, consigo fazer um diagnóstico rápido, sem custo, mostrando o que dá para melhorar no caso de vocês.
+Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br
-
-{remetente}`,
+Se em algum momento fizer sentido conversar, é só responder este e-mail. Fico à disposição.`,
   },
 ];
