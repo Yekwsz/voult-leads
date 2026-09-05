@@ -51,10 +51,51 @@ const ETIQUETAS_CONHECIDAS: Record<string, string[]> = {
   médico: ["amenity=doctors", "amenity=clinic", "healthcare=doctor"],
   advogado: ["office=lawyer"],
   contador: ["office=accountant"],
+  // Estava faltando: quem digita "contabilidade" caía só na busca por
+  // nome, sem a etiqueta que o mapa de fato usa.
+  contabilidade: ["office=accountant"],
+  advocacia: ["office=lawyer"],
+  "escritório de advocacia": ["office=lawyer"],
   imobiliária: ["office=estate_agent"],
   oficina: ["shop=car_repair", "shop=motorcycle_repair"],
   farmácia: ["amenity=pharmacy", "shop=chemist"],
   hotel: ["tourism=hotel", "tourism=guest_house"],
+};
+
+/// ══════════════════════════════════════════════════════════════
+///  COMO O NEGÓCIO SE CHAMA NÃO É COMO ELE É PROCURADO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Buscar "advogado" achava quase nada, e a razão é boba: a busca por
+///  nome usa a palavra digitada, e escritório nenhum se chama "Advogado
+///  Alguma Coisa". Eles se chamam "Silva Advocacia", "Advogados
+///  Associados", "Assessoria Jurídica Tal".
+///
+///  A etiqueta `office=lawyer` existe e é usada, mas cobre pouco: no
+///  OpenStreetMap do Brasil boa parte dos escritórios está como
+///  `office=yes` com o ramo escrito só no nome. Sem estas palavras, a
+///  camada 2 do julgamento, que é justamente a que salva quem está
+///  etiquetado errado, ficava cega.
+///
+///  As entradas aqui são os nichos que pagam mais, porque é onde errar a
+///  busca custa mais caro. Os pedaços são propositalmente truncados:
+///  `advogad` cobre advogado, advogada e advogados numa palavra só, e a
+///  comparação é por `includes`, não por palavra inteira.
+const SINONIMOS_DE_NOME: Record<string, string[]> = {
+  advogado: ["advocacia", "advogad", "juridic"],
+  advocacia: ["advocacia", "advogad", "juridic"],
+  "escritório de advocacia": ["advocacia", "advogad", "juridic"],
+  contador: ["contabil", "contabilidade"],
+  contabilidade: ["contabil", "contador"],
+  dentista: ["odonto", "odontolog", "dentaria", "dental"],
+  "clínica odontológica": ["odonto", "odontolog", "dentaria", "dental"],
+  arquiteto: ["arquitetura", "arquitet"],
+  engenheiro: ["engenharia", "engenhar"],
+  imobiliária: ["imobiliaria", "imoveis", "corretor"],
+  psicólogo: ["psicolog", "psicoterapia"],
+  veterinário: ["veterinar", "petshop"],
+  estética: ["estetica", "esteticista", "harmonizacao"],
+  academia: ["academia", "crossfit", "pilates"],
 };
 
 /// As chaves que carregam o tipo do estabelecimento, na ordem em que
@@ -180,6 +221,15 @@ export async function julgadorDeNicho(
       }
     }
 
+    // Os apelidos do ramo entram junto com a palavra digitada. É o que
+    // faz "advogado" encontrar "Silva Advocacia", que é como o escritório
+    // realmente se chama.
+    for (const [conhecido, lista] of Object.entries(SINONIMOS_DE_NOME)) {
+      if (semAcento(conhecido) === chave) {
+        for (const p of lista) palavras.add(semAcento(p));
+      }
+    }
+
     // A IA amplia: traz as etiquetas dos nichos vizinhos, que é o que faz
     // "salão de beleza" cobrir barbearia, estética e manicure na mesma
     // busca. Falha dela não trava nada, só encolhe o leque.
@@ -199,7 +249,19 @@ export async function julgadorDeNicho(
   }
 
   const listaEtiquetas = [...etiquetas];
-  const listaPalavras = [...palavras];
+  // ═══════════════════════════════════════════════════════════
+  //  PALAVRA QUE CONTÉM OUTRA NÃO ACRESCENTA NADA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  A comparação é por `includes`, então quem casa com "advogado" já
+  //  casou com "advogad" uma linha antes. Guardar as duas não muda
+  //  resultado nenhum e custa caro no lugar errado: cada palavra vira um
+  //  filtro na consulta, e acima de quatro filtros a varredura parte a
+  //  consulta em duas. Medido com "advogado": 5 filtros e 2 consultas
+  //  viravam 4 filtros e 1.
+  const listaPalavras = [...palavras].filter(
+    (p) => ![...palavras].some((outra) => outra !== p && p.includes(outra)),
+  );
 
   return {
     etiquetas: listaEtiquetas,
