@@ -115,13 +115,31 @@ export function pontuar(lead: Lead): number {
   if (lead.canais.instagram) pontos += 1;
   if (lead.canais.email) pontos += 1;
 
-  // Site que existe mas está quebrado é quase tão bom quanto não ter site:
-  // o dono sabe que tem problema, e dá para provar qual é.
+  // ═══════════════════════════════════════════════════════════
+  //  O ARGUMENTO MEDIDO VALE MAIS QUE O ARGUMENTO SUPOSTO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Estava ao contrário. "Não tem site" valia 4 e "site fora do ar"
+  //  valia 3, e quem tem site nem ganhava os 4. O argumento mais fraco
+  //  subia na frente do mais forte.
+  //
+  //  E ele é mais fraco por um motivo concreto, não teórico: "não tem
+  //  site" é dedução de uma fonte que quase nunca preenche esse campo, e
+  //  já rendeu o "tá mal informado" de um lead que TINHA site. Já "o site
+  //  não abre" foi o navegador daqui que tentou abrir. É verificado,
+  //  urgente, e o dono normalmente não sabe.
+  //
+  //  A ordem agora é a da força da prova:
+  //
+  //    site fora do ar   medido, urgente, e ele perde cliente hoje
+  //    site lento        medido, com o número na mão
+  //    não adapta        medido, e dá para mandar print
+  //    não tem site      deduzido da ausência do dado
   const d = lead.diagnostico;
   if (d && lead.negocio.site) {
-    if (!d.alcancavel) pontos += 3;
-    else if ((d.tempoCarregamentoMs ?? 0) > 5000) pontos += 2;
-    else if (d.temViewport === false) pontos += 2;
+    if (!d.alcancavel) pontos += 6;
+    else if ((d.tempoCarregamentoMs ?? 0) > 5000) pontos += 5;
+    else if (d.temViewport === false) pontos += 4;
   }
 
   // Quem já foi abordado sai da frente, sem sumir da lista.
@@ -130,6 +148,55 @@ export function pontuar(lead: Lead): number {
   }
 
   return pontos;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  QUEM FOI ABORDADO, NÃO RESPONDEU, E JÁ FAZ TEMPO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Nasceu de uma conta dele: 20 mensagens, 2 respostas, 18 silêncios. Os
+///  18 não disseram não. Na maioria das vezes nem viram.
+///
+///  Segunda mensagem para quem não respondeu costuma render bem mais que
+///  mensagem nova para desconhecido, e essas pessoas já estão na lista:
+///  não custam busca, não custam cota do Overpass, não custam risco novo
+///  para o número dele.
+///
+///  O que faltava não era o dado, era a pergunta. `contatadoEm` e o
+///  status já estavam gravados desde sempre; ninguém nunca tinha
+///  perguntado "quem está esperando resposta há três dias".
+///
+///  Só `contato_iniciado` conta. Quem respondeu, fechou ou disse não já
+///  teve desfecho, e insistir com quem disse não é o caminho mais rápido
+///  para ser bloqueado.
+export const DIAS_PARA_RETORNAR = 3;
+
+const UM_DIA_MS = 86_400_000;
+
+export function precisaRetorno(lead: Lead, agora = Date.now()): boolean {
+  return diasDesdeContato(lead, agora) >= DIAS_PARA_RETORNAR;
+}
+
+/// Há quantos dias o contato mais ANTIGO ainda sem resposta foi feito.
+/// Devolve -1 quando não há nenhum esperando: assim uma comparação só
+/// resolve as duas perguntas, e `-1` nunca passa do limite de dias.
+export function diasDesdeContato(lead: Lead, agora = Date.now()): number {
+  let maisAntigo = -1;
+
+  for (const canal of Object.values(lead.canais)) {
+    if (canal.status !== "contato_iniciado") continue;
+    if (!canal.contatadoEm) continue;
+
+    const quando = Date.parse(canal.contatadoEm);
+    // Data corrompida no banco não pode virar um lead com "NaN dias" no
+    // topo da fila. Sem data confiável, ele simplesmente não entra.
+    if (Number.isNaN(quando)) continue;
+
+    const dias = Math.floor((agora - quando) / UM_DIA_MS);
+    if (dias > maisAntigo) maisAntigo = dias;
+  }
+
+  return maisAntigo;
 }
 
 export function ordenarPorPotencial(leads: Lead[]): Lead[] {

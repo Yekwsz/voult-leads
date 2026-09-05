@@ -25,7 +25,13 @@ import {
   sincronizarCanais,
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
-import { montarCanais, ordenarPorPotencial } from "@/lib/canais";
+import {
+  DIAS_PARA_RETORNAR,
+  diasDesdeContato,
+  montarCanais,
+  ordenarPorPotencial,
+  precisaRetorno,
+} from "@/lib/canais";
 import { paraCSV } from "@/lib/importacao";
 import { segmentoEmPortugues } from "@/lib/segmentos";
 import { DUR, EASE_GLASS } from "@/lib/utils";
@@ -123,6 +129,8 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// Quantos sites ainda estão sendo abertos em segundo plano.
   const [analisando, setAnalisando] = useState(0);
   const [soSemSite, setSoSemSite] = useState(false);
+  /// A fila de retorno: quem foi abordado, não respondeu, e já faz dias.
+  const [soParaRetornar, setSoParaRetornar] = useState(false);
   /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
   /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
   /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
@@ -657,7 +665,19 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         return false;
       }
       if (soSemSite && lead.negocio.site) return false;
-      if (escondeTratados) {
+      if (soParaRetornar && !precisaRetorno(lead)) return false;
+      // ═══════════════════════════════════════════════════════
+      //  OS DOIS BOTÕES SE CANCELAVAM
+      // ═══════════════════════════════════════════════════════
+      //
+      //  "Esconder tratados" nasce LIGADO e esconde todo mundo que já foi
+      //  contatado. A fila de retorno é feita só de gente contatada.
+      //  Somados sem cuidado, clicar em "Para retornar" devolveria uma
+      //  lista vazia, e ele concluiria que a função não funciona.
+      //
+      //  Quando a fila de retorno está ligada, ela manda: é justamente
+      //  esse o pedido.
+      if (escondeTratados && !soParaRetornar) {
         const algum = Object.values(lead.canais).some(
           (c) => c.status !== "nao_contatado",
         );
@@ -665,6 +685,23 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       }
       return true;
     });
+
+    // ═══════════════════════════════════════════════════════════
+    //  A FILA DE RETORNO TEM OUTRA ORDEM
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  `pontuar` ordena por quem vale mais abordar, e desconta 10 de quem
+    //  já foi tratado. Numa lista feita SÓ de tratados, esse desconto é
+    //  igual para todos e a ordem vira quase aleatória.
+    //
+    //  O que importa aqui é outra coisa: quem está esperando há mais
+    //  tempo vai primeiro. É a ordem em que um vendedor de verdade
+    //  trabalharia a fila.
+    if (soParaRetornar) {
+      return [...filtrados].sort(
+        (a, b) => diasDesdeContato(b) - diasDesdeContato(a),
+      );
+    }
 
     // Quem não tem site e dá para chamar no WhatsApp sobe. Ver `pontuar`
     // para o critério: sem ordem, o melhor contato do dia fica na posição
@@ -677,8 +714,17 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     filtroSegmento,
     filtroTexto,
     soSemSite,
+    soParaRetornar,
     escondeTratados,
   ]);
+
+  /// Quantos estão esperando retorno hoje. Fica no botão, porque um botão
+  /// que diz "Para retornar (18)" é um pedido de trabalho; um que só diz
+  /// "Para retornar" é mais um filtro que ninguém clica.
+  const aguardandoRetorno = useMemo(
+    () => leads.filter((l) => precisaRetorno(l)).length,
+    [leads],
+  );
 
   return (
     <div className="relative min-h-full">
@@ -959,6 +1005,21 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                 >
                   Só sem site
                 </button>
+                {/* Só aparece quando há alguém esperando. Botão que vive
+                    marcando zero vira paisagem e para de ser lido. */}
+                {aguardandoRetorno > 0 && (
+                  <button
+                    onClick={() => setSoParaRetornar((v) => !v)}
+                    className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                      soParaRetornar
+                        ? "border-accent bg-accent/12"
+                        : "border-white/10 text-ink-3 hover:text-off"
+                    }`}
+                    title={`Contatados há ${DIAS_PARA_RETORNAR} dias ou mais que ainda não responderam. Os mais antigos primeiro.`}
+                  >
+                    Para retornar ({aguardandoRetorno})
+                  </button>
+                )}
                 <button
                   onClick={() => setEscondeTratados((v) => !v)}
                   className={`rounded-btn border px-3 py-1.5 text-sm transition ${
