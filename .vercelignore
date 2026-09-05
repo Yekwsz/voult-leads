@@ -1,0 +1,23 @@
+# ══════════════════════════════════════════════════════════════
+#  O QUE NÃO SOBE JUNTO COM O CÓDIGO
+# ══════════════════════════════════════════════════════════════
+#
+#  Criado em 2026-09-05, depois de um deploy feito da pasta local levar
+#  o `.env` junto. A própria Vercel avisou no log:
+#
+#    Detected .env file, it is strongly recommended to use Vercel's env
+#    handling instead
+#
+#  Funcionou, e é justamente esse o problema: parece configurado e não
+#  está. No dia em que o deploy passar a sair do GitHub, o `.env` não
+#  existe lá, e o site quebra inteiro sem ninguém entender por quê.
+#
+#  As chaves moram no painel da Vercel, em Settings > Environment
+#  Variables. Uma vez lá, valem para todo deploy, venha de onde vier.
+.env
+.env.*
+!.env.example
+
+# Não faz sentido enviar: a Vercel roda o build dela do zero.
+.next
+node_modules
