@@ -193,11 +193,27 @@ export type Julgador = {
 /// quer ver o que existe no lugar.
 export function julgadorAberto(alvo: AlvoBusca = "qualquer"): Julgador {
   return {
-    aceita: (tags) => !ehDescartavel(tags) && atendeAlvoNaFonte(tags, alvo),
-    etiquetas: [],
+    // "Aberto" deixou de querer dizer "qualquer coisa". Quer dizer
+    // "qualquer nicho que pague", que é o que ele pediu em 11/09/2026.
+    // Sem esta linha, a Geoapify e o cache continuariam devolvendo
+    // sorveteria mesmo com a consulta já corrigida.
+    aceita: (tags) =>
+      !ehDescartavel(tags) &&
+      ehNichoQuePaga(tags) &&
+      atendeAlvoNaFonte(tags, alvo),
+    etiquetas: [...ETIQUETAS_QUE_PAGAM],
     palavras: [],
     viaIA: false,
   };
+}
+
+/// O estabelecimento está num dos ramos que costumam ter verba.
+export function ehNichoQuePaga(tags: Record<string, string>): boolean {
+  for (const chave of CHAVES_DE_TIPO) {
+    const valor = tags[chave];
+    if (valor && ETIQUETAS_QUE_PAGAM.has(`${chave}=${valor}`)) return true;
+  }
+  return false;
 }
 
 export async function julgadorDeNicho(
@@ -440,17 +456,117 @@ export function tarefasDoNicho(julgador: Julgador, caixa: Caixa): Tarefa[] {
   return [{ filtros, caixa, nivelMapa: 0 }];
 }
 
-/// As consultas do modo aberto, quando ele quer ver tudo que existe no
-/// lugar em vez de um nicho. Uma por chave: medido, `shop` sozinho
-/// atravessa Porto Alegre inteira em 16s com 1.690 lugares, enquanto as
-/// sete juntas devolvem 504. `amenity` é a maior e costuma precisar de
-/// divisão, que `varrer` faz sozinha quando recebe a recusa.
+/// ══════════════════════════════════════════════════════════════
+///  AMPLIAR PARA O LADO CERTO, E NÃO PARA TUDO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Em 11/09/2026 ele abriu a lista e reclamou com razão: pediu clínicas
+///  e recebeu sorveteria e borracharia. Disse a frase que define o
+///  produto: "eu quero lugares que vão botar dinheiro no meu bolso".
+///
+///  A causa não era bug, era desenho. Quando o nicho pedido acabava, o
+///  modo aberto perguntava por `shop`, `amenity`, `office` e `leisure`
+///  inteiros, ou seja, TODO o comércio da região. Foi decisão dele em
+///  setembro, para conseguir chegar a cem leads. Só que cem leads
+///  misturados valem menos que vinte que pagam.
+///
+///  Agora a ampliação vai para nichos de ticket alto: consultório,
+///  clínica, escritório, construtora, imobiliária. Gente que cobra caro
+///  pelo próprio serviço tem verba para site e entende o que ele custa.
+///
+///  ═══ O QUE FICOU DE FORA, E POR QUÊ ═══
+///
+///  Sorveteria, lanchonete, padaria, mercearia, açougue, borracharia,
+///  bar e tabacaria. Não é desprezo pelo ramo: é margem. Comércio de
+///  giro rápido vende por metro quadrado e por vitrine, não por site, e
+///  o dono raramente tem de onde tirar dois mil reais para presença
+///  digital. Mandar mensagem para eles gasta o tempo dele e o número
+///  dele.
+///
+///  Se um dia ele quiser esses de volta, é acrescentar aqui.
+const NICHOS_QUE_PAGAM: string[] = [
+  // ── Saúde, o de maior ticket depois do jurídico ──
+  "amenity=dentist",
+  "healthcare=dentist",
+  "amenity=doctors",
+  "amenity=clinic",
+  "healthcare=doctor",
+  "healthcare=clinic",
+  "healthcare=physiotherapist",
+  "healthcare=psychotherapist",
+  "healthcare=alternative",
+  "healthcare=laboratory",
+  "amenity=veterinary",
+  "shop=optician",
+  "shop=hearing_aids",
+  "shop=medical_supply",
+
+  // ── Serviços profissionais ──
+  "office=lawyer",
+  "office=accountant",
+  "office=estate_agent",
+  "office=architect",
+  "office=engineer",
+  "office=insurance",
+  "office=financial",
+  "office=consulting",
+  "office=tax_advisor",
+  "office=notary",
+  "office=advertising_agency",
+  "office=it",
+  "office=employment_agency",
+  "office=company",
+
+  // ── Estética, que é onde mais se investe em imagem ──
+  "shop=beauty",
+  "shop=cosmetics",
+  "amenity=spa",
+  "leisure=spa",
+  "shop=hairdresser",
+  "craft=hairdresser",
+  "shop=tattoo",
+
+  // ── Ticket alto por valor de produto ──
+  "shop=car",
+  "shop=motorcycle",
+  "shop=jewelry",
+  "shop=furniture",
+  "shop=kitchen",
+  "shop=interior_decoration",
+  "shop=flooring",
+  "shop=doityourself",
+  "shop=trade",
+  "craft=window_construction",
+  "craft=metal_construction",
+  "craft=carpenter",
+
+  // ── Educação e hospedagem privadas ──
+  "amenity=driving_school",
+  "amenity=language_school",
+  "amenity=music_school",
+  "leisure=fitness_centre",
+  "tourism=hotel",
+  "tourism=guest_house",
+];
+
+/// O mesmo conjunto, para consulta rápida em `aceita` e na pontuação.
+export const ETIQUETAS_QUE_PAGAM = new Set(NICHOS_QUE_PAGAM);
+
+/// As consultas do modo aberto. Antes eram seis chaves inteiras
+/// (`shop`, `amenity`, ...), que é como sorveteria entrava. Agora são as
+/// etiquetas de ticket alto, agrupadas para caber numa consulta por
+/// bloco: `varrer` divide sozinha se o servidor recusar.
 export function tarefasAbertas(caixa: Caixa): Tarefa[] {
-  return ["shop", "amenity", "craft", "office", "healthcare", "leisure"].map(
-    (chave) => ({
-      filtros: [`["${chave}"]["name"]`],
-      caixa,
-      nivelMapa: 0,
-    }),
-  );
+  const filtros = NICHOS_QUE_PAGAM.map((e) => {
+    const [chave, valor] = e.split("=");
+    return `["${chave}"="${valor}"]["name"]`;
+  });
+
+  // Blocos de quatro, que é o mesmo teto que `varrer` usa antes de
+  // partir a consulta. Manda já partido em vez de esperar o 504.
+  const tarefas: Tarefa[] = [];
+  for (let i = 0; i < filtros.length; i += 4) {
+    tarefas.push({ filtros: filtros.slice(i, i + 4), caixa, nivelMapa: 0 });
+  }
+  return tarefas;
 }

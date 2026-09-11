@@ -142,6 +142,36 @@ export function pontuar(lead: Lead): number {
     else if (d.temViewport === false) pontos += 4;
   }
 
+  // ═══════════════════════════════════════════════════════════
+  //  QUEM PAGA MAIS VEM ANTES
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Pedido dele em 11/09/2026, com a frase que resume o produto: "eu
+  //  quero lugares que vão botar dinheiro no meu bolso". A busca já
+  //  passou a procurar só nichos de ticket alto, mas o cache e as listas
+  //  antigas continuam cheios de comércio de giro rápido, e é por isso
+  //  que a ordenação também precisa saber a diferença.
+  //
+  //  Três degraus, do que paga mais para o que paga menos. Não exclui
+  //  ninguém: só decide quem ele vê primeiro quando abre a lista de
+  //  manhã com tempo para vinte mensagens, não duzentas.
+  const TICKET_ALTO = new Set([
+    "lawyer", "accountant", "dentist", "doctors", "clinic", "doctor",
+    "architect", "engineer", "estate_agent", "insurance", "financial",
+    "consulting", "tax_advisor", "notary", "veterinary", "physiotherapist",
+    "psychotherapist", "laboratory", "car", "jewelry", "kitchen",
+  ]);
+  const TICKET_MEDIO = new Set([
+    "beauty", "cosmetics", "spa", "hairdresser", "tattoo", "optician",
+    "furniture", "interior_decoration", "flooring", "motorcycle",
+    "fitness_centre", "hotel", "guest_house", "driving_school",
+    "language_school", "music_school", "advertising_agency", "it",
+  ]);
+
+  const ramo = lead.negocio.categoria?.toLowerCase() ?? "";
+  if (TICKET_ALTO.has(ramo)) pontos += 8;
+  else if (TICKET_MEDIO.has(ramo)) pontos += 4;
+
   // Quem já foi abordado sai da frente, sem sumir da lista.
   if (Object.values(lead.canais).some((c) => c.status !== "nao_contatado")) {
     pontos -= 10;
