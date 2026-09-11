@@ -41,65 +41,65 @@ export const MODELOS_PADRAO: ModeloMensagem[] = [
     canal: "whatsapp",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Oi! Tudo bem?
+    corpo: `Oi! Aqui é a {nome_empresa}?
 
-Procurei {segmento} em {cidade} e cheguei em vocês, mas {motivo}.
+Procurei {segmento} em {cidade} e cheguei em vocês, só que {motivo}. Quem procura por esse serviço na região acaba achando primeiro quem aparece.
 
-Sou {remetente}, da {minha_empresa}. Trabalho com {minha_profissao} aqui na região.
+Sou {remetente}, da {minha_empresa}, trabalho com {minha_profissao} aqui mesmo.
 
-Se quiser, dou uma olhada e te mostro sem custo o que a concorrência de vocês está fazendo pra aparecer. Sem compromisso nenhum.`,
+Quer que eu dê uma olhada e te mostre o que a concorrência está fazendo pra aparecer? Não cobro nada por isso.`,
   },
   {
     id: "wpp-site-lento",
     canal: "whatsapp",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Oi! Tudo bem?
+    corpo: `Oi! Vi o site da {nome_empresa} e abri agora pelo celular pra ver como estava.
 
-Abri o site de vocês agora pelo celular e ele levou {tempo_carregamento} pra carregar. Boa parte das pessoas fecha antes disso.
+Ele levou {tempo_carregamento} pra carregar. Nesse tempo boa parte das pessoas já fechou e voltou pro Google.
 
 Sou {remetente}, da {minha_empresa}.
 
-Consigo te mostrar rapidinho onde está travando, sem custo. Quer que eu mande?`,
+Consigo te mostrar rapidinho onde está travando. Quer que eu mande?`,
   },
   {
     id: "wpp-site-fora",
     canal: "whatsapp",
     titulo: "Site fora do ar",
     motivo: "site_fora_do_ar",
-    corpo: `Oi! Tudo bem?
+    corpo: `Oi! Tentei abrir o site da {nome_empresa} hoje e ele não carregou.
 
-Tentei abrir o site de vocês hoje e ele não carregou. Como já vi isso acontecer sem o dono saber, achei melhor avisar.
+Achei melhor avisar, porque já vi isso ficar semanas assim sem o dono perceber, e quem clica no link vai direto pro concorrente.
 
 Sou {remetente}, da {minha_empresa}.
 
-Se quiser, vejo o que houve e te falo. Sem custo, é rápido.`,
+Se quiser, vejo o que houve e te falo. É rápido e não cobro.`,
   },
   {
     id: "wpp-sem-mobile",
     canal: "whatsapp",
     titulo: "Não adapta ao celular",
     motivo: "site_sem_mobile",
-    corpo: `Oi! Tudo bem?
+    corpo: `Oi! Abri o site da {nome_empresa} no celular e ele não se ajusta à tela, precisa dar zoom pra conseguir ler.
 
-Abri o site de vocês no celular e ele não se ajusta à tela, precisa dar zoom pra conseguir ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
+E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
 
 Sou {remetente}, da {minha_empresa}.
 
-Posso te mandar um print de como está aparecendo, se quiser ver.`,
+Posso te mandar um print de como está aparecendo, se quiser ver com os próprios olhos.`,
   },
   {
     id: "wpp-generico",
     canal: "whatsapp",
     titulo: "Genérico",
     motivo: "sem_problema_claro",
-    corpo: `Oi! Tudo bem?
+    corpo: `Oi! Vocês são a {nome_empresa}, de {cidade}, né?
 
-Estava procurando {segmento} em {cidade} e acabei chegando em vocês.
+Estava procurando {segmento} na região e acabei chegando em vocês.
 
 Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Se em algum momento fizer sentido, é só me chamar. Fico por aqui.`,
+Se em algum momento fizer sentido, é só me chamar aqui. Fico à vontade.`,
   },
 
   // ── Instagram ───────────────────────────────────────────────
@@ -111,33 +111,33 @@ Se em algum momento fizer sentido, é só me chamar. Fico por aqui.`,
     canal: "instagram",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Oi! Achei vocês procurando {segmento} em {cidade}.
+    corpo: `Oi! Achei a {nome_empresa} procurando {segmento} em {cidade}.
 
 Sou {remetente}, da {minha_empresa}. Vi que {motivo}, e quem procura no Google acaba caindo no concorrente.
 
-Se quiser, te mostro sem custo o que dá pra fazer. Só responder aqui.`,
+Se quiser, te mostro o que dá pra fazer. Sem cobrar nada, é só responder aqui.`,
   },
   {
     id: "ig-site-lento",
     canal: "instagram",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Oi! Sou {remetente}, da {minha_empresa}.
+    corpo: `Oi! Abri o site da {nome_empresa} pelo celular e ele levou {tempo_carregamento}.
 
-Abri o site de vocês pelo celular e ele levou {tempo_carregamento}. Nesse tempo a maioria já desistiu.
+Nesse tempo a maioria já desistiu. Sou {remetente}, da {minha_empresa}.
 
-Consigo te mostrar onde trava, sem custo. Quer ver?`,
+Consigo te mostrar onde trava. Quer ver?`,
   },
   {
     id: "ig-generico",
     canal: "instagram",
     titulo: "Genérico",
     motivo: "sem_problema_claro",
-    corpo: `Oi! Achei o perfil de vocês procurando {segmento} em {cidade}.
+    corpo: `Oi! Achei o perfil da {nome_empresa} procurando {segmento} em {cidade}.
 
 Sou {remetente}, da {minha_empresa}, e {meu_servico}.
 
-Se fizer sentido em algum momento, é só chamar aqui.`,
+Se fizer sentido em algum momento, é só chamar por aqui.`,
   },
 
   // ── E-mail ──────────────────────────────────────────────────

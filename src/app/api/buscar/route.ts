@@ -776,10 +776,25 @@ export async function POST(request: Request) {
       // Ampliar o nicho antes de trocar de cidade, pela mesma medição de
       // sempre: a cidade grande no modo aberto rende mais que a vizinha
       // pequena no nicho exato.
-      if (escopoLocal === "nicho" && categorias.length > 0) {
-        escopoLocal = "aberto";
-        julgadorAtual = julgadorAberto(alvo);
-      } else if (indiceLocal + 1 < cidadesLocais.length) {
+      // ═══════════════════════════════════════════════════════
+      //  A CIDADE MUDA ANTES DO NICHO. INVERTIDO EM 11/09/2026
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Era o contrário, e a razão estava medida: todo o comércio de
+      //  Recife rendia 148 candidatos numa rodada, enquanto a vizinha
+      //  pequena no nicho exato rendia zero. Ampliar o nicho primeiro
+      //  dava mais leads.
+      //
+      //  Só que eu estava otimizando o número errado. Ele disse a frase
+      //  que decide isto: "quando eu pedir 100 dentistas, eu quero 100
+      //  dentistas". Trinta dentistas mais setenta de outro ramo cumpre
+      //  a contagem e não cumpre o pedido, e ele gasta o mesmo tempo
+      //  mandando mensagem para os setenta que não queria.
+      //
+      //  Agora o nicho pedido é esgotado na REGIÃO INTEIRA antes de
+      //  qualquer ampliação. Cem dentistas de Porto Alegre, Canoas,
+      //  Gravataí e Viamão valem mais que cem de tudo em Porto Alegre.
+      if (indiceLocal + 1 < cidadesLocais.length) {
         indiceLocal += 1;
         try {
           localAtual = await localizarCidade(cidadesLocais[indiceLocal], uf);
@@ -1008,12 +1023,26 @@ export async function POST(request: Request) {
       //  Todo o comércio de Recife, por outro lado, rendeu 148 candidatos
       //  e 35 leads prontos numa rodada. A densidade está na cidade
       //  grande, e é lá que vale insistir antes de sair viajando.
-      if (proximoEscopo === "nicho" && categorias.length > 0) {
-        proximoEscopo = "aberto";
-      } else if (proximoIndice + 1 < listaCidades.length) {
-        // Cidade nova já entra no modo amplo: se o nicho não encheu a
-        // cidade grande, não vai encher a vizinha menor.
+      // ═══════════════════════════════════════════════════════
+      //  PRIMEIRO A REGIÃO TODA NO NICHO, DEPOIS AMPLIA
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Invertido em 11/09/2026, mesma razão do laço acima: "quando eu
+      //  pedir 100 dentistas, eu quero 100 dentistas".
+      //
+      //  A ordem antiga ampliava o nicho na primeira cidade que acabava,
+      //  e a lista virava um apanhado de ramos. Agora o nicho pedido
+      //  atravessa todas as cidades da região antes de qualquer
+      //  ampliação, e a ampliação só acontece quando o mapa inteiro
+      //  acabou.
+      if (proximoIndice + 1 < listaCidades.length) {
         proximoIndice += 1;
+      } else if (proximoEscopo === "nicho" && categorias.length > 0) {
+        // Acabaram as cidades e ainda falta lead. Só aqui o nicho cede,
+        // e a ampliação agora vai para ramos que pagam, nunca para todo
+        // o comércio. Ver NICHOS_QUE_PAGAM em classificar.ts.
+        proximoEscopo = "aberto";
+        proximoIndice = 0;
       } else {
         acabou = true;
       }
