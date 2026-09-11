@@ -41,65 +41,65 @@ export const MODELOS_PADRAO: ModeloMensagem[] = [
     canal: "whatsapp",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Oi! Aqui é a {nome_empresa}?
+    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
 
-Procurei {segmento} em {cidade} e cheguei em vocês, só que {motivo}. Quem procura por esse serviço na região acaba achando primeiro quem aparece.
+Procurei {segmento} em {cidade} e cheguei até a {nome_empresa}, mas {motivo}. Quem procura por esse serviço acaba encontrando primeiro quem aparece.
 
-Sou {remetente}, da {minha_empresa}, trabalho com {minha_profissao} aqui mesmo.
+Nós trabalhamos com sites, automações de atendimento e presença digital. Caso queiram mais informações de como trabalhamos, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
 
-Quer que eu dê uma olhada e te mostre o que a concorrência está fazendo pra aparecer? Não cobro nada por isso.`,
+Agradeço a resposta desde já.`,
   },
   {
     id: "wpp-site-lento",
     canal: "whatsapp",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Oi! Vi o site da {nome_empresa} e abri agora pelo celular pra ver como estava.
+    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
 
-Ele levou {tempo_carregamento} pra carregar. Nesse tempo boa parte das pessoas já fechou e voltou pro Google.
+Abri o site da {nome_empresa} pelo celular e cronometrei: levou {tempo_carregamento} para carregar. Nesse tempo boa parte das pessoas já desistiu e voltou para a busca.
 
-Sou {remetente}, da {minha_empresa}.
+Consigo mostrar sem custo onde ele está travando. Caso queiram, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
 
-Consigo te mostrar rapidinho onde está travando. Quer que eu mande?`,
+Agradeço a resposta desde já.`,
   },
   {
     id: "wpp-site-fora",
     canal: "whatsapp",
     titulo: "Site fora do ar",
     motivo: "site_fora_do_ar",
-    corpo: `Oi! Tentei abrir o site da {nome_empresa} hoje e ele não carregou.
+    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
 
-Achei melhor avisar, porque já vi isso ficar semanas assim sem o dono perceber, e quem clica no link vai direto pro concorrente.
+Tentei abrir o site da {nome_empresa} hoje e ele não carregou. Achei melhor avisar, porque já vi isso ficar semanas assim sem o dono perceber, e quem clica no link acaba indo para o concorrente.
 
-Sou {remetente}, da {minha_empresa}.
+Posso verificar o que aconteceu e retornar, sem custo. Caso queiram, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
 
-Se quiser, vejo o que houve e te falo. É rápido e não cobro.`,
+Agradeço a resposta desde já.`,
   },
   {
     id: "wpp-sem-mobile",
     canal: "whatsapp",
     titulo: "Não adapta ao celular",
     motivo: "site_sem_mobile",
-    corpo: `Oi! Abri o site da {nome_empresa} no celular e ele não se ajusta à tela, precisa dar zoom pra conseguir ler.
+    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
 
-E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
+Abri o site da {nome_empresa} no celular e ele não se ajusta à tela: precisa dar zoom para conseguir ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
 
-Sou {remetente}, da {minha_empresa}.
+Posso mandar um print de como está aparecendo, se quiserem ver. Caso prefiram, podem acessar o @voult.br no Instagram ou o nosso site voult.net.br para conhecer o nosso trabalho.
 
-Posso te mandar um print de como está aparecendo, se quiser ver com os próprios olhos.`,
+Agradeço a resposta desde já.`,
   },
   {
     id: "wpp-generico",
     canal: "whatsapp",
     titulo: "Genérico",
     motivo: "sem_problema_claro",
-    corpo: `Oi! Vocês são a {nome_empresa}, de {cidade}, né?
+    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
 
-Estava procurando {segmento} na região e acabei chegando em vocês.
+Estava procurando {segmento} em {cidade} e cheguei até a {nome_empresa}. Gostaria de saber se vocês têm interesse em melhorar a presença digital da empresa, para ganhar visibilidade e passar mais confiança.
 
-Sou {remetente}, da {minha_empresa}, e {meu_servico}.
+Nós trabalhamos com sites, automações de atendimento e presença digital. Caso queiram mais informações de como trabalhamos, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
 
-Se em algum momento fizer sentido, é só me chamar aqui. Fico à vontade.`,
+Agradeço a resposta desde já.`,
   },
 
   // ── Instagram ───────────────────────────────────────────────
