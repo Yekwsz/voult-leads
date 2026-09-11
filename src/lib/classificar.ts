@@ -224,6 +224,41 @@ export async function julgadorDeNicho(
   const palavras = new Set<string>();
   let viaIA = false;
 
+  // ═══════════════════════════════════════════════════════════
+  //  NOVE NICHOS EM SÉRIE ESTOURAVAM OS 60 SEGUNDOS DA VERCEL
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Medido no log de produção em 11/09/2026, com a busca dele de nove
+  //  nichos em Canoas: 504, "Task timed out after 60 seconds", e antes
+  //  disso "Não consegui traduzir o nicho: AbortError".
+  //
+  //  A tradução rodava dentro do laço, uma por vez, com `await`. Nove
+  //  chamadas em série a um serviço que pendura consomem o minuto
+  //  inteiro ANTES de a busca começar. A tela recebia uma página de erro
+  //  em HTML e reclamava de JSON inválido, que é por que o sintoma não
+  //  parecia ter relação com a IA.
+  //
+  //  Agora as traduções saem todas juntas e o conjunto tem teto de
+  //  tempo. Quem não voltar a tempo simplesmente não amplia: a lista
+  //  fixa e a palavra digitada continuam funcionando, e é melhor uma
+  //  busca um pouco mais estreita do que nenhuma busca.
+  const TETO_TRADUCAO_MS = 8_000;
+
+  const traducoes = new Map<
+    string,
+    Awaited<ReturnType<typeof traduzirNicho>>
+  >();
+
+  await Promise.race([
+    Promise.allSettled(
+      nichos.map(async (nicho) => {
+        const r = await traduzirNicho(nicho);
+        if (r) traducoes.set(nicho, r);
+      }),
+    ),
+    new Promise((r) => setTimeout(r, TETO_TRADUCAO_MS)),
+  ]);
+
   for (const nicho of nichos) {
     const chave = semAcento(nicho.trim());
 
@@ -249,7 +284,7 @@ export async function julgadorDeNicho(
     // A IA amplia: traz as etiquetas dos nichos vizinhos, que é o que faz
     // "salão de beleza" cobrir barbearia, estética e manicure na mesma
     // busca. Falha dela não trava nada, só encolhe o leque.
-    const traduzido = await traduzirNicho(nicho);
+    const traduzido = traducoes.get(nicho) ?? null;
     if (traduzido) {
       viaIA = true;
       // `traduzirNicho` devolve no formato do Overpass, `["shop"="x"]`.

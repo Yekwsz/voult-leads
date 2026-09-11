@@ -178,10 +178,25 @@ export function Resumo({ leads, historico }: Props) {
           </span>
         </div>
 
-        <div className="mt-6 flex h-28 items-end gap-1.5">
+        {/* ═══════════════════════════════════════════════════════
+            AS BARRAS EXISTIAM E NÃO APARECIAM
+            ═══════════════════════════════════════════════════════
+
+            Ele mandou o print em 11/09/2026: o texto dizia "150
+            contatos nos últimos 7 dias", ou seja o dado chegou, e mesmo
+            assim só se via um risco fino no chão.
+
+            A causa era `items-end` nesta fileira. Com ele, as colunas
+            deixam de esticar e passam a ter a altura do conteúdo, que é
+            só o rótulo do dia. Aí o `h-full` da barra resolve contra
+            essa altura minúscula e a proporção some.
+
+            Agora a fileira estica as colunas, e a barra ocupa o espaço
+            que sobra acima do rótulo. */}
+        <div className="mt-6 flex h-28 items-stretch gap-1.5">
           {ritmo.map(({ chave, rotulo, quantos }) => (
             <div key={chave} className="flex flex-1 flex-col items-center gap-2">
-              <div className="flex h-full w-full items-end">
+              <div className="flex min-h-0 w-full flex-1 items-end">
                 <div
                   className={`w-full rounded-t-sm transition-[height] duration-500 ${
                     quantos > 0 ? "bg-accent/80" : "bg-white/[0.05]"
