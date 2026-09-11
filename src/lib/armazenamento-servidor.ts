@@ -122,6 +122,33 @@ export async function carregarPainel(
       .map((l) => [l.id, l.negocios!.place_id] as const),
   );
 
+  // ═══════════════════════════════════════════════════════════
+  //  ERRO ENGOLIDO VIRA GRÁFICO VAZIO SEM EXPLICAÇÃO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Ele avisou em 11/09/2026 que o gráfico de contatos por dia não
+  //  aparecia. Conferido no banco: 174 registros, todos dele, de 30/08 a
+  //  10/09, com a política de acesso correta e as colunas certas.
+  //
+  //  Ou seja, o dado existe e mesmo assim a tela mostrava catorze barras
+  //  no chão. A razão de isso ser indetectável é o `?? []` logo abaixo:
+  //  ele transforma consulta que falhou em lista vazia, e lista vazia
+  //  desenha um gráfico perfeitamente válido dizendo que ele nunca
+  //  contatou ninguém.
+  //
+  //  Agora o erro aparece no log do servidor, com o motivo. Continua sem
+  //  derrubar a tela, porque perder os leads por causa do gráfico seria
+  //  pior, mas deixa de ser invisível.
+  if (prospeccoes.error) {
+    console.warn(
+      "Não consegui ler o histórico de prospecções:",
+      prospeccoes.error.message,
+    );
+  }
+  if (leads.error) {
+    console.warn("Não consegui ler os leads:", leads.error.message);
+  }
+
   const linhaPerfil = (perfil.data ?? null) as unknown as LinhaPerfil | null;
 
   return {

@@ -284,12 +284,73 @@ export async function julgadorDeNicho(
   };
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  REDE GRANDE NÃO COMPRA SITE DE FREELANCER
+/// ══════════════════════════════════════════════════════════════
+///
+///  Em 2026-09-11 ele abriu a lista e achou LEGO e Droga Raia. Loja de
+///  rede não decide nada na unidade: o site é corporativo, a decisão é de
+///  outro estado, e quem atende o balcão não tem a quem encaminhar. Cada
+///  um desses custa o tempo dele lendo, mandando mensagem e não sendo
+///  respondido.
+///
+///  O sinal é preciso e existe no próprio mapa: quem é de rede carrega
+///  `brand` ou `brand:wikidata`. A segunda é a mais confiável, porque
+///  aponta para uma entidade cadastrada, e ninguém põe isso num salão de
+///  bairro.
+///
+///  `operator` sozinho NÃO serve: padaria familiar às vezes preenche com
+///  o nome do dono.
+function ehRede(tags: Record<string, string>): boolean {
+  if (tags["brand:wikidata"]) return true;
+  if (tags.brand) return true;
+  // Franquia declarada, que é o caso de farmácia e lanchonete grandes.
+  if (tags.franchise === "yes") return true;
+  return false;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O QUE JÁ FECHOU
+/// ══════════════════════════════════════════════════════════════
+///
+///  Três lugares que ele contatou já tinham fechado. É o pior tipo de
+///  lead: gasta mensagem, não responde, e ainda faz duvidar da lista
+///  inteira.
+///
+///  O OpenStreetMap não avisa quando uma empresa fecha, então isto não
+///  resolve o problema todo. Mas resolve a parte que ESTÁ registrada:
+///  quem mapeia costuma marcar o ponto como desativado em vez de apagar.
+///
+///  As etiquetas com prefixo (`disused:shop`, `abandoned:shop`) já não
+///  entram, porque a consulta pergunta por `shop` e o prefixo muda a
+///  chave. O que passava eram estas de baixo, que mantêm a chave original
+///  e acrescentam a marca de desativado ao lado.
+function estaFechado(tags: Record<string, string>): boolean {
+  if (tags.disused === "yes" || tags.abandoned === "yes") return true;
+  if (tags.shop === "vacant" || tags.office === "vacant") return true;
+  if (tags.opening_hours === "closed" || tags.opening_hours === "off") {
+    return true;
+  }
+  // Ponto que existe mas ainda vai abrir. Não é lead hoje.
+  if (tags.construction || tags.proposed) return true;
+  for (const chave of Object.keys(tags)) {
+    if (chave.startsWith("disused:") || chave.startsWith("abandoned:")) {
+      return true;
+    }
+    if (chave.startsWith("was:") || chave.startsWith("removed:")) return true;
+  }
+  return false;
+}
+
 /// Igreja, escola e repartição saem antes de qualquer outra pergunta.
+/// Rede grande e ponto fechado saem junto, pelos motivos acima.
 export function ehDescartavel(tags: Record<string, string>): boolean {
   for (const chave of CHAVES_DE_TIPO) {
     const valor = tags[chave];
     if (valor && NUNCA_E_LEAD.has(`${chave}=${valor}`)) return true;
   }
+  if (ehRede(tags)) return true;
+  if (estaFechado(tags)) return true;
   return false;
 }
 
