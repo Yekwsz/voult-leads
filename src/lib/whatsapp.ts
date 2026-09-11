@@ -117,20 +117,63 @@ export function extrairTelefone(html: string): string | null {
   //  fixo no cabeçalho e o celular no rodapé, e quem para no primeiro
   //  achado leva o fixo, que é o número onde o WhatsApp não existe. Então
   //  os dois são guardados e o celular ganha, mesmo aparecendo depois.
-  const nacionais = [
-    /href=["']tel:([^"']+)["']/gi,
-    /\(?\b\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g,
-  ];
+  // ═══════════════════════════════════════════════════════════
+  //  A FÁBRICA DOS NÚMEROS ALEATÓRIOS
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Queixa dele em 11/09/2026, e é a pior que o produto já teve: "de
+  //  cem números que me mandava, vinte realmente eram de empresas. E os
+  //  outros eram números aleatórios, sem nome, sem foto de perfil".
+  //
+  //  A causa estava aqui. Havia uma expressão que varria o HTML INTEIRO
+  //  atrás de qualquer sequência de dez ou onze dígitos. Isso casa com
+  //  CNPJ, CEP colado a número, data, código de rastreio, id em
+  //  parâmetro de script, preço, e principalmente com o telefone de
+  //  QUALQUER OUTRA empresa citada na página: o contador no rodapé, a
+  //  agência que fez o site, o parceiro no banner. Nada disso é o
+  //  contato do negócio, e mandar mensagem para esses números é o que
+  //  fazia ele parecer um golpista.
+  //
+  //  Agora um número só é aceito quando ALGUÉM O MARCOU como telefone:
+  //
+  //    1. link de WhatsApp     é o próprio negócio, confiança máxima
+  //    2. href="tel:"          alguém marcou como telefone para ligar
+  //    3. texto logo depois    "WhatsApp: 51 9...", "Telefone: ..."
+  //       de palavra de contato
+  //
+  //  Número solto no meio do HTML deixa de contar. Vai reduzir a
+  //  quantidade de leads com telefone, e é esse o objetivo: vinte
+  //  números reais valem mais que cem em que oitenta não atendem.
+  const semRuido = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+
+  const candidatos: string[] = [];
+
+  // 2. Marcado como telefone de ligação.
+  for (const achado of semRuido.matchAll(/href=["']tel:([^"']+)["']/gi)) {
+    candidatos.push(achado[1]);
+  }
+
+  // 3. Escrito no texto, logo depois de uma palavra que anuncia que ali
+  //    vem um telefone. A janela é curta de propósito: quanto maior,
+  //    mais volta o problema de pegar número de outra coisa.
+  const perto =
+    /(?:whats\s?app|zap|telefone|fone|celular|contato|tel\.?|ligue)[^0-9<]{0,24}(\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4})/gi;
+  for (const achado of semRuido.matchAll(perto)) {
+    candidatos.push(achado[1]);
+  }
 
   let fixoEncontrado: string | null = null;
 
-  for (const padrao of nacionais) {
-    for (const achado of html.matchAll(padrao)) {
-      const numero = normalizarTelefone(achado[1] ?? achado[0]);
-      if (!numero) continue;
-      if (classificarTelefone(numero) === "celular") return numero;
-      fixoEncontrado ??= numero;
-    }
+  // O celular ganha do fixo mesmo aparecendo depois. Site de bairro põe o
+  // fixo no cabeçalho e o celular no rodapé, e quem para no primeiro
+  // achado leva justamente o número onde o WhatsApp não existe.
+  for (const bruto of candidatos) {
+    const numero = normalizarTelefone(bruto);
+    if (!numero) continue;
+    if (classificarTelefone(numero) === "celular") return numero;
+    fixoEncontrado ??= numero;
   }
 
   // Fixo é devolvido do mesmo jeito: ele é telefone de verdade e serve
