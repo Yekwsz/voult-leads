@@ -60,10 +60,56 @@ export function limpar(negocio: Negocio): Negocio {
     // como a Geoapify ou uma lista importada à mão, e cada porta nova é
     // uma chance de `@rsrc.php` voltar. Validar duas vezes custa nada;
     // deixar passar custa um botão que abre um perfil inexistente.
-    instagram: negocio.instagram
-      ? normalizarUsername(negocio.instagram)
-      : null,
+    instagram: instagramConfiavel(negocio),
   };
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O @ DE OUTRA EMPRESA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Visto na lista dele em 11/09/2026, consultando o banco:
+///
+///    iPhoneVendasX              -> @davo.cucas
+///    Leon Negócios Imobiliários -> @redeagafarma
+///    Princípes Hair             -> @lojascoprobel
+///
+///  É o mesmo defeito do telefone: o @ vinha raspado de qualquer lugar
+///  da página, e página de negócio local costuma citar parceiro,
+///  fornecedor, a agência que fez o site, ou o perfil do shopping.
+///
+///  Mandar DM para esses é pior que não mandar: chega em outra empresa,
+///  que não faz ideia do que se trata.
+///
+///  A regra agora é de parentesco. O @ fica se tiver relação com o NOME
+///  do negócio ou com o DOMÍNIO do site dele. Os três acima não têm
+///  relação com nenhum dos dois, e somem.
+///
+///  ═══ O QUE ISSO CUSTA ═══
+///
+///  Perde-se o @ legítimo que não parece com o nome, como
+///  "@aabbfloripa" para "Associação Atlética Banco do Brasil". É troca
+///  consciente: um @ perdido custa um lead, um @ errado custa uma
+///  mensagem para um estranho e a reputação dele.
+function instagramConfiavel(negocio: Negocio): string | null {
+  const usuario = negocio.instagram
+    ? normalizarUsername(negocio.instagram)
+    : null;
+  if (!usuario) return null;
+
+  if (instagramCombinaComNome(usuario, negocio.nome)) return usuario;
+
+  // O domínio do site é a segunda prova de parentesco, e pega a marca
+  // que não repete o nome social: site "davocucas.com.br" com @
+  // "davo.cucas" é a mesma gente.
+  if (negocio.site) {
+    const dominio = /^(?:https?:\/\/)?(?:www\.)?([^/.]+)/i.exec(
+      negocio.site,
+    )?.[1];
+    if (dominio && instagramCombinaComNome(usuario, dominio)) return usuario;
+  }
+
+  return null;
 }
 
 /// ══════════════════════════════════════════════════════════════
