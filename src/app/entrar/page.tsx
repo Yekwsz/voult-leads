@@ -251,6 +251,15 @@ export default function Entrar() {
             {cadastrando ? "Entrar" : "Criar conta"}
           </button>
         </p>
+
+        <p className="mt-6 text-center text-xs text-ink-3">
+          <a
+            href="/privacidade"
+            className="-my-2 inline-block py-2 underline underline-offset-2 transition hover:text-ink-2"
+          >
+            Política de Privacidade
+          </a>
+        </p>
       </motion.div>
     </div>
   );
