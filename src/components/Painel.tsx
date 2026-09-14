@@ -42,9 +42,11 @@ import type {
   Diagnostico,
   Lead,
   Negocio,
+  OrigemTelefone,
   RegistroHistorico,
   StatusCanal,
 } from "@/lib/tipos";
+import { melhorTelefone } from "@/lib/whatsapp";
 
 const VISTAS = [
   "dashboard",
@@ -535,6 +537,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           instagram: string | null;
           email: string | null;
           telefone: string | null;
+          telefoneOrigem: OrigemTelefone | null;
         };
         const porId = new Map<string, Item>(
           (dados.itens as Item[]).map((it) => [it.diagnostico.placeId, it]),
@@ -550,9 +553,13 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             ...l.negocio,
             instagram: item.instagram ?? l.negocio.instagram,
             email: item.email ?? l.negocio.email,
-            // O da fonte manda: veio catalogado. O do site é resgate para
-            // quem a fonte trouxe sem número nenhum.
-            telefone: l.negocio.telefone ?? item.telefone,
+            // Ganha o número de origem mais forte. O link de WhatsApp que a
+            // empresa pôs no site substitui o número que alguém pôs no mapa,
+            // e um fixo nunca substitui um celular.
+            ...melhorTelefone(l.negocio, {
+              telefone: item.telefone,
+              telefoneOrigem: item.telefoneOrigem,
+            }),
           };
           return {
             ...l,
@@ -572,7 +579,13 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             return (
               (!l.negocio.instagram && item.instagram) ||
               (!l.negocio.email && item.email) ||
-              (!l.negocio.telefone && item.telefone)
+              (!l.negocio.telefone && item.telefone) ||
+              (item.telefone &&
+                item.telefone !== l.negocio.telefone &&
+                melhorTelefone(l.negocio, {
+                  telefone: item.telefone,
+                  telefoneOrigem: item.telefoneOrigem,
+                }).telefone === item.telefone)
             );
           })
           .map(comAchados);
@@ -1114,6 +1127,13 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                         lead={lead}
                         onProspectar={(canal) =>
                           setProspectando({ lead, canal })
+                        }
+                        onNumeroVazio={() =>
+                          marcarCanal(
+                            lead.negocio.placeId,
+                            "whatsapp",
+                            "numero_vazio",
+                          )
                         }
                       />
                     ))}

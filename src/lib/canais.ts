@@ -112,6 +112,22 @@ export function pontuar(lead: Lead): number {
 
   if (!lead.negocio.site) pontos += 4;
   if (lead.canais.whatsapp) pontos += 3;
+
+  // ═══════════════════════════════════════════════════════════
+  //  NÚMERO QUE A EMPRESA PUBLICOU VEM ANTES DO QUE ALGUÉM CADASTROU
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Queixa dele em 14/09/2026: a maioria dos WhatsApps abertos não tinha
+  //  nome, foto nem descrição. Medido no banco no mesmo dia, 158 dos 182
+  //  abordados eram de empresas sem site, com o número vindo só do mapa.
+  //  O número que a própria empresa publicou como WhatsApp sobe; o que
+  //  ele já abriu e achou vazio vai para o fim.
+  if (lead.canais.whatsapp) {
+    const origem = lead.negocio.telefoneOrigem;
+    if (origem === "whatsapp_site" || origem === "whatsapp_mapa") pontos += 5;
+    else if (origem === "site") pontos += 2;
+    if (lead.canais.whatsapp.status === "numero_vazio") pontos -= 20;
+  }
   if (lead.canais.instagram) pontos += 1;
   if (lead.canais.email) pontos += 1;
 

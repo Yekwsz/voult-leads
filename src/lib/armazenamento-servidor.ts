@@ -50,7 +50,7 @@ const CAMPOS_PERFIL = `
 const CAMPOS_LEAD = `
   id, negocio_id, anotacao, criado_em,
   negocios ( id, place_id, fonte, nome, endereco, cidade, uf, telefone,
-             site, instagram, email, nota, total_avaliacoes, categoria ),
+             telefone_origem, site, instagram, email, nota, total_avaliacoes, categoria ),
   canais_lead ( canal, identificador, status, contatado_em )
 `;
 

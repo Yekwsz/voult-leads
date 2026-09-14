@@ -146,7 +146,7 @@ export function Resumo({ leads, historico }: Props) {
                 <div className="relative mt-4">
                   <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.07]">
                     <div
-                      className="h-full rounded-full bg-accent/70"
+                      className="barra-cresce h-full rounded-full bg-accent/70"
                       style={{ width: `${proporcao}%` }}
                     />
                   </div>
@@ -193,20 +193,35 @@ export function Resumo({ leads, historico }: Props) {
 
             Agora a fileira estica as colunas, e a barra ocupa o espaço
             que sobra acima do rótulo. */}
+        {/* O número aparecia pelo `title` do navegador, que só mostra depois
+            de quase um segundo parado em cima. Agora a etiqueta é nossa e
+            aparece na hora, inclusive ao focar pelo teclado. */}
         <div className="mt-6 flex h-28 items-stretch gap-1.5">
-          {ritmo.map(({ chave, rotulo, quantos }) => (
-            <div key={chave} className="flex flex-1 flex-col items-center gap-2">
+          {ritmo.map(({ chave, rotulo, quantos }, i) => (
+            <div
+              key={chave}
+              tabIndex={0}
+              aria-label={`Dia ${rotulo}: ${quantos} ${quantos === 1 ? "contato" : "contatos"}`}
+              className="group relative flex flex-1 flex-col items-center gap-2 outline-none"
+            >
+              <span
+                role="tooltip"
+                className="tabular pointer-events-none absolute -top-8 left-1/2 z-10 -translate-x-1/2 rounded-md bg-graphite px-2 py-1 text-xs whitespace-nowrap text-off opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
+              >
+                {quantos} {quantos === 1 ? "contato" : "contatos"}
+              </span>
               <div className="flex min-h-0 w-full flex-1 items-end">
                 <div
-                  className={`w-full rounded-t-sm transition-[height] duration-500 ${
+                  className={`barra-sobe w-full rounded-t-sm transition-[height,background-color] duration-500 group-hover:bg-accent ${
                     quantos > 0 ? "bg-accent/80" : "bg-white/[0.05]"
                   }`}
                   style={{
                     // Dia vazio mantém um traço mínimo: sumir por completo
                     // deixaria o gráfico com buraco em vez de zero.
                     height: quantos > 0 ? `${(quantos / pico) * 100}%` : "3px",
+                    // Uma depois da outra, da esquerda para a direita.
+                    animationDelay: `${i * 35}ms`,
                   }}
-                  title={`Dia ${rotulo}: ${quantos}`}
                 />
               </div>
               <span className="tabular text-[0.625rem] text-ink-3">

@@ -1,8 +1,8 @@
 import { lookup } from "node:dns/promises";
 import { extrairEmail } from "./email";
-import { extrairTelefone } from "./whatsapp";
+import { extrairTelefoneComOrigem } from "./whatsapp";
 import { extrairInstagram } from "./instagram";
-import type { Diagnostico } from "./tipos";
+import type { Diagnostico, OrigemTelefone } from "./tipos";
 
 const TIMEOUT_MS = 12_000;
 const MAX_REDIRECTS = 4;
@@ -133,6 +133,7 @@ export type ResultadoDiagnostico = {
   email: string | null;
   /// Telefone publicado no site, quando a fonte da busca nao trouxe um.
   telefone: string | null;
+  telefoneOrigem: OrigemTelefone | null;
 };
 
 export async function diagnosticarSite(
@@ -158,6 +159,7 @@ export async function diagnosticarSite(
       instagram: null,
       email: null,
       telefone: null,
+      telefoneOrigem: null,
     };
 
   const controller = new AbortController();
@@ -189,7 +191,10 @@ export async function diagnosticarSite(
       },
       instagram: resposta.ok ? extrairInstagram(html) : null,
       email: resposta.ok ? extrairEmail(html) : null,
-      telefone: resposta.ok ? extrairTelefone(html) : null,
+      ...(() => {
+        const achado = resposta.ok ? extrairTelefoneComOrigem(html) : null;
+        return { telefone: achado?.numero ?? null, telefoneOrigem: achado?.origem ?? null };
+      })(),
     };
   } catch (e) {
     let motivo = "Não respondeu";
@@ -211,6 +216,7 @@ export async function diagnosticarSite(
       instagram: null,
       email: null,
       telefone: null,
+      telefoneOrigem: null,
     };
   } finally {
     clearTimeout(timer);

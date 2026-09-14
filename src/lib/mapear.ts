@@ -8,6 +8,7 @@ import type {
   Diagnostico,
   Lead,
   Negocio,
+  OrigemTelefone,
   RegistroHistorico,
   StatusCanal,
   TamanhoTexto,
@@ -34,6 +35,7 @@ export type LinhaNegocio = {
   cidade: string;
   uf: string;
   telefone: string | null;
+  telefone_origem?: string | null;
   site: string | null;
   instagram: string | null;
   email: string | null;
@@ -110,6 +112,7 @@ export function paraNegocio(linha: LinhaNegocio): Negocio {
     cidade: linha.cidade,
     uf: linha.uf,
     telefone: linha.telefone,
+    telefoneOrigem: (linha.telefone_origem as OrigemTelefone | null | undefined) ?? null,
     site: linha.site,
     instagram: linha.instagram,
     email: linha.email,
@@ -265,6 +268,7 @@ export function negocioParaEntrada(negocio: Negocio, fonte: string) {
     cidade: negocio.cidade,
     uf: negocio.uf,
     telefone: negocio.telefone,
+    telefone_origem: negocio.telefone ? (negocio.telefoneOrigem ?? null) : null,
     site: negocio.site,
     instagram: negocio.instagram,
     email: negocio.email,
@@ -304,6 +308,7 @@ export function diagnosticoParaEntrada(
   instagram: string | null,
   email: string | null,
   telefone: string | null,
+  telefoneOrigem: OrigemTelefone | null = null,
 ) {
   return {
     place_id: diagnostico.placeId,
@@ -318,5 +323,6 @@ export function diagnosticoParaEntrada(
     instagram,
     email,
     telefone,
+    telefone_origem: telefone ? telefoneOrigem : null,
   };
 }

@@ -16,6 +16,7 @@ import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import {
   classificarTelefone,
+  melhorTelefone,
   normalizarTelefone,
   ufDoTelefone,
 } from "@/lib/whatsapp";
@@ -30,7 +31,7 @@ import { buscarNegociosGeoapify } from "@/lib/geoapify";
 import { selecionar } from "@/lib/qualidade";
 import { varrer } from "@/lib/varredura";
 import type { Tarefa } from "@/lib/varredura";
-import type { Lead, Negocio } from "@/lib/tipos";
+import type { Lead, Negocio, OrigemTelefone } from "@/lib/tipos";
 
 export const maxDuration = 60;
 
@@ -336,7 +337,7 @@ async function lerDoCache(
     const { data, error } = await supabase
       .from("negocios")
       .select(
-        "place_id, nome, endereco, cidade, uf, telefone, site, instagram, email, categoria",
+        "place_id, nome, endereco, cidade, uf, telefone, telefone_origem, site, instagram, email, categoria",
       )
       .eq("uf", uf)
       .eq("cidade", cidade)
@@ -351,6 +352,7 @@ async function lerDoCache(
       cidade: n.cidade,
       uf: n.uf,
       telefone: n.telefone,
+      telefoneOrigem: n.telefone_origem,
       site: n.site,
       instagram: n.instagram,
       email: n.email,
@@ -372,6 +374,7 @@ type LinhaCacheNegocio = {
   cidade: string;
   uf: string;
   telefone: string | null;
+  telefone_origem: OrigemTelefone | null;
   site: string | null;
   instagram: string | null;
   email: string | null;
@@ -445,7 +448,11 @@ async function resgatarContatoNoSite(
 
       porPlaceId.set(item.diagnostico.placeId, {
         ...atual,
-        telefone: atual.telefone ?? telefoneDoSite,
+        // O link de WhatsApp da própria empresa substitui o número do mapa.
+        ...melhorTelefone(atual, {
+          telefone: telefoneDoSite,
+          telefoneOrigem: telefoneDoSite ? item.telefoneOrigem : null,
+        }),
         instagram: atual.instagram ?? item.instagram,
         email: atual.email ?? item.email,
       });
@@ -520,7 +527,7 @@ function chaveIdentidade(negocio: Negocio): string {
 function juntar(a: Negocio, b: Negocio): Negocio {
   return {
     ...a,
-    telefone: a.telefone ?? b.telefone,
+    ...melhorTelefone(a, b),
     site: a.site ?? b.site,
     instagram: a.instagram ?? b.instagram,
     email: a.email ?? b.email,

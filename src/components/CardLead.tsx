@@ -3,7 +3,12 @@
 import { canaisDisponiveis } from "@/lib/canais";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
 import { segmentoEmPortugues } from "@/lib/segmentos";
-import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
+import {
+  CANAL_LABEL,
+  ORIGEM_TELEFONE_LABEL,
+  STATUS_LABEL,
+  telefoneConfirmado,
+} from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
 import {
   classificarTelefone,
@@ -14,9 +19,11 @@ import {
 type Props = {
   lead: Lead;
   onProspectar: (canal: CanalId) => void;
+  /// Abriu o WhatsApp e o número não tinha nome, foto nem descrição.
+  onNumeroVazio?: () => void;
 };
 
-export function CardLead({ lead, onProspectar }: Props) {
+export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
   const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
   const canais = canaisDisponiveis(lead);
   const tempo = lead.diagnostico?.tempoCarregamentoMs;
@@ -82,6 +89,39 @@ export function CardLead({ lead, onProspectar }: Props) {
                   empresa está em {lead.negocio.uf}. Confira antes de enviar.
                 </dd>
               )}
+            </div>
+          )}
+          {/* De onde o número saiu. O que a empresa publicou como WhatsApp
+              atende; o que alguém cadastrou no mapa pode ser de uma pessoa,
+              antigo, ou de outra coisa, e é esse que chega sem foto e sem
+              nome. */}
+          {lead.canais.whatsapp && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span
+                className={
+                  telefoneConfirmado(lead.negocio.telefoneOrigem)
+                    ? "text-ok"
+                    : lead.negocio.telefoneOrigem === "site"
+                      ? "text-ink-2"
+                      : "text-warn"
+                }
+              >
+                {lead.negocio.telefoneOrigem
+                  ? ORIGEM_TELEFONE_LABEL[lead.negocio.telefoneOrigem]
+                  : "Origem do número não registrada"}
+              </span>
+              {onNumeroVazio &&
+                lead.canais.whatsapp.status !== "numero_vazio" &&
+                lead.canais.whatsapp.status !== "respondeu" &&
+                lead.canais.whatsapp.status !== "em_negociacao" &&
+                lead.canais.whatsapp.status !== "fechou" && (
+                  <button
+                    onClick={onNumeroVazio}
+                    className="-my-1 py-1 text-ink-3 underline underline-offset-2 transition hover:text-off"
+                  >
+                    Número sem perfil
+                  </button>
+                )}
             </div>
           )}
           {/* Telefone fixo aparece, e aparece dizendo o que é. Ele deixou de

@@ -614,3 +614,24 @@ html[data-movimento="reduzido"] .voult-halo {
   content: "...";
   animation: voultPontos 1.6s steps(1, end) infinite;
 }
+
+/* ── Barras do resumo nascendo ao abrir o painel ─────────────────
+   Crescem a partir da base, em vez de aparecerem prontas. Com
+   "reduzir movimento" ligado na conta, a regra de cima corta a
+   duração e elas surgem inteiras. */
+@keyframes barraSobe {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes barraCresce {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.barra-sobe {
+  transform-origin: bottom;
+  animation: barraSobe 700ms var(--ease-glass) both;
+}
+.barra-cresce {
+  transform-origin: left;
+  animation: barraCresce 900ms var(--ease-glass) 150ms both;
+}

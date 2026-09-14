@@ -3,7 +3,7 @@ import {
   normalizarUsername,
 } from "./instagram";
 import type { AlvoBusca, Negocio } from "./tipos";
-import { classificarTelefone, ufDoTelefone } from "./whatsapp";
+import { classificarTelefone, melhorTelefone, ufDoTelefone } from "./whatsapp";
 
 /// ══════════════════════════════════════════════════════════════
 ///  DESCOBRIR MUITO, ENTREGAR SÓ O QUE PRESTA
@@ -272,7 +272,7 @@ export function selecionar(negocios: Negocio[], alvo: AlvoBusca): Avaliacao[] {
     for (const anterior of anteriores) {
       atual = {
         ...anterior,
-        telefone: anterior.telefone ?? atual.telefone,
+        ...melhorTelefone(anterior, atual),
         instagram: anterior.instagram ?? atual.instagram,
         email: anterior.email ?? atual.email,
         site: anterior.site ?? atual.site,

@@ -1,7 +1,7 @@
 import { emailDe } from "./email";
 import { UFS } from "./estados";
 import { normalizarUsername } from "./instagram";
-import type { Negocio } from "./tipos";
+import type { Negocio, OrigemTelefone } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  FONTE GRATUITA: OPENSTREETMAP
@@ -331,6 +331,14 @@ export function telefoneDe(tags: Record<string, string>): string | null {
   return bruto ? bruto.split(";")[0].trim() || null : null;
 }
 
+/// De qual campo do cadastro saiu o número que `telefoneDe` escolheu.
+export function origemTelefoneDe(tags: Record<string, string>): OrigemTelefone | null {
+  if (tags["contact:whatsapp"] ?? tags.whatsapp) return "whatsapp_mapa";
+  if (tags["contact:mobile"] ?? tags.mobile) return "celular_mapa";
+  if (tags["contact:phone"] ?? tags.phone) return "mapa";
+  return null;
+}
+
 export function siteDe(tags: Record<string, string>): string | null {
   const bruto = tags["contact:website"] ?? tags.website;
   if (!bruto) return null;
@@ -542,6 +550,7 @@ export async function buscarNegociosOSM(
       cidade: local.cidade,
       uf: local.uf,
       telefone: telefoneDe(tags),
+      telefoneOrigem: origemTelefoneDe(tags),
       site: siteDe(tags),
       instagram: instagramDe(tags),
       email: emailDe(tags),

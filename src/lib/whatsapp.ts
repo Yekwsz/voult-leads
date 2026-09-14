@@ -1,3 +1,5 @@
+import type { OrigemTelefone } from "./tipos";
+
 /// ══════════════════════════════════════════════════════════════
 ///  DDDs QUE EXISTEM DE VERDADE
 /// ══════════════════════════════════════════════════════════════
@@ -96,6 +98,14 @@ export function normalizarTelefone(bruto: string | null): string | null {
 ///    texto solto                último caso: pode ser o telefone do
 ///                               contador no rodapé, então vem por último
 export function extrairTelefone(html: string): string | null {
+  return extrairTelefoneComOrigem(html)?.numero ?? null;
+}
+
+/// O mesmo que `extrairTelefone`, dizendo também como o número apareceu no
+/// site: como link de WhatsApp ou como telefone marcado para ligar.
+export function extrairTelefoneComOrigem(
+  html: string,
+): { numero: string; origem: OrigemTelefone } | null {
   // Link de WhatsApp: o número SEMPRE vem com código de país, sem o "+".
   // Por isso ele é tratado à parte e exige começar em 55. Sem essa regra,
   // um `wa.me/31612345678` (Holanda) seria lido como DDD 31, Belo
@@ -108,7 +118,7 @@ export function extrairTelefone(html: string): string | null {
     const digitos = achado[1].replace(/\D/g, "");
     if (!digitos.startsWith("55")) continue;
     const numero = normalizarTelefone(`+${digitos}`);
-    if (numero) return numero;
+    if (numero) return { numero, origem: "whatsapp_site" };
   }
 
   // Link de ligação e telefone escrito no texto vêm em formato nacional.
@@ -172,14 +182,60 @@ export function extrairTelefone(html: string): string | null {
   for (const bruto of candidatos) {
     const numero = normalizarTelefone(bruto);
     if (!numero) continue;
-    if (classificarTelefone(numero) === "celular") return numero;
+    if (classificarTelefone(numero) === "celular") return { numero, origem: "site" };
     fixoEncontrado ??= numero;
   }
 
   // Fixo é devolvido do mesmo jeito: ele é telefone de verdade e serve
   // para ligar. Quem decide que ele não vira botão de WhatsApp é
   // `montarCanais`, olhando a classificação.
-  return fixoEncontrado;
+  return fixoEncontrado ? { numero: fixoEncontrado, origem: "site" } : null;
+}
+
+/// Quanto a própria empresa se comprometeu com o número. Tem de bater com
+/// `peso_origem_telefone` no banco, que aplica a mesma regra ao gravar.
+export function pesoOrigem(origem: OrigemTelefone | null | undefined): number {
+  switch (origem) {
+    case "whatsapp_site":
+      return 5;
+    case "whatsapp_mapa":
+      return 4;
+    case "site":
+      return 3;
+    case "celular_mapa":
+      return 2;
+    case "mapa":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+type ComTelefone = { telefone: string | null; telefoneOrigem?: OrigemTelefone | null };
+
+/// ══════════════════════════════════════════════════════════════
+///  QUAL TELEFONE FICA QUANDO DUAS FONTES TRAZEM UM CADA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Antes ficava o primeiro que chegou. O mapa chega primeiro, então o
+///  link de WhatsApp que a empresa pôs no site era jogado fora sempre que
+///  alguém tinha cadastrado qualquer número no mapa.
+///
+///  Agora ganha a origem de maior peso, com uma trava: um fixo nunca
+///  substitui um celular, porque isso tiraria o WhatsApp do lead.
+export function melhorTelefone(a: ComTelefone, b: ComTelefone): ComTelefone {
+  if (!a.telefone) return { telefone: b.telefone, telefoneOrigem: b.telefoneOrigem ?? null };
+  if (!b.telefone) return { telefone: a.telefone, telefoneOrigem: a.telefoneOrigem ?? null };
+
+  const celA = classificarTelefone(a.telefone) === "celular";
+  const celB = classificarTelefone(b.telefone) === "celular";
+  if (celA !== celB) {
+    const cel = celA ? a : b;
+    return { telefone: cel.telefone, telefoneOrigem: cel.telefoneOrigem ?? null };
+  }
+
+  const vence = pesoOrigem(b.telefoneOrigem) > pesoOrigem(a.telefoneOrigem) ? b : a;
+  return { telefone: vence.telefone, telefoneOrigem: vence.telefoneOrigem ?? null };
 }
 
 /// Estado a que o DDD pertence, ou null se o número não for válido. A tela

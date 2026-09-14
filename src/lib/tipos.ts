@@ -25,7 +25,10 @@ export type StatusCanal =
   | "respondeu"
   | "em_negociacao"
   | "fechou"
-  | "perdeu";
+  | "perdeu"
+  /// Abriu o WhatsApp e o número não tinha nome, foto nem descrição. É um
+  /// resultado com nome próprio para poder ser contado por origem.
+  | "numero_vazio";
 
 export const STATUS_LABEL: Record<StatusCanal, string> = {
   nao_contatado: "Não contatado",
@@ -34,6 +37,7 @@ export const STATUS_LABEL: Record<StatusCanal, string> = {
   em_negociacao: "Em negociação",
   fechou: "Fechou",
   perdeu: "Perdeu",
+  numero_vazio: "Número sem perfil",
 };
 
 export const STATUS_ORDEM: StatusCanal[] = [
@@ -43,7 +47,40 @@ export const STATUS_ORDEM: StatusCanal[] = [
   "em_negociacao",
   "fechou",
   "perdeu",
+  "numero_vazio",
 ];
+
+/// ══════════════════════════════════════════════════════════════
+///  DE ONDE VEIO O TELEFONE
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido em 14/09/2026: dos 182 WhatsApps abordados, 158 eram de
+///  empresas sem site, com o número vindo só do cadastro no mapa. Eram
+///  esses que chegavam sem nome, sem foto e sem descrição.
+///
+///  A origem diz quanto a própria empresa se comprometeu com o número. O
+///  peso de cada uma está em `pesoOrigem`, em src/lib/whatsapp.ts.
+export type OrigemTelefone =
+  | "whatsapp_site"
+  | "whatsapp_mapa"
+  | "site"
+  | "celular_mapa"
+  | "mapa";
+
+/// Número que a própria empresa publicou como WhatsApp. Os outros são
+/// telefones que alguém cadastrou, e podem ser de uma pessoa, antigos ou
+/// de outra coisa.
+export function telefoneConfirmado(origem: OrigemTelefone | null | undefined): boolean {
+  return origem === "whatsapp_site" || origem === "whatsapp_mapa";
+}
+
+export const ORIGEM_TELEFONE_LABEL: Record<OrigemTelefone, string> = {
+  whatsapp_site: "WhatsApp publicado no site da empresa",
+  whatsapp_mapa: "WhatsApp informado no cadastro da empresa",
+  site: "Telefone publicado no site da empresa",
+  celular_mapa: "Celular do cadastro no mapa, sem confirmação",
+  mapa: "Telefone do cadastro no mapa, sem confirmação",
+};
 
 export type EstadoCanal = {
   status: StatusCanal;
@@ -66,6 +103,9 @@ export type Negocio = {
   cidade: string;
   uf: string;
   telefone: string | null;
+  /// De onde o telefone saiu. Ausente nos negócios gravados antes de
+  /// 14/09/2026, quando a origem ainda não era registrada.
+  telefoneOrigem?: OrigemTelefone | null;
   site: string | null;
   /// Extraído do site do próprio negócio. Nenhuma API do Instagram
   /// permite procurar perfil de terceiro — ver src/lib/instagram.ts.

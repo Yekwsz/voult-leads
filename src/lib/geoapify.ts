@@ -4,6 +4,7 @@ import {
   CidadeNaoEncontrada,
   instagramDe,
   mesmoNome,
+  origemTelefoneDe,
   siteDe,
   telefoneDe,
 } from "./osm";
@@ -295,6 +296,7 @@ export async function buscarNegociosGeoapify(
       cidade: p.city ?? local.cidade,
       uf: p.state_code ?? local.uf,
       telefone: telefoneDe(raw),
+      telefoneOrigem: origemTelefoneDe(raw),
       site: siteDe(raw),
       instagram: instagramDe(raw),
       email: emailDe(raw),

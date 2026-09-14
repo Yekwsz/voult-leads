@@ -6,7 +6,7 @@ import { diagnosticoParaEntrada, paraDiagnostico } from "@/lib/mapear";
 import type { LinhaDiagnostico } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
-import type { Diagnostico } from "@/lib/tipos";
+import type { Diagnostico, OrigemTelefone } from "@/lib/tipos";
 
 export const maxDuration = 60;
 
@@ -32,6 +32,7 @@ export type ItemDiagnostico = {
   /// O telefone publicado no site, para os leads que a fonte da busca
   /// trouxe sem número. Ver `extrairTelefone` em src/lib/whatsapp.ts.
   telefone: string | null;
+  telefoneOrigem: OrigemTelefone | null;
 };
 
 /// Trinta dias é o prazo do brief. Site de negócio local muda pouco, e
@@ -54,7 +55,7 @@ async function lerDiagnosticosRecentes(
 
     const { data: negocios } = await supabase
       .from("negocios")
-      .select("id, place_id, instagram, email, telefone")
+      .select("id, place_id, instagram, email, telefone, telefone_origem")
       .in("place_id", placeIds);
 
     const linhas = (negocios ?? []) as {
@@ -63,6 +64,7 @@ async function lerDiagnosticosRecentes(
       instagram: string | null;
       email: string | null;
       telefone: string | null;
+      telefone_origem: OrigemTelefone | null;
     }[];
     if (linhas.length === 0) return guardados;
 
@@ -94,6 +96,7 @@ async function lerDiagnosticosRecentes(
         instagram: negocio.instagram,
         email: negocio.email,
         telefone: negocio.telefone,
+        telefoneOrigem: negocio.telefone_origem,
       });
     }
   } catch (e) {
@@ -186,6 +189,7 @@ export async function POST(request: Request) {
           item.instagram,
           item.email,
           item.telefone,
+          item.telefoneOrigem,
         ),
       ),
     });
