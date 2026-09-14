@@ -65,9 +65,9 @@ const ABERTURAS = [
 ];
 
 const FECHAMENTOS = [
-  "Feche perguntando se faz sentido conversar sobre isso.",
+  "Feche perguntando se faz sentido para eles, sem pedir reunião.",
   "Feche oferecendo um diagnóstico rápido e sem custo, e pergunte se eles têm interesse.",
-  "Feche perguntando se pode mostrar como ficaria para o caso deles.",
+  "Feche dizendo que dá para mostrar num diagnóstico sem custo como ficaria para o caso deles, e pergunte se querem.",
   "Feche dizendo que fica à espera de uma resposta, sem pressionar.",
 ];
 
@@ -88,6 +88,13 @@ function periodoDoDia(): string {
   return "Boa noite";
 }
 
+/// O nome pelo qual o lugar é chamado: a parte antes de " - ", " | " ou
+/// " – ", quando essa parte não fica curta demais para identificar o lugar.
+export function nomeCurto(nome: string): string {
+  const primeiro = nome.split(/\s+[-–—|]\s+/)[0]?.trim() ?? nome;
+  return primeiro.length >= 3 ? primeiro : nome.trim();
+}
+
 /// O que se sabe de verdade sobre o negócio, em frases que a IA não tem
 /// como interpretar errado.
 export function fatosDoNegocio(
@@ -97,7 +104,9 @@ export function fatosDoNegocio(
   const fatos: string[] = [];
   const segmento = segmentoEmPortugues(negocio.categoria);
 
-  fatos.push(`Nome do negócio: ${negocio.nome}`);
+  // "Bem Bonita - Moda e Beleza" vira "Bem Bonita": é como as pessoas chamam
+  // o lugar, e o hífen com espaços lê como travessão dentro da mensagem.
+  fatos.push(`Nome do negócio: ${nomeCurto(negocio.nome)}`);
   if (segmento) fatos.push(`Ramo: ${segmento}`);
   if (negocio.cidade) fatos.push(`Cidade: ${negocio.cidade}`);
 
@@ -161,6 +170,10 @@ REGRAS QUE NÃO PODEM SER QUEBRADAS
 5. Nunca use: "prezado", "solução", "alavancar", "impulsionar", "presença digital robusta", "como posso ajudar", "espero que esteja bem".
 6. Escreva o nome do negócio exatamente como está nos fatos, no máximo uma vez.
 7. Entre 60 e 110 palavras, em 2 ou 3 parágrafos curtos.
+10. Nunca peça reunião, ligação, horário ou visita. O convite é sempre para um diagnóstico rápido e sem custo, ou para a pessoa responder se tem interesse.
+11. Sem parênteses. Escreva o @ do Instagram solto na frase.
+12. Não comece a mensagem chamando o negócio pelo nome, como se fosse uma pessoa. O nome aparece dentro de uma frase.
+13. Frases naturais, como uma pessoa escreveria. Nunca "notei que não encontrei"; prefira "procurei e não achei um site de vocês".
 8. Diga em algum momento "Sou o ${remetente.nome}, responsável pela ${remetente.empresa}" ou uma variação natural disso.
 ${incluirLink ? `9. Cite uma vez o site www.voult.net.br como lugar para ver como a ${remetente.empresa} trabalha.` : "9. Não coloque link nenhum."}
 
@@ -187,6 +200,8 @@ export function limparMensagem(bruto: string): string | null {
     .trim();
 
   if (/R\$|\breais\b|desconto|\bpreço\b|\bvalor(es)?\b/i.test(texto)) return null;
+  if (/marcar (um|uma)? ?(horário|reunião|call|ligação|visita)|\breunião\b/i.test(texto)) return null;
+  texto = texto.replace(/\s*\((@[\w.]+)\)/g, " $1");
   if (texto.length < 120) return null;
   if (texto.length > 1400) texto = texto.slice(0, 1400);
   return texto;
