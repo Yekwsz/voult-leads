@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { linkEmail } from "@/lib/email";
 import { linkPerfil } from "@/lib/instagram";
 import {
@@ -62,6 +62,78 @@ export function ModalContato({
     renderizarAssunto(lead, sugerido, contexto),
   );
   const [copiado, setCopiado] = useState(false);
+
+  /// ══════════════════════════════════════════════════════════════
+  ///  A MENSAGEM ESCRITA PARA ESTE LUGAR
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Pedido de 14/09/2026: cada lugar com uma mensagem diferente, e não o
+  ///  modelo com o nome trocado. O modelo aparece na hora e a IA escreve
+  ///  por cima quando responde. Se ela falhar, o modelo fica, e a tela diz
+  ///  por quê.
+  ///
+  ///  A IA nunca apaga o que ele digitou. Se ele mexeu no texto enquanto
+  ///  ela escrevia, a resposta dela é descartada. É o mesmo cuidado que
+  ///  resolveu o texto revisado à mão que sumia quando o lead mudava.
+  type EstadoIa = "escrevendo" | "pronta" | "falhou" | "indisponivel";
+  const [estadoIa, setEstadoIa] = useState<EstadoIa>(
+    lead.id ? "escrevendo" : "indisponivel",
+  );
+  const [avisoIa, setAvisoIa] = useState<string | null>(
+    lead.id ? null : "Lead de demonstração, então a mensagem usa o modelo.",
+  );
+  const [versao, setVersao] = useState(0);
+  const editadoRef = useRef(false);
+
+  useEffect(() => {
+    if (!lead.id) return;
+    let cancelado = false;
+    const controle = new AbortController();
+
+    fetch("/api/mensagem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        placeId: lead.negocio.placeId,
+        canal,
+        remetente: remetente || undefined,
+        empresa: empresa || undefined,
+      }),
+      signal: controle.signal,
+    })
+      .then(async (resposta) => {
+        const dados = (await resposta.json().catch(() => ({}))) as {
+          texto?: string;
+          erro?: string;
+        };
+        if (cancelado) return;
+        if (resposta.ok && dados.texto) {
+          if (!editadoRef.current) setTexto(dados.texto);
+          setEstadoIa("pronta");
+          setAvisoIa(null);
+        } else {
+          setEstadoIa("falhou");
+          setAvisoIa(dados.erro ?? "A IA não respondeu. A mensagem usa o modelo.");
+        }
+      })
+      .catch(() => {
+        if (cancelado) return;
+        setEstadoIa("falhou");
+        setAvisoIa("A IA não respondeu. A mensagem usa o modelo.");
+      });
+
+    return () => {
+      cancelado = true;
+      controle.abort();
+    };
+  }, [lead.id, lead.negocio.placeId, canal, remetente, empresa, versao]);
+
+  function escreverOutraVersao() {
+    editadoRef.current = false;
+    setEstadoIa("escrevendo");
+    setAvisoIa(null);
+    setVersao((v) => v + 1);
+  }
 
   /// ══════════════════════════════════════════════════════════════
   ///  TROCAR DE MODELO REESCREVE O TEXTO, E SÓ ISSO
@@ -229,12 +301,36 @@ export function ModalContato({
             </>
           )}
 
-          <p className="text-label mb-2 text-ink-3 uppercase">
-            Revise a mensagem antes de enviar
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-label text-ink-3 uppercase">
+              Revise a mensagem antes de enviar
+            </p>
+            {lead.id && (
+              <button
+                onClick={escreverOutraVersao}
+                disabled={estadoIa === "escrevendo"}
+                className="-my-1 py-1 text-xs text-accent-lit underline underline-offset-2 transition hover:text-accent disabled:cursor-wait disabled:text-ink-3 disabled:no-underline"
+              >
+                {estadoIa === "escrevendo" ? "Escrevendo..." : "Escrever outra versão"}
+              </button>
+            )}
+          </div>
+          <p
+            className={`mb-2 text-xs ${estadoIa === "pronta" ? "text-ok" : "text-ink-3"}`}
+            aria-live="polite"
+          >
+            {estadoIa === "escrevendo"
+              ? `Escrevendo uma mensagem só para ${lead.negocio.nome}...`
+              : estadoIa === "pronta"
+                ? "Mensagem escrita para este lugar, com o que foi conferido sobre ele."
+                : avisoIa}
           </p>
           <textarea
             value={texto}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => {
+              editadoRef.current = true;
+              setTexto(e.target.value);
+            }}
             rows={11}
             className="campo w-full resize-y leading-relaxed"
           />
@@ -271,16 +367,26 @@ export function ModalContato({
               href={destino}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={
-                canal === "whatsapp"
-                  ? () => onContatado(canal)
-                  : copiarECaminhar
-              }
-              className="block w-full rounded-btn bg-accent-cta px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+              aria-disabled={estadoIa === "escrevendo"}
+              onClick={(e) => {
+                if (estadoIa === "escrevendo") {
+                  e.preventDefault();
+                  return;
+                }
+                if (canal === "whatsapp") onContatado(canal);
+                else void copiarECaminhar();
+              }}
+              className={`block w-full rounded-btn px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] ${
+                estadoIa === "escrevendo"
+                  ? "cursor-wait bg-accent-cta/40"
+                  : "bg-accent-cta hover:bg-accent-deep"
+              }`}
             >
-              {canal === "whatsapp"
-                ? "Abrir no WhatsApp"
-                : "Copiar mensagem e abrir o perfil"}
+              {estadoIa === "escrevendo"
+                ? "Aguarde a mensagem..."
+                : canal === "whatsapp"
+                  ? "Abrir no WhatsApp"
+                  : "Copiar mensagem e abrir o perfil"}
             </a>
           )}
 

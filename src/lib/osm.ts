@@ -339,16 +339,48 @@ export function origemTelefoneDe(tags: Record<string, string>): OrigemTelefone |
   return null;
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  PERFIL EM REDE SOCIAL NÃO É SITE
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido no banco em 14/09/2026: dos 144 negócios com "site", uns vinte
+///  tinham no campo um link do Instagram, do Facebook, do Linktree, do
+///  Flickr ou de um design do Canva. Contados como site, eles perdiam os
+///  pontos de "não tem site", que é exatamente o que se vende, e a
+///  mensagem podia falar do "site de vocês" para quem só tem um perfil.
+const NAO_E_SITE =
+  /(^|\.)(instagram\.com|instagr\.am|facebook\.com|fb\.com|fb\.me|linktr\.ee|linkin\.bio|beacons\.ai|bio\.link|wa\.me|api\.whatsapp\.com|whatsapp\.com|tiktok\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|flickr\.com|canva\.com|pinterest\.com)$/i;
+
+export function ehSiteProprio(bruto: string | null | undefined): boolean {
+  if (!bruto) return false;
+  const texto = bruto.trim();
+  if (!texto || texto.startsWith("@")) return false;
+  try {
+    const url = new URL(/^https?:\/\//i.test(texto) ? texto : `https://${texto}`);
+    return !NAO_E_SITE.test(url.hostname.replace(/^www\./i, ""));
+  } catch {
+    return false;
+  }
+}
+
 export function siteDe(tags: Record<string, string>): string | null {
   const bruto = tags["contact:website"] ?? tags.website;
   if (!bruto) return null;
   // Alguns registros trazem várias URLs separadas por ponto e vírgula.
-  return bruto.split(";")[0].trim() || null;
+  const primeiro = bruto.split(";")[0].trim();
+  return ehSiteProprio(primeiro) ? primeiro : null;
 }
 
 export function instagramDe(tags: Record<string, string>): string | null {
   const bruto = tags["contact:instagram"] ?? tags["instagram"];
-  return bruto ? normalizarUsername(bruto.split(";")[0]) : null;
+  if (bruto) return normalizarUsername(bruto.split(";")[0]);
+
+  // Sem a etiqueta própria, o @ às vezes está no campo de site.
+  const site = (tags["contact:website"] ?? tags.website ?? "").split(";")[0].trim();
+  if (/instagram\.com\/|instagr\.am\/|^@/i.test(site)) {
+    return normalizarUsername(site);
+  }
+  return null;
 }
 
 /// ══════════════════════════════════════════════════════════════
