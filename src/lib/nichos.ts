@@ -86,6 +86,21 @@ export type Segmento = {
   ///  já é português correto. Quem tem lista própria é quem ganha com
   ///  mais de um jeito de perguntar.
   buscas?: string[];
+  /// ══════════════════════════════════════════════════════════════
+  ///  O QUE ESTE RAMO GANHA COM UM SITE
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Entra na mensagem de abordagem como contexto do RAMO, nunca como
+  ///  afirmação sobre aquela empresa. A diferença importa: "clínica de
+  ///  estética é escolhida pela imagem" é verdade sobre o mercado,
+  ///  enquanto "a imagem de vocês está ruim" é palpite sobre um negócio
+  ///  que ninguém olhou, e é o erro que já rendeu um "tá mal informado"
+  ///  como resposta.
+  ///
+  ///  Sem isto, a mensagem fala de site em geral, que funciona e é
+  ///  genérico. Com isto, ela fala do que aquele dono já sabe que é o
+  ///  problema dele.
+  dor?: string;
 };
 
 /// ══════════════════════════════════════════════════════════════
@@ -112,6 +127,7 @@ export const SEGMENTOS: Segmento[] = [
     // junto, então fica de fora: quem se chama só "Associados" volta
     // pela etiqueta.
     nomes: ["advocacia", "advogad", "juridic"],
+    dor: "quem procura advogado pesquisa no Google antes de ligar, e escolhe quem encontra e parece estabelecido. ATENCAO: publicidade de advogado e regulada pela OAB, entao NUNCA prometa mais clientes, captacao de clientela, resultado de processo ou aumento de faturamento. Fale de ser encontrado, de passar seriedade e de informar quem ja esta procurando",
     buscas: ["escritório de advocacia", "advogado", "assessoria jurídica", "sociedade de advogados"],
   },
   {
@@ -119,6 +135,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["contabil", "contador", "contadora", "escrita fiscal"],
     etiquetas: ["office=accountant", "office=tax_advisor"],
     nomes: ["contabil", "contador", "fiscal"],
+    dor: "escritorio de contabilidade e escolhido por confianca e indicacao, e quem chega por indicacao pesquisa o nome antes de ligar",
     buscas: ["escritório de contabilidade", "contador", "assessoria contábil"],
   },
   {
@@ -137,6 +154,7 @@ export const SEGMENTOS: Segmento[] = [
     // foram o que a medição de Canoas achou: "Odonto Art",
     // "Odontologia ULBRA".
     nomes: ["odonto", "dental", "dentaria", "ortodont", "sorriso"],
+    dor: "paciente de odontologia pesquisa antes de marcar e compara quem encontra, principalmente em tratamento que custa mais caro",
     buscas: ["clínica odontológica", "dentista", "consultório odontológico", "ortodontia"],
   },
   {
@@ -163,6 +181,7 @@ export const SEGMENTOS: Segmento[] = [
       "healthcare=centre",
     ],
     nomes: ["clinica", "consultorio", "medic", "saude"],
+    dor: "paciente procura no Google pela especialidade e pela regiao, e marca com quem encontra primeiro e com informacao clara",
     buscas: ["clínica médica", "consultório médico", "centro médico"],
   },
   {
@@ -170,6 +189,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["psicolog", "psicoterap", "psicanal", "terapeuta", "psiquiatr"],
     etiquetas: ["healthcare=psychotherapist", "healthcare=counselling"],
     nomes: ["psicolog", "psiquiatr", "terapia"],
+    dor: "quem procura terapia pesquisa em silencio antes de falar com alguem, e precisa encontrar informacao que passe seguranca",
     buscas: ["psicólogo", "clínica de psicologia", "psicoterapia"],
   },
   {
@@ -177,6 +197,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["fisioterap", "quiroprax", "osteopat", "pilates clinico"],
     etiquetas: ["healthcare=physiotherapist"],
     nomes: ["fisio", "reabilit", "quiroprax"],
+    dor: "paciente de fisioterapia costuma chegar por indicacao medica e pesquisa o nome da clinica antes de ir",
     buscas: ["clínica de fisioterapia", "fisioterapeuta"],
   },
   {
@@ -184,6 +205,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["nutric", "nutrolog"],
     etiquetas: ["healthcare=nutrition_counselling", "healthcare=dietitian"],
     nomes: ["nutri"],
+    dor: "quem procura nutricionista compara abordagem e formacao antes de marcar a primeira consulta",
     buscas: ["nutricionista", "consultório de nutrição"],
   },
   {
@@ -191,6 +213,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["veterinar", "pet shop", "petshop", "banho e tosa"],
     etiquetas: ["amenity=veterinary", "shop=pet", "shop=pet_grooming"],
     nomes: ["veterinar", "petshop", "pet shop", "agropet"],
+    dor: "dono de animal escolhe por confianca e proximidade, e procura no celular na hora em que precisa",
     buscas: ["clínica veterinária", "pet shop", "banho e tosa"],
   },
   {
@@ -205,6 +228,7 @@ export const SEGMENTOS: Segmento[] = [
     ],
     etiquetas: ["shop=beauty", "shop=cosmetics", "amenity=spa", "leisure=spa"],
     nomes: ["estetica", "beleza", "studio"],
+    dor: "estetica e escolhida pela imagem e pelo resultado que a pessoa consegue ver antes de marcar",
     buscas: ["clínica de estética", "estética facial", "depilação a laser", "harmonização facial"],
   },
   {
@@ -217,6 +241,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=nails",
     ],
     nomes: ["salao", "cabelo", "hair", "beleza"],
+    dor: "cliente de salao decide pelo que ve, e agenda pelo celular na hora em que lembra",
     buscas: ["salão de beleza", "cabeleireiro", "esmalteria"],
   },
   {
@@ -224,6 +249,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["barbear", "barber", "barbeiro"],
     etiquetas: ["shop=hairdresser", "shop=barber", "craft=hairdresser"],
     nomes: ["barbearia", "barber", "barbershop"],
+    dor: "barbearia vive de retorno e de agendamento rapido pelo celular",
     buscas: ["barbearia", "barbeiro"],
   },
   {
@@ -237,6 +263,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["academia", "crossfit", "pilates", "musculac", "personal train"],
     etiquetas: ["leisure=fitness_centre", "leisure=sports_centre"],
     nomes: ["academia", "crossfit", "pilates", "training"],
+    dor: "quem procura academia compara estrutura, horario e valor antes de ir conhecer",
     buscas: ["academia", "studio de pilates", "crossfit"],
   },
   {
@@ -244,6 +271,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["imobiliar", "imoveis", "corretor de imov", "corretora de imov"],
     etiquetas: ["office=estate_agent"],
     nomes: ["imobiliaria", "imoveis", "corretor"],
+    dor: "quem procura imovel comeca no Google e no celular, e o imovel precisa estar visivel com foto e detalhe",
     buscas: ["imobiliária", "corretor de imóveis"],
   },
   {
@@ -251,6 +279,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["arquitet", "urbanis", "design de interior"],
     etiquetas: ["office=architect", "shop=interior_decoration"],
     nomes: ["arquitet", "interiores"],
+    dor: "arquitetura e contratada pelo portfolio, e o portfolio precisa estar em algum lugar que o cliente consiga abrir",
     buscas: ["escritório de arquitetura", "arquiteto", "design de interiores"],
   },
   {
@@ -258,6 +287,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["engenhar", "engenheir", "topograf", "calculo estrutural"],
     etiquetas: ["office=engineer", "craft=civil_engineer"],
     nomes: ["engenharia", "engenhar", "projetos"],
+    dor: "engenharia e contratada por credibilidade, e o cliente confere a empresa antes de fechar",
     buscas: ["escritório de engenharia", "engenharia civil"],
   },
   {
@@ -265,6 +295,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["construtora", "construcao civil", "reforma", "empreiteir"],
     etiquetas: ["craft=builder", "shop=doityourself", "shop=trade"],
     nomes: ["construtora", "construcao", "empreendimento"],
+    dor: "quem vai reformar pesquisa a empresa e procura obra pronta para ver antes de chamar",
     buscas: ["construtora", "empresa de reformas"],
   },
   {
@@ -277,6 +308,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=kitchen",
     ],
     nomes: ["marcenaria", "serralheria", "planejados", "esquadrias"],
+    dor: "planejado e vendido pelo que o cliente consegue ver pronto, e foto de trabalho anterior fecha orcamento",
     buscas: ["marcenaria", "serralheria", "móveis planejados"],
   },
   {
@@ -296,6 +328,7 @@ export const SEGMENTOS: Segmento[] = [
     genericos: ["assessoria", "escritorio"],
     etiquetas: ["office=consulting", "office=company", "office=financial"],
     nomes: ["consultoria", "assessoria", "solucoes"],
+    dor: "consultoria e contratada por autoridade, e o cliente pesquisa quem esta falando antes de responder",
     buscas: ["consultoria empresarial", "assessoria empresarial"],
   },
   {
@@ -303,6 +336,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["seguro", "corretora de seguro", "securit"],
     etiquetas: ["office=insurance"],
     nomes: ["seguros", "corretora", "securit"],
+    dor: "corretor de seguros e escolhido por confianca, e o cliente confere se a corretora existe de verdade",
     buscas: ["corretora de seguros", "corretor de seguros"],
   },
   {
@@ -310,6 +344,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["marketing", "publicidade", "propaganda", "social media"],
     etiquetas: ["office=advertising_agency", "shop=advertising_agency"],
     nomes: ["marketing", "publicidade", "agencia", "propaganda"],
+    dor: "agencia de marketing e julgada pela propria presenca digital antes de qualquer proposta",
     buscas: ["agência de marketing", "agência de publicidade"],
   },
   {
@@ -322,6 +357,7 @@ export const SEGMENTOS: Segmento[] = [
       "craft=electronics_repair",
     ],
     nomes: ["informatica", "tecnologia", "sistemas", "digital"],
+    dor: "cliente de tecnologia espera encontrar a empresa online, e estranha quando nao encontra",
     buscas: ["assistência técnica de informática", "empresa de tecnologia"],
   },
   {
@@ -329,6 +365,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["autoescola", "auto escola", "carteira de habilit"],
     etiquetas: ["amenity=driving_school"],
     nomes: ["autoescola", "auto escola"],
+    dor: "quem vai tirar carteira compara preco e condicao no Google antes de ir ate a autoescola",
     buscas: ["autoescola", "centro de formação de condutores"],
   },
   {
@@ -358,6 +395,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["otica", "optica", "oculos"],
     etiquetas: ["shop=optician"],
     nomes: ["otica", "optica", "oculos"],
+    dor: "otica e escolhida pela variedade e pelo atendimento, e o cliente procura no celular quando quebra o oculos",
     buscas: ["ótica", "loja de óculos"],
   },
   {
@@ -371,6 +409,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["laborator", "analises clinicas", "radiolog", "exame"],
     etiquetas: ["healthcare=laboratory", "healthcare=sample_collection"],
     nomes: ["laboratorio", "analises", "diagnostico"],
+    dor: "paciente procura laboratorio por convenio, preco e endereco, e precisa dessa informacao rapido",
     buscas: ["laboratório de análises clínicas", "clínica de exames"],
   },
   {
@@ -390,6 +429,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=tyres",
     ],
     nomes: ["oficina", "mecanica", "pneus", "funilaria"],
+    dor: "quem precisa de oficina procura no celular na hora do problema, e liga para quem encontra primeiro",
     buscas: ["oficina mecânica", "auto center", "autopeças"],
   },
   {
@@ -403,6 +443,7 @@ export const SEGMENTOS: Segmento[] = [
     ],
     etiquetas: ["shop=car", "shop=motorcycle"],
     nomes: ["veiculos", "automoveis", "motors", "seminovos", "multimarcas"],
+    dor: "comprador de carro pesquisa o estoque online antes de ir ate a loja",
     buscas: ["revenda de veículos", "loja de carros seminovos"],
   },
   {
@@ -421,6 +462,7 @@ export const SEGMENTOS: Segmento[] = [
       "tourism=motel",
     ],
     nomes: ["hotel", "pousada", "hostel"],
+    dor: "hospede pesquisa foto, localizacao e avaliacao antes de reservar",
     buscas: ["hotel", "pousada"],
   },
   {
@@ -428,18 +470,21 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["restaurante", "churrascar", "pizzar", "bistro", "sushi"],
     etiquetas: ["amenity=restaurant"],
     nomes: ["restaurante", "churrascaria", "pizzaria", "sushi", "cozinha"],
+    dor: "cliente decide onde comer pelo celular, olhando cardapio, foto e endereco",
   },
   {
     rotulo: "Cafeteria e confeitaria",
     gatilhos: ["cafeteria", "confeitar", "doceria", "bolo"],
     etiquetas: ["amenity=cafe", "shop=pastry", "shop=confectionery"],
     nomes: ["cafe", "confeitaria", "doceria", "bolos"],
+    dor: "confeitaria vende por encomenda, e a encomenda comeca com a pessoa vendo a foto do produto",
   },
   {
     rotulo: "Padaria",
     gatilhos: ["padar", "panific"],
     etiquetas: ["shop=bakery"],
     nomes: ["padaria", "panificadora", "panific"],
+    dor: "padaria vive do bairro, e quem se muda procura no mapa qual a mais perto e bem falada",
   },
   {
     rotulo: "Lanchonete",
@@ -452,6 +497,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["joalher", "joia", "relojoar", "ourives", "semijoia"],
     etiquetas: ["shop=jewelry", "shop=watches", "craft=jeweller"],
     nomes: ["joias", "joalheria", "relojoaria", "semijoias"],
+    dor: "joalheria vende por confianca e pelo que a pessoa consegue ver antes de ir",
     buscas: ["joalheria", "relojoaria"],
   },
   {
@@ -459,6 +505,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["roupa", "moda", "boutique", "vestuar", "confecc"],
     etiquetas: ["shop=clothes", "shop=boutique", "shop=fashion_accessories"],
     nomes: ["moda", "boutique", "modas", "fashion"],
+    dor: "loja de roupa vende pelo que a cliente ve, e a vitrine hoje e o celular",
     buscas: ["loja de roupas", "boutique"],
   },
   {
@@ -477,6 +524,7 @@ export const SEGMENTOS: Segmento[] = [
       "craft=upholsterer",
     ],
     nomes: ["moveis", "decoracoes", "colchoes", "estofados"],
+    dor: "cliente de moveis pesquisa o produto antes de ir a loja, e quer ver o que tem disponivel",
     buscas: ["loja de móveis", "loja de decoração"],
   },
   {
@@ -489,6 +537,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=paint",
     ],
     nomes: ["materiais", "construcao", "ferragem", "deposito"],
+    dor: "quem esta construindo procura fornecedor perto e quer saber o que tem em estoque",
     buscas: ["material de construção", "depósito de materiais"],
   },
   {
@@ -513,6 +562,7 @@ export const SEGMENTOS: Segmento[] = [
       "craft=printer",
     ],
     nomes: ["grafica", "comunicacao visual", "impressos"],
+    dor: "cliente de grafica pede orcamento por mensagem e decide pelo que ve de trabalho anterior",
     buscas: ["gráfica", "comunicação visual"],
   },
   {
@@ -520,6 +570,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["fotograf", "filmagem", "audiovisual"],
     etiquetas: ["shop=photo", "craft=photographer"],
     nomes: ["foto", "fotografia", "filmes"],
+    dor: "fotografo e contratado pelo portfolio, e o portfolio precisa abrir bem no celular",
     buscas: ["estúdio de fotografia", "fotógrafo profissional"],
   },
   {
@@ -551,6 +602,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["buffet", "evento", "festa", "cerimonial", "casament"],
     etiquetas: ["amenity=events_venue", "shop=party", "office=event_management"],
     nomes: ["buffet", "eventos", "festas", "cerimonial"],
+    dor: "quem organiza evento pesquisa espaco e cardapio com antecedencia, e compara pelo que consegue ver",
     buscas: ["buffet de eventos", "espaço para eventos", "cerimonial"],
   },
 ];
@@ -611,6 +663,44 @@ export function segmentosDoTermo(termo: string): Segmento[] {
   return SEGMENTOS.filter((s) =>
     (s.genericos ?? []).some((g) => raizCasa(texto, g)),
   );
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  DO LEAD PRONTO DE VOLTA PARA O SEGMENTO DELE
+/// ══════════════════════════════════════════════════════════════
+///
+///  O caminho inverso do resto do arquivo, e ele existe para a
+///  mensagem: na hora de escrever, o que se tem na mão é o `categoria`
+///  do lead, não o texto que ele digitou na busca.
+///
+///  E esse campo chega de dois jeitos diferentes, porque as fontes são
+///  diferentes:
+///
+///    OSM e Geoapify   o VALOR da etiqueta, sem a chave: "lawyer",
+///                     "dentist", "beauty"
+///    Google Places    a frase que foi perguntada: "escritório de
+///                     advocacia"
+///
+///  Por isso as duas tentativas. A etiqueta primeiro, porque é exata;
+///  o texto depois, reaproveitando o mesmo casamento por raiz que a
+///  busca usa.
+export function segmentoDoLead(categoria: string | null | undefined): Segmento | null {
+  if (!categoria) return null;
+  const valor = semAcento(categoria);
+
+  const porEtiqueta = SEGMENTOS.find((s) =>
+    s.etiquetas.some((e) => e.split("=")[1] === valor),
+  );
+  if (porEtiqueta) return porEtiqueta;
+
+  return segmentosDoTermo(categoria)[0] ?? null;
+}
+
+/// A frase sobre o que este ramo ganha com um site, quando o catálogo
+/// tem uma. Nula quando não tem, e aí a mensagem fala de site em geral,
+/// que é o comportamento de antes deste campo existir.
+export function dorDoLead(categoria: string | null | undefined): string | null {
+  return segmentoDoLead(categoria)?.dor ?? null;
 }
 
 /// Tudo que o catálogo sabe sobre os nichos pedidos, já somado e sem

@@ -1,4 +1,5 @@
 import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
+import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
 import type { CanalId, Diagnostico, Negocio } from "./tipos";
 
@@ -116,6 +117,29 @@ export function fatosDoNegocio(
     fatos.push("Instagram: não encontrado");
   }
 
+  // ═══════════════════════════════════════════════════════════
+  //  A DOR DO RAMO, QUE NÃO É A DOR DAQUELA EMPRESA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Até aqui os fatos diziam o que o sistema MEDIU sobre aquele
+  //  negócio: tem site, não tem, carrega em tantos segundos. Isso é sob
+  //  medida e continua sendo o principal.
+  //
+  //  O que faltava era o ramo. A mensagem para um escritório de
+  //  advocacia e a para uma lanchonete saíam da mesma forma, falando de
+  //  site em geral, quando o que move os dois donos é bem diferente.
+  //
+  //  E no caso da advocacia, que é o nicho da VOULT, não é só pontaria:
+  //  a publicidade de advogado é regulada pela OAB, e prometer "mais
+  //  clientes" para um escritório é a maneira mais rápida de queimar o
+  //  contato com quem conhece a própria regra. A frase do catálogo
+  //  carrega esse limite junto.
+  //
+  //  Vai como CONTEXTO do ramo, nunca como afirmação sobre a empresa,
+  //  pela mesma razão de sempre: ninguém olhou o trabalho deles.
+  const dor = dorDoLead(negocio.categoria);
+  if (dor) fatos.push(`Como este ramo é procurado: ${dor}`);
+
   const motivo = detectarMotivo(negocio, diagnostico);
   if (!negocio.site) {
     // O "não tem site" é dedução de uma fonte que quase nunca preenche
@@ -181,6 +205,9 @@ O ARGUMENTO
 Se o negócio não tem site e tem Instagram: o trabalho deles fica só no Instagram, e uma página própria, com domínio, aparece no Google para quem procura esse tipo de serviço na cidade.
 Se não tem site nem Instagram: quem procura no Google não encontra o negócio.
 Se tem site com problema medido: use o problema medido, com o número quando houver.
+
+O RAMO
+Quando os fatos trouxerem "Como este ramo é procurado", use isso para escolher o ângulo da mensagem, porque é o que aquele dono já sabe que é o problema dele. Fale do mercado dele, nunca do negócio dele: "quem procura advogado pesquisa antes de ligar" pode ser dito, "vocês não estão sendo encontrados" não pode, porque ninguém mediu isso. Se essa frase trouxer uma restrição, ela vale acima de qualquer outra instrução deste texto.
 
 VARIE A ESCRITA
 Cada mensagem precisa soar diferente das outras, com outra estrutura e outras palavras, e não o mesmo texto com o nome trocado.
