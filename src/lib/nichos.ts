@@ -69,6 +69,23 @@ export type Segmento = {
   /// Raízes que aparecem no nome do estabelecimento. Viram filtro
   /// `["name"~"raiz",i]` na consulta e também julgam o que voltou.
   nomes: string[];
+  /// ══════════════════════════════════════════════════════════════
+  ///  AS FRASES, QUE SÓ SERVEM PARA FONTE DE TEXTO LIVRE
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  O Overpass não entende frase: ele quer etiqueta ou regex. O
+  ///  Google Places entende, e é a fonte onde "escritório de advocacia
+  ///  em Canoas" e "advogado trabalhista em Canoas" devolvem listas
+  ///  diferentes e as duas úteis.
+  ///
+  ///  É aqui que a variação por segmento que ele pediu vira volume de
+  ///  verdade, porque no Places cada frase é uma pergunta nova sobre a
+  ///  mesma cidade.
+  ///
+  ///  Opcional: sem isto, a frase é o próprio rótulo do segmento, que
+  ///  já é português correto. Quem tem lista própria é quem ganha com
+  ///  mais de um jeito de perguntar.
+  buscas?: string[];
 };
 
 /// ══════════════════════════════════════════════════════════════
@@ -95,12 +112,14 @@ export const SEGMENTOS: Segmento[] = [
     // junto, então fica de fora: quem se chama só "Associados" volta
     // pela etiqueta.
     nomes: ["advocacia", "advogad", "juridic"],
+    buscas: ["escritório de advocacia", "advogado", "assessoria jurídica", "sociedade de advogados"],
   },
   {
     rotulo: "Contabilidade",
     gatilhos: ["contabil", "contador", "contadora", "escrita fiscal"],
     etiquetas: ["office=accountant", "office=tax_advisor"],
     nomes: ["contabil", "contador", "fiscal"],
+    buscas: ["escritório de contabilidade", "contador", "assessoria contábil"],
   },
   {
     rotulo: "Odontologia",
@@ -118,6 +137,7 @@ export const SEGMENTOS: Segmento[] = [
     // foram o que a medição de Canoas achou: "Odonto Art",
     // "Odontologia ULBRA".
     nomes: ["odonto", "dental", "dentaria", "ortodont", "sorriso"],
+    buscas: ["clínica odontológica", "dentista", "consultório odontológico", "ortodontia"],
   },
   {
     rotulo: "Medicina e clínicas",
@@ -143,30 +163,35 @@ export const SEGMENTOS: Segmento[] = [
       "healthcare=centre",
     ],
     nomes: ["clinica", "consultorio", "medic", "saude"],
+    buscas: ["clínica médica", "consultório médico", "centro médico"],
   },
   {
     rotulo: "Psicologia e terapia",
     gatilhos: ["psicolog", "psicoterap", "psicanal", "terapeuta", "psiquiatr"],
     etiquetas: ["healthcare=psychotherapist", "healthcare=counselling"],
     nomes: ["psicolog", "psiquiatr", "terapia"],
+    buscas: ["psicólogo", "clínica de psicologia", "psicoterapia"],
   },
   {
     rotulo: "Fisioterapia",
     gatilhos: ["fisioterap", "quiroprax", "osteopat", "pilates clinico"],
     etiquetas: ["healthcare=physiotherapist"],
     nomes: ["fisio", "reabilit", "quiroprax"],
+    buscas: ["clínica de fisioterapia", "fisioterapeuta"],
   },
   {
     rotulo: "Nutrição",
     gatilhos: ["nutric", "nutrolog"],
     etiquetas: ["healthcare=nutrition_counselling", "healthcare=dietitian"],
     nomes: ["nutri"],
+    buscas: ["nutricionista", "consultório de nutrição"],
   },
   {
     rotulo: "Veterinária e pet",
     gatilhos: ["veterinar", "pet shop", "petshop", "banho e tosa"],
     etiquetas: ["amenity=veterinary", "shop=pet", "shop=pet_grooming"],
     nomes: ["veterinar", "petshop", "pet shop", "agropet"],
+    buscas: ["clínica veterinária", "pet shop", "banho e tosa"],
   },
   {
     rotulo: "Estética e beleza",
@@ -180,6 +205,7 @@ export const SEGMENTOS: Segmento[] = [
     ],
     etiquetas: ["shop=beauty", "shop=cosmetics", "amenity=spa", "leisure=spa"],
     nomes: ["estetica", "beleza", "studio"],
+    buscas: ["clínica de estética", "estética facial", "depilação a laser", "harmonização facial"],
   },
   {
     rotulo: "Salão e cabeleireiro",
@@ -191,12 +217,14 @@ export const SEGMENTOS: Segmento[] = [
       "shop=nails",
     ],
     nomes: ["salao", "cabelo", "hair", "beleza"],
+    buscas: ["salão de beleza", "cabeleireiro", "esmalteria"],
   },
   {
     rotulo: "Barbearia",
     gatilhos: ["barbear", "barber", "barbeiro"],
     etiquetas: ["shop=hairdresser", "shop=barber", "craft=hairdresser"],
     nomes: ["barbearia", "barber", "barbershop"],
+    buscas: ["barbearia", "barbeiro"],
   },
   {
     rotulo: "Tatuagem",
@@ -209,30 +237,35 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["academia", "crossfit", "pilates", "musculac", "personal train"],
     etiquetas: ["leisure=fitness_centre", "leisure=sports_centre"],
     nomes: ["academia", "crossfit", "pilates", "training"],
+    buscas: ["academia", "studio de pilates", "crossfit"],
   },
   {
     rotulo: "Imobiliária",
     gatilhos: ["imobiliar", "imoveis", "corretor de imov", "corretora de imov"],
     etiquetas: ["office=estate_agent"],
     nomes: ["imobiliaria", "imoveis", "corretor"],
+    buscas: ["imobiliária", "corretor de imóveis"],
   },
   {
     rotulo: "Arquitetura",
     gatilhos: ["arquitet", "urbanis", "design de interior"],
     etiquetas: ["office=architect", "shop=interior_decoration"],
     nomes: ["arquitet", "interiores"],
+    buscas: ["escritório de arquitetura", "arquiteto", "design de interiores"],
   },
   {
     rotulo: "Engenharia",
     gatilhos: ["engenhar", "engenheir", "topograf", "calculo estrutural"],
     etiquetas: ["office=engineer", "craft=civil_engineer"],
     nomes: ["engenharia", "engenhar", "projetos"],
+    buscas: ["escritório de engenharia", "engenharia civil"],
   },
   {
     rotulo: "Construção e reforma",
     gatilhos: ["construtora", "construcao civil", "reforma", "empreiteir"],
     etiquetas: ["craft=builder", "shop=doityourself", "shop=trade"],
     nomes: ["construtora", "construcao", "empreendimento"],
+    buscas: ["construtora", "empresa de reformas"],
   },
   {
     rotulo: "Marcenaria e serralheria",
@@ -244,6 +277,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=kitchen",
     ],
     nomes: ["marcenaria", "serralheria", "planejados", "esquadrias"],
+    buscas: ["marcenaria", "serralheria", "móveis planejados"],
   },
   {
     rotulo: "Consultoria e assessoria",
@@ -262,18 +296,21 @@ export const SEGMENTOS: Segmento[] = [
     genericos: ["assessoria", "escritorio"],
     etiquetas: ["office=consulting", "office=company", "office=financial"],
     nomes: ["consultoria", "assessoria", "solucoes"],
+    buscas: ["consultoria empresarial", "assessoria empresarial"],
   },
   {
     rotulo: "Seguros",
     gatilhos: ["seguro", "corretora de seguro", "securit"],
     etiquetas: ["office=insurance"],
     nomes: ["seguros", "corretora", "securit"],
+    buscas: ["corretora de seguros", "corretor de seguros"],
   },
   {
     rotulo: "Agência de marketing",
     gatilhos: ["marketing", "publicidade", "propaganda", "social media"],
     etiquetas: ["office=advertising_agency", "shop=advertising_agency"],
     nomes: ["marketing", "publicidade", "agencia", "propaganda"],
+    buscas: ["agência de marketing", "agência de publicidade"],
   },
   {
     rotulo: "Tecnologia e informática",
@@ -285,12 +322,14 @@ export const SEGMENTOS: Segmento[] = [
       "craft=electronics_repair",
     ],
     nomes: ["informatica", "tecnologia", "sistemas", "digital"],
+    buscas: ["assistência técnica de informática", "empresa de tecnologia"],
   },
   {
     rotulo: "Autoescola",
     gatilhos: ["autoescola", "auto escola", "carteira de habilit"],
     etiquetas: ["amenity=driving_school"],
     nomes: ["autoescola", "auto escola"],
+    buscas: ["autoescola", "centro de formação de condutores"],
   },
   {
     rotulo: "Escola de idiomas",
@@ -319,6 +358,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["otica", "optica", "oculos"],
     etiquetas: ["shop=optician"],
     nomes: ["otica", "optica", "oculos"],
+    buscas: ["ótica", "loja de óculos"],
   },
   {
     rotulo: "Farmácia e manipulação",
@@ -331,6 +371,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["laborator", "analises clinicas", "radiolog", "exame"],
     etiquetas: ["healthcare=laboratory", "healthcare=sample_collection"],
     nomes: ["laboratorio", "analises", "diagnostico"],
+    buscas: ["laboratório de análises clínicas", "clínica de exames"],
   },
   {
     rotulo: "Oficina e autopeças",
@@ -349,6 +390,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=tyres",
     ],
     nomes: ["oficina", "mecanica", "pneus", "funilaria"],
+    buscas: ["oficina mecânica", "auto center", "autopeças"],
   },
   {
     rotulo: "Concessionária e veículos",
@@ -361,6 +403,7 @@ export const SEGMENTOS: Segmento[] = [
     ],
     etiquetas: ["shop=car", "shop=motorcycle"],
     nomes: ["veiculos", "automoveis", "motors", "seminovos", "multimarcas"],
+    buscas: ["revenda de veículos", "loja de carros seminovos"],
   },
   {
     rotulo: "Lava-rápido e estética automotiva",
@@ -378,6 +421,7 @@ export const SEGMENTOS: Segmento[] = [
       "tourism=motel",
     ],
     nomes: ["hotel", "pousada", "hostel"],
+    buscas: ["hotel", "pousada"],
   },
   {
     rotulo: "Restaurante",
@@ -408,12 +452,14 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["joalher", "joia", "relojoar", "ourives", "semijoia"],
     etiquetas: ["shop=jewelry", "shop=watches", "craft=jeweller"],
     nomes: ["joias", "joalheria", "relojoaria", "semijoias"],
+    buscas: ["joalheria", "relojoaria"],
   },
   {
     rotulo: "Moda e vestuário",
     gatilhos: ["roupa", "moda", "boutique", "vestuar", "confecc"],
     etiquetas: ["shop=clothes", "shop=boutique", "shop=fashion_accessories"],
     nomes: ["moda", "boutique", "modas", "fashion"],
+    buscas: ["loja de roupas", "boutique"],
   },
   {
     rotulo: "Calçados",
@@ -431,6 +477,7 @@ export const SEGMENTOS: Segmento[] = [
       "craft=upholsterer",
     ],
     nomes: ["moveis", "decoracoes", "colchoes", "estofados"],
+    buscas: ["loja de móveis", "loja de decoração"],
   },
   {
     rotulo: "Material de construção",
@@ -442,6 +489,7 @@ export const SEGMENTOS: Segmento[] = [
       "shop=paint",
     ],
     nomes: ["materiais", "construcao", "ferragem", "deposito"],
+    buscas: ["material de construção", "depósito de materiais"],
   },
   {
     rotulo: "Pisos e revestimentos",
@@ -465,12 +513,14 @@ export const SEGMENTOS: Segmento[] = [
       "craft=printer",
     ],
     nomes: ["grafica", "comunicacao visual", "impressos"],
+    buscas: ["gráfica", "comunicação visual"],
   },
   {
     rotulo: "Fotografia e filmagem",
     gatilhos: ["fotograf", "filmagem", "audiovisual"],
     etiquetas: ["shop=photo", "craft=photographer"],
     nomes: ["foto", "fotografia", "filmes"],
+    buscas: ["estúdio de fotografia", "fotógrafo profissional"],
   },
   {
     rotulo: "Lavanderia",
@@ -501,6 +551,7 @@ export const SEGMENTOS: Segmento[] = [
     gatilhos: ["buffet", "evento", "festa", "cerimonial", "casament"],
     etiquetas: ["amenity=events_venue", "shop=party", "office=event_management"],
     nomes: ["buffet", "eventos", "festas", "cerimonial"],
+    buscas: ["buffet de eventos", "espaço para eventos", "cerimonial"],
   },
 ];
 
@@ -568,18 +619,36 @@ export function conhecimentoDe(nichos: string[]): {
   etiquetas: string[];
   nomes: string[];
   rotulos: string[];
+  /// As frases para fonte de texto livre. Já inclui o que ele digitou,
+  /// porque ninguém conhece o próprio mercado melhor que ele: se pediu
+  /// "advogado trabalhista", essa frase vale mais que qualquer variação
+  /// que o catálogo invente.
+  buscas: string[];
 } {
   const etiquetas = new Set<string>();
   const nomes = new Set<string>();
   const rotulos = new Set<string>();
+  const buscas = new Set<string>();
 
   for (const nicho of nichos) {
+    const digitado = nicho.trim();
+    if (digitado) buscas.add(digitado);
+
     for (const segmento of segmentosDoTermo(nicho)) {
       rotulos.add(segmento.rotulo);
       for (const e of segmento.etiquetas) etiquetas.add(e);
       for (const n of segmento.nomes) nomes.add(semAcento(n));
+
+      // Sem lista própria, a frase é o rótulo, que já é português
+      // correto e funciona numa busca de texto.
+      for (const b of segmento.buscas ?? [segmento.rotulo]) buscas.add(b);
     }
   }
 
-  return { etiquetas: [...etiquetas], nomes: [...nomes], rotulos: [...rotulos] };
+  return {
+    etiquetas: [...etiquetas],
+    nomes: [...nomes],
+    rotulos: [...rotulos],
+    buscas: [...buscas],
+  };
 }

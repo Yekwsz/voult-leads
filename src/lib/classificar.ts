@@ -148,6 +148,11 @@ export type Julgador = {
   /// usa para dizer "busquei Odontologia" em vez de repetir o texto
   /// cru, e serve de aviso quando o catálogo não reconheceu nada.
   rotulos: string[];
+  /// As frases em português, para as fontes que entendem texto livre.
+  /// O Overpass não usa nenhuma delas: ele quer etiqueta ou regex. O
+  /// Google Places usa todas, e é lá que perguntar de quatro jeitos
+  /// diferentes vira quatro listas diferentes.
+  buscas: string[];
   /// Falso quando a IA não respondeu e o julgamento caiu para a lista fixa
   /// mais o nome. A rota usa isto para avisar na tela.
   viaIA: boolean;
@@ -169,6 +174,7 @@ export function julgadorAberto(alvo: AlvoBusca = "qualquer"): Julgador {
     palavras: [],
     curadas: [],
     rotulos: [],
+    buscas: [],
     viaIA: false,
   };
 }
@@ -190,6 +196,7 @@ export async function julgadorDeNicho(
   const palavras = new Set<string>();
   const curadas = new Set<string>();
   const rotulos = new Set<string>();
+  const buscas = new Set<string>();
   let viaIA = false;
 
   // ═══════════════════════════════════════════════════════════
@@ -255,6 +262,7 @@ export async function julgadorDeNicho(
       curadas.add(n);
     }
     for (const r of doCatalogo.rotulos) rotulos.add(r);
+    for (const b of doCatalogo.buscas) buscas.add(b);
 
     // A IA amplia: traz as etiquetas dos nichos vizinhos, que é o que faz
     // "salão de beleza" cobrir barbearia, estética e manicure na mesma
@@ -301,6 +309,7 @@ export async function julgadorDeNicho(
     palavras: listaPalavras,
     curadas: listaCuradas,
     rotulos: [...rotulos],
+    buscas: [...buscas],
     viaIA,
     aceita: (tags) => {
       if (ehDescartavel(tags)) return false;

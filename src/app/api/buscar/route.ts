@@ -28,6 +28,7 @@ import {
 } from "@/lib/osm";
 import type { Local } from "@/lib/osm";
 import { buscarNegociosGeoapify } from "@/lib/geoapify";
+import { buscarNegocios as buscarNegociosPlaces } from "@/lib/places";
 import { selecionar } from "@/lib/qualidade";
 import { varrer } from "@/lib/varredura";
 import type { Tarefa } from "@/lib/varredura";
@@ -757,9 +758,12 @@ export async function POST(request: Request) {
     // A fila de cidades desta requisição. Começa onde o bilhete parou.
     let cidadesLocais = continuacao?.cidades ?? [];
     let indiceLocal = indice;
-    let escopoLocal = escopo;
+    // Estes dois não mudam dentro do laço, e o `let` escondia isso: a
+    // ampliação de nicho acontece entre requisições, no bilhete de
+    // continuação, e não no meio de uma.
+    const escopoLocal = escopo;
     let localAtual = local;
-    let julgadorAtual = julgador;
+    const julgadorAtual = julgador;
 
     // Enquanto a cidade não rendeu nada, o mapa dela acabou, e ainda há
     // tempo para outra tentativa, anda para a próxima em vez de devolver
@@ -922,6 +926,85 @@ export async function POST(request: Request) {
           if (ehDescartavel(tags)) continue;
           if (!atendeAlvoNaFonte(tags, alvo)) continue;
           encontrados.push(n);
+        }
+      }
+
+      // ═══════════════════════════════════════════════════════════
+      //  O GOOGLE PLACES ESTAVA ESCRITO E DESLIGADO
+      // ═══════════════════════════════════════════════════════════
+      //
+      //  `src/lib/places.ts` existe completo desde o começo do projeto e
+      //  NINGUÉM o importava. Conferido em 20/09/2026 com grep em todo o
+      //  src: zero importadores. Ou seja, pôr o cartão no Google não ia
+      //  mudar nada, porque a busca nunca perguntava a ele.
+      //
+      //  Isso importa porque o teto está medido e é do mapa, não da
+      //  busca: Canoas inteira tem 3 escritórios de advocacia no
+      //  OpenStreetMap, e Porto Alegre tem 35. O Google conhece todo
+      //  negócio que abriu perfil, que é quase todos.
+      //
+      //  ═══ O CUSTO, QUE É DELE E PRECISA ESTAR À VISTA ═══
+      //
+      //  A faixa Pro dá 5.000 buscas grátis por mês e cobra US$32 por
+      //  mil depois disso. Cada FRASE é uma busca. Por isso três freios:
+      //
+      //    1. só quando a chave existe. Sem chave, nada muda e nada custa
+      //    2. só na primeira rodada de cada cidade, igual à Geoapify
+      //    3. teto de frases por rodada, configurável, padrão 3
+      //
+      //  Com 3 frases e 10 cidades por busca, são 30 chamadas. Cabem
+      //  umas 160 buscas dele por mês dentro da cota gratuita.
+      if (process.env.GOOGLE_PLACES_API_KEY) {
+        const TETO_FRASES = Number(process.env.PLACES_FRASES_POR_RODADA || 3);
+
+        // As frases do catálogo. É aqui que a variação por segmento vira
+        // volume: o Overpass só entende etiqueta, e o Places entende
+        // "escritório de advocacia" e "assessoria jurídica" como duas
+        // perguntas diferentes, que trazem listas diferentes.
+        const frases = (
+          julgador.buscas.length > 0 ? julgador.buscas : categorias
+        ).slice(0, TETO_FRASES);
+
+        const doGoogle = await Promise.allSettled(
+          frases.map((frase) =>
+            buscarNegociosPlaces(frase, `${local.cidade}, ${uf}`),
+          ),
+        );
+
+        for (const r of doGoogle) {
+          if (r.status !== "fulfilled") {
+            console.warn("Places falhou numa frase:", r.reason);
+            continue;
+          }
+          for (const n of r.value.negocios) {
+            // O Places responde por texto, então ele já filtrou o nicho
+            // melhor do que qualquer etiqueta faria. O que falta é o que
+            // ele não sabe: quem nunca é lead, e o canal de contato.
+            const tags: Record<string, string> = {
+              name: n.nome,
+              ...(n.telefone ? { phone: n.telefone } : {}),
+              ...(n.site ? { website: n.site } : {}),
+            };
+            if (ehDescartavel(tags)) continue;
+            if (!atendeAlvoNaFonte(tags, alvo)) continue;
+
+            // Estado conferido contra a resposta, e não contra o que foi
+            // digitado: o Places busca por texto e atravessa fronteira
+            // com facilidade. É o mesmo erro que a Geoapify já cometeu
+            // com o raio de 40 km.
+            if (n.uf && n.uf !== uf) continue;
+
+            encontrados.push({
+              ...n,
+              // O número vem do perfil do Google, que nem sempre é
+              // reivindicado pela empresa. É cadastro de terceiro, então
+              // entra com peso de cadastro, não de confirmado.
+              telefoneOrigem:
+                classificarTelefone(n.telefone) === "celular"
+                  ? "celular_mapa"
+                  : "mapa",
+            });
+          }
         }
       }
     }
