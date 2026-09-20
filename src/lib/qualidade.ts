@@ -2,6 +2,7 @@ import {
   instagramCombinaComNome,
   normalizarUsername,
 } from "./instagram";
+import { chaveDeMarca, nomesQueSeRepetem } from "./redes";
 import type { AlvoBusca, Negocio } from "./tipos";
 import { classificarTelefone, melhorTelefone, ufDoTelefone } from "./whatsapp";
 
@@ -230,6 +231,89 @@ function identidades(n: Negocio): string[] {
 }
 
 /// ══════════════════════════════════════════════════════════════
+///  A REDE QUE NENHUMA ETIQUETA DENUNCIA
+/// ══════════════════════════════════════════════════════════════
+///
+///  `ehDescartavel` já tira quem tem `brand` no mapa e quem carrega
+///  marca conhecida no nome. Fica de fora a rede regional: três ou
+///  quatro unidades, marketing próprio, decisão longe do balcão, e
+///  nenhum dos dois sinais.
+///
+///  Ela só aparece de um jeito, e é olhando a lista inteira: o mesmo
+///  nome se repetindo. É a prova que não envelhece, porque não depende
+///  de lista nenhuma estar atualizada.
+///
+///  Só acontece aqui porque é o único ponto do projeto que vê todos os
+///  negócios de uma vez. `aceita` e `ehDescartavel` julgam um por um.
+function tirarRedes(negocios: Negocio[]): Negocio[] {
+  const repetidos = nomesQueSeRepetem(negocios.map((n) => n.nome));
+  if (repetidos.size === 0) return negocios;
+  return negocios.filter((n) => !repetidos.has(chaveDeMarca(n.nome)));
+}
+
+/// Os dígitos que identificam a linha, sem o 55 do país e sem
+/// pontuação. É a mesma normalização de `identidades`, aqui para poder
+/// comparar antes de a deduplicação acontecer.
+function soDigitos(telefone: string | null): string | null {
+  if (!telefone) return null;
+  const d = telefone.replace(/\D/g, "").replace(/^55/, "");
+  return d.length >= 10 ? d : null;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O MESMO NÚMERO EM DUAS EMPRESAS DIFERENTES
+/// ══════════════════════════════════════════════════════════════
+///
+///  Ele descreveu o erro assim: clínica de estética aparecendo com o
+///  telefone de uma concessionária. O código já tinha visto o caso em
+///  Recife, com "Não+Pelo" e "Reparu's Express" saindo os dois com o
+///  mesmo número de São Paulo: central de franquia, publicada no site
+///  de cada unidade.
+///
+///  Aquilo foi resolvido pela metade, olhando o DDD. Funciona quando a
+///  central é de outro estado, e não funciona quando é da mesma cidade,
+///  que é o caso mais comum: o telefone do escritório que administra
+///  três lojas, ou o número de uma página raspada errado.
+///
+///  A conferência que fecha o buraco é esta: se o mesmo número está em
+///  duas empresas de nomes diferentes, ele não identifica nenhuma das
+///  duas. Sai dos dois lados, e é dado nenhum em vez de dado errado.
+///
+///  ═══ E ISSO CONSERTA UM SEGUNDO ESTRAGO ═══
+///
+///  A deduplicação usa o telefone como identidade, com a premissa de
+///  que "duas empresas não dividem número". Quando dividem, ela fundia
+///  as duas num lead só, e a segunda empresa sumia da lista levando o
+///  próprio nome junto. Tirando o número compartilhado ANTES, as duas
+///  seguem existindo, cada uma com o que tem de verdade.
+function tirarTelefoneCompartilhado(negocios: Negocio[]): Negocio[] {
+  const donosDoNumero = new Map<string, Set<string>>();
+
+  for (const n of negocios) {
+    const digitos = soDigitos(n.telefone);
+    if (!digitos) continue;
+    const donos = donosDoNumero.get(digitos) ?? new Set<string>();
+    donos.add(chaveDeMarca(n.nome));
+    donosDoNumero.set(digitos, donos);
+  }
+
+  const compartilhados = new Set(
+    [...donosDoNumero]
+      .filter(([, donos]) => donos.size > 1)
+      .map(([numero]) => numero),
+  );
+  if (compartilhados.size === 0) return negocios;
+
+  return negocios.map((n) => {
+    const digitos = soDigitos(n.telefone);
+    if (!digitos || !compartilhados.has(digitos)) return n;
+    // O lead continua: ele existe e pode ter Instagram ou e-mail. O que
+    // sai é o número, que é o dado que não resistiu à conferência.
+    return { ...n, telefone: null, telefoneOrigem: null };
+  });
+}
+
+/// ══════════════════════════════════════════════════════════════
 ///  DESCOBRIR, VALIDAR, FILTRAR, DEDUPLICAR, ORDENAR
 /// ══════════════════════════════════════════════════════════════
 ///
@@ -238,7 +322,13 @@ function identidades(n: Negocio): string[] {
 ///  dois registros podem parecer diferentes só porque um deles carregava
 ///  um telefone errado, e viram o mesmo negócio quando esse telefone sai.
 export function selecionar(negocios: Negocio[], alvo: AlvoBusca): Avaliacao[] {
-  const limpos = negocios.map(limpar).filter((n) => prontoPara(n, alvo));
+  // A rede e o telefone compartilhado só aparecem olhando a lista
+  // inteira, então são os dois primeiros passos, antes de qualquer
+  // decisão sobre lead individual. Ver as duas funções logo acima.
+  const semRedes = tirarRedes(negocios);
+  const conferidos = tirarTelefoneCompartilhado(semRedes);
+
+  const limpos = conferidos.map(limpar).filter((n) => prontoPara(n, alvo));
 
   const porIdentidade = new Map<string, Negocio>();
 
