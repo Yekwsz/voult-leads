@@ -1,4 +1,6 @@
+import { conhecimentoDe } from "./nichos";
 import type { Caixa } from "./osm";
+import { nomeDeRede } from "./redes";
 import type { AlvoBusca } from "./tipos";
 import { traduzirNicho } from "./traduzir-nicho";
 import type { Tarefa } from "./varredura";
@@ -32,71 +34,24 @@ import { classificarTelefone } from "./whatsapp";
 ///  Se a IA falhar por inteiro, a camada 2 continua funcionando com a
 ///  palavra que ele digitou. A busca piora, mas não morre.
 
-/// Nichos que a lista fixa cobre sem precisar de IA nenhuma. Não é para
-/// substituir o modelo: é o chão quando ele está fora do ar.
-const ETIQUETAS_CONHECIDAS: Record<string, string[]> = {
-  barbearia: ["shop=hairdresser", "shop=barber", "craft=hairdresser"],
-  cabeleireiro: ["shop=hairdresser", "shop=beauty"],
-  "salão de beleza": ["shop=beauty", "shop=hairdresser", "shop=massage"],
-  estética: ["shop=beauty", "shop=cosmetics", "amenity=spa"],
-  manicure: ["shop=beauty", "shop=nails"],
-  "pet shop": ["shop=pet", "shop=pet_grooming", "amenity=veterinary"],
-  veterinário: ["amenity=veterinary", "shop=pet"],
-  restaurante: ["amenity=restaurant", "amenity=fast_food"],
-  lanchonete: ["amenity=fast_food", "amenity=cafe"],
-  padaria: ["shop=bakery", "shop=pastry"],
-  academia: ["leisure=fitness_centre", "leisure=sports_centre"],
-  dentista: ["amenity=dentist", "healthcare=dentist"],
-  "clínica odontológica": ["amenity=dentist", "healthcare=dentist"],
-  médico: ["amenity=doctors", "amenity=clinic", "healthcare=doctor"],
-  advogado: ["office=lawyer"],
-  contador: ["office=accountant"],
-  // Estava faltando: quem digita "contabilidade" caía só na busca por
-  // nome, sem a etiqueta que o mapa de fato usa.
-  contabilidade: ["office=accountant"],
-  advocacia: ["office=lawyer"],
-  "escritório de advocacia": ["office=lawyer"],
-  imobiliária: ["office=estate_agent"],
-  oficina: ["shop=car_repair", "shop=motorcycle_repair"],
-  farmácia: ["amenity=pharmacy", "shop=chemist"],
-  hotel: ["tourism=hotel", "tourism=guest_house"],
-};
-
 /// ══════════════════════════════════════════════════════════════
-///  COMO O NEGÓCIO SE CHAMA NÃO É COMO ELE É PROCURADO
+///  O DICIONÁRIO SAIU DAQUI, E O PORQUÊ
 /// ══════════════════════════════════════════════════════════════
 ///
-///  Buscar "advogado" achava quase nada, e a razão é boba: a busca por
-///  nome usa a palavra digitada, e escritório nenhum se chama "Advogado
-///  Alguma Coisa". Eles se chamam "Silva Advocacia", "Advogados
-///  Associados", "Assessoria Jurídica Tal".
+///  Havia aqui dois dicionários, `ETIQUETAS_CONHECIDAS` com 23 entradas
+///  e `SINONIMOS_DE_NOME` com 14, e os dois eram consultados por
+///  IGUALDADE exata contra o texto digitado. Medido em Canoas,
+///  20/09/2026, contra o Overpass:
 ///
-///  A etiqueta `office=lawyer` existe e é usada, mas cobre pouco: no
-///  OpenStreetMap do Brasil boa parte dos escritórios está como
-///  `office=yes` com o ramo escrito só no nome. Sem estas palavras, a
-///  camada 2 do julgamento, que é justamente a que salva quem está
-///  etiquetado errado, ficava cega.
+///    "consultório odontológico"   nenhuma etiqueta, 0 leads
+///    "clínica de estética"        nenhuma etiqueta, 0 leads
+///    "advogados"                  UM filtro,        1 lead
 ///
-///  As entradas aqui são os nichos que pagam mais, porque é onde errar a
-///  busca custa mais caro. Os pedaços são propositalmente truncados:
-///  `advogad` cobre advogado, advogada e advogados numa palavra só, e a
-///  comparação é por `includes`, não por palavra inteira.
-const SINONIMOS_DE_NOME: Record<string, string[]> = {
-  advogado: ["advocacia", "advogad", "juridic"],
-  advocacia: ["advocacia", "advogad", "juridic"],
-  "escritório de advocacia": ["advocacia", "advogad", "juridic"],
-  contador: ["contabil", "contabilidade"],
-  contabilidade: ["contabil", "contador"],
-  dentista: ["odonto", "odontolog", "dentaria", "dental"],
-  "clínica odontológica": ["odonto", "odontolog", "dentaria", "dental"],
-  arquiteto: ["arquitetura", "arquitet"],
-  engenheiro: ["engenharia", "engenhar"],
-  imobiliária: ["imobiliaria", "imoveis", "corretor"],
-  psicólogo: ["psicolog", "psicoterapia"],
-  veterinário: ["veterinar", "petshop"],
-  estética: ["estetica", "esteticista", "harmonizacao"],
-  academia: ["academia", "crossfit", "pilates"],
-};
+///  Plural não casava com singular. Frase composta não casava com
+///  nada. Era o "pedi 50 e recebi 3" inteiro, escrito numa linha só.
+///
+///  O casamento agora é por RAIZ e mora em `nichos.ts`, com 50
+///  segmentos em vez de 23. Lá está o desenho e a medição que o gerou.
 
 /// As chaves que carregam o tipo do estabelecimento, na ordem em que
 /// valem mais. `shop=hairdresser` é mais específico que `office=yes`.
@@ -184,6 +139,15 @@ export type Julgador = {
   /// em vez de só mostrar o resultado.
   etiquetas: string[];
   palavras: string[];
+  /// As raízes vindas do catálogo de `nichos.ts`. São separadas das
+  /// `palavras` porque foram escolhidas à mão para aquele ramo, então
+  /// não precisam do corte de tamanho que protege contra uma palavra
+  /// genérica digitada virar filtro caro.
+  curadas: string[];
+  /// Os segmentos que o catálogo reconheceu no que foi pedido. A tela
+  /// usa para dizer "busquei Odontologia" em vez de repetir o texto
+  /// cru, e serve de aviso quando o catálogo não reconheceu nada.
+  rotulos: string[];
   /// Falso quando a IA não respondeu e o julgamento caiu para a lista fixa
   /// mais o nome. A rota usa isto para avisar na tela.
   viaIA: boolean;
@@ -203,6 +167,8 @@ export function julgadorAberto(alvo: AlvoBusca = "qualquer"): Julgador {
       atendeAlvoNaFonte(tags, alvo),
     etiquetas: [...ETIQUETAS_QUE_PAGAM],
     palavras: [],
+    curadas: [],
+    rotulos: [],
     viaIA: false,
   };
 }
@@ -222,6 +188,8 @@ export async function julgadorDeNicho(
 ): Promise<Julgador> {
   const etiquetas = new Set<string>();
   const palavras = new Set<string>();
+  const curadas = new Set<string>();
+  const rotulos = new Set<string>();
   let viaIA = false;
 
   // ═══════════════════════════════════════════════════════════
@@ -260,26 +228,33 @@ export async function julgadorDeNicho(
   ]);
 
   for (const nicho of nichos) {
-    const chave = semAcento(nicho.trim());
-
     // A palavra digitada sempre entra: é a única coisa que não depende de
     // serviço nenhum estar no ar.
     for (const p of palavrasDe(nicho)) palavras.add(p);
 
-    for (const [conhecido, lista] of Object.entries(ETIQUETAS_CONHECIDAS)) {
-      if (semAcento(conhecido) === chave) {
-        for (const e of lista) etiquetas.add(e);
-      }
+    // ═══════════════════════════════════════════════════════════
+    //  O CATÁLOGO ENTRA ANTES DA IA, E SOZINHO JÁ BASTA
+    // ═══════════════════════════════════════════════════════════
+    //
+    //  Daqui saíam dois dicionários consultados por igualdade exata, e
+    //  o efeito medido está no comentário lá em cima: dois nichos
+    //  comuns rendiam ZERO etiqueta e zero lead.
+    //
+    //  `conhecimentoDe` casa por raiz e devolve as duas coisas de uma
+    //  vez: as etiquetas que o mapa usa e as raízes que aparecem no
+    //  nome do negócio.
+    //
+    //  As raízes do catálogo são CURADAS, diferente das palavras soltas
+    //  da frase digitada. Por isso vão para um conjunto próprio: elas
+    //  não sofrem o corte de tamanho que existe para conter o estrago
+    //  de uma palavra genérica qualquer virar filtro.
+    const doCatalogo = conhecimentoDe([nicho]);
+    for (const e of doCatalogo.etiquetas) etiquetas.add(e);
+    for (const n of doCatalogo.nomes) {
+      palavras.add(n);
+      curadas.add(n);
     }
-
-    // Os apelidos do ramo entram junto com a palavra digitada. É o que
-    // faz "advogado" encontrar "Silva Advocacia", que é como o escritório
-    // realmente se chama.
-    for (const [conhecido, lista] of Object.entries(SINONIMOS_DE_NOME)) {
-      if (semAcento(conhecido) === chave) {
-        for (const p of lista) palavras.add(semAcento(p));
-      }
-    }
+    for (const r of doCatalogo.rotulos) rotulos.add(r);
 
     // A IA amplia: traz as etiquetas dos nichos vizinhos, que é o que faz
     // "salão de beleza" cobrir barbearia, estética e manicure na mesma
@@ -314,9 +289,18 @@ export async function julgadorDeNicho(
     (p) => ![...palavras].some((outra) => outra !== p && p.includes(outra)),
   );
 
+  // As curadas passam pelo mesmo enxugamento, pelo mesmo motivo:
+  // `advocacia` e `advogad` coexistem no catálogo de propósito, e no
+  // filtro do servidor a segunda já cobre a primeira.
+  const listaCuradas = [...curadas].filter(
+    (p) => ![...curadas].some((outra) => outra !== p && p.includes(outra)),
+  );
+
   return {
     etiquetas: listaEtiquetas,
     palavras: listaPalavras,
+    curadas: listaCuradas,
+    rotulos: [...rotulos],
     viaIA,
     aceita: (tags) => {
       if (ehDescartavel(tags)) return false;
@@ -357,6 +341,20 @@ function ehRede(tags: Record<string, string>): boolean {
   if (tags.brand) return true;
   // Franquia declarada, que é o caso de farmácia e lanchonete grandes.
   if (tags.franchise === "yes") return true;
+
+  // ═══════════════════════════════════════════════════════════
+  //  A ETIQUETA COBRE POUCO, O NOME COBRE O RESTO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  `brand` é preenchida por quem mapeia com cuidado. A unidade de
+  //  franquia cadastrada às pressas tem só o nome, e o nome entrega:
+  //  ninguém chama o consultório da família de "OdontoCompany".
+  //
+  //  A outra metade do filtro, a repetição do mesmo nome na mesma
+  //  busca, não cabe aqui: ela precisa ver a lista inteira, e por isso
+  //  mora em `selecionar`, em qualidade.ts.
+  if (nomeDeRede(tags.name)) return true;
+
   return false;
 }
 
@@ -473,22 +471,68 @@ export function atendeAlvoNaFonte(
 ///  A busca por NOME é o que pega quem está etiquetado errado, que no
 ///  OpenStreetMap do Brasil é muita gente: metade dos salões está como
 ///  `shop=yes` com "Salão da Ju" escrito no nome.
+/// ══════════════════════════════════════════════════════════════
+///  ETIQUETA É BARATA, NOME É CARO. NÃO VIAJAM JUNTOS
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido em Canoas, 20/09/2026, contra o Overpass, e foi o que mudou
+///  este desenho:
+///
+///    6 filtros, sendo 2 etiquetas e 4 nomes         2,6s
+///    5 filtros, sendo 1 etiqueta  e 4 nomes        30,5s
+///    4 filtros, sendo 1 etiqueta  e 3 nomes        19,5s
+///    1 filtro,  sendo 0 etiqueta  e 1 nome         19,0s
+///
+///  A etiqueta é indexada e atravessa a cidade em segundos. O
+///  `["name"~"...",i]` é varredura de texto sobre tudo que existe no
+///  retângulo, e cada um custa dezenas de segundos sozinho.
+///
+///  Numa consulta única os dois viajavam juntos, e o resultado era o
+///  pior dos dois mundos: a parte barata ficava presa esperando a cara,
+///  e se o servidor recusasse pelo tamanho, as etiquetas se perdiam
+///  junto com os nomes.
+///
+///  Agora saem separados. A primeira tarefa leva TODAS as etiquetas e
+///  volta rápido, que é o que faz a lista começar a encher. Os nomes vêm
+///  depois, em blocos pequenos, e cada bloco que estourar o prazo volta
+///  na continuação sem levar o resto junto.
 export function tarefasDoNicho(julgador: Julgador, caixa: Caixa): Tarefa[] {
-  const filtros = [
-    ...julgador.etiquetas.map((e) => {
-      const [chave, valor] = e.split("=");
-      return `["${chave}"="${valor}"]`;
-    }),
-    // Palavra de 5 letras ou mais no filtro do servidor: com 4 o regex
-    // casa com pedaço de palavra qualquer e a consulta fica cara sem
-    // trazer nada. O julgamento fino acontece depois, em `aceita`.
-    ...julgador.palavras
-      .filter((p) => p.length >= 5)
-      .map((p) => `["name"~"${p}",i]`),
+  const tarefas: Tarefa[] = [];
+
+  const porEtiqueta = julgador.etiquetas.map((e) => {
+    const [chave, valor] = e.split("=");
+    return `["${chave}"="${valor}"]`;
+  });
+  if (porEtiqueta.length > 0) {
+    tarefas.push({ filtros: porEtiqueta, caixa, nivelMapa: 0 });
+  }
+
+  // As raízes do catálogo entram a partir de 4 letras, e as palavras
+  // soltas da frase digitada só a partir de 5.
+  //
+  // A diferença não é capricho: `odonto` foi escolhida à mão para
+  // odontologia e é precisa, enquanto uma palavra qualquer de 4 letras
+  // que ele digitou casa com pedaço de nome aleatório e faz a consulta
+  // custar caro sem trazer nada. O julgamento fino acontece depois, em
+  // `aceita`, que é barato porque roda em memória.
+  const curadas = new Set(julgador.curadas);
+  const porNome = [
+    ...julgador.curadas.filter((p) => p.length >= 4),
+    ...julgador.palavras.filter((p) => p.length >= 5 && !curadas.has(p)),
   ];
 
-  if (filtros.length === 0) return [];
-  return [{ filtros, caixa, nivelMapa: 0 }];
+  // Blocos de três. Cada `name~` custa caro sozinho, então o bloco
+  // pequeno é o que mantém a consulta dentro do prazo em vez de voltar
+  // 504 e desperdiçar a viagem inteira.
+  for (let i = 0; i < porNome.length; i += 3) {
+    tarefas.push({
+      filtros: porNome.slice(i, i + 3).map((p) => `["name"~"${p}",i]`),
+      caixa,
+      nivelMapa: 0,
+    });
+  }
+
+  return tarefas;
 }
 
 /// ══════════════════════════════════════════════════════════════
