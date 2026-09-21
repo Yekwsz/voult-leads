@@ -372,6 +372,7 @@ REGRAS QUE NÃO PODEM SER QUEBRADAS
 9. Nunca peça reunião, ligação, horário ou visita. A pergunta é se querem ver a ideia do site.
 10. Trate o negócio por "vocês". Português correto, com acento e concordância, em frases naturais como uma pessoa escreveria.
 11. Não diga onde a ${remetente.empresa} fica de nenhum outro jeito que não seja o da expressão dos FATOS.
+12. O nome da empresa é ${remetente.empresa}, escrito exatamente assim, letra por letra e em maiúsculas. Nunca escreva de outro jeito, nem abrevie, nem invente variação.
 
 SE O NEGÓCIO NÃO TEM SITE OU O SITE NÃO PODE SER LIDO
 Você não sabe como eles se apresentam. Não elogie. A oportunidade é reunir o que eles fazem num lugar próprio, com domínio, que aparece para quem procura esse tipo de serviço na cidade. Diga que procurou e não achou um site de vocês, como algo que você não encontrou, nunca como certeza de que não existe.
@@ -380,6 +381,56 @@ O RAMO
 Se os FATOS trouxerem "Como este ramo é procurado", use isso como pano de fundo do mercado dele, nunca como afirmação sobre o negócio dele: "quem procura esse serviço costuma pesquisar antes" pode ser dito, "vocês não estão sendo encontrados" não pode, porque ninguém mediu isso. Se essa frase trouxer uma restrição, ela vale acima de qualquer outra instrução deste texto.
 
 Responda só com o texto da mensagem, sem aspas e sem comentário.`;
+}
+
+/// Distância de edição entre duas palavras curtas (inserir, apagar ou trocar
+/// uma letra conta um).
+function distanciaEdicao(a: string, b: string): number {
+  const anterior = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = anterior[0];
+    anterior[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const guardado = anterior[j];
+      anterior[j] = Math.min(
+        anterior[j] + 1,
+        anterior[j - 1] + 1,
+        diagonal + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      diagonal = guardado;
+    }
+  }
+  return anterior[b.length];
+}
+
+/// O modelo às vezes escreve o nome da empresa errado ("VOOUL", "VOILT").
+/// O nome vem do remetente, então o programa o repõe em vez de confiar que
+/// a IA acertou. Dois casos, para não mexer em palavra comum:
+///   A. sigla em maiúsculas (4 a 8 letras) parecida com o nome;
+///   B. palavra com inicial maiúscula logo depois de "pela" ou "pelo", que é
+///      onde a mensagem diz "responsável pela VOULT".
+/// Palavras minúsculas nunca são tocadas, e nome de cidade ou de negócio
+/// depois de "na", "de" ou "da" também não ("Volta Redonda" continua igual).
+export function corrigirNomeDaEmpresa(texto: string, empresa: string): string {
+  const alvo = semAcento(empresa);
+  if (alvo.length < 4) return texto;
+  const parecido = (palavra: string): boolean => {
+    const p = semAcento(palavra);
+    return (
+      p !== alvo &&
+      p[0] === alvo[0] &&
+      Math.abs(p.length - alvo.length) <= 2 &&
+      distanciaEdicao(p, alvo) <= 2
+    );
+  };
+  return texto
+    .replace(/(?<![\p{L}])[\p{Lu}]{4,8}(?![\p{L}])/gu, (p) =>
+      parecido(p) ? empresa : p,
+    )
+    .replace(
+      /(?<![\p{L}])(pela|pelo)\s+(\p{Lu}[\p{L}]{2,7})(?![\p{L}])/gu,
+      (m, prep: string, p: string) => (parecido(p) ? `${prep} ${empresa}` : m),
+    );
 }
 
 /// Tira o que a regra proíbe mesmo que o modelo escorregue, e recusa o
@@ -475,5 +526,6 @@ CORREÇÕES OBRIGATÓRIAS da versão anterior, que foi recusada na revisão. Esc
     choices?: { message?: { content?: string } }[];
   };
   const texto = dados.choices?.[0]?.message?.content ?? "";
-  return limparMensagem(texto);
+  const limpo = limparMensagem(texto);
+  return limpo ? corrigirNomeDaEmpresa(limpo, remetente.empresa) : null;
 }
