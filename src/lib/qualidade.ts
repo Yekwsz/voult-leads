@@ -132,11 +132,36 @@ export function prontoPara(negocio: Negocio, alvo: AlvoBusca): boolean {
       return insta;
     case "ambos":
       return whats && insta;
-    case "qualquer":
-      // No modo aberto, "pronto" é ter QUALQUER caminho de contato. Lead
-      // sem nenhum é um nome numa lista, e ele foi explícito sobre não
-      // querer isso ocupando espaço.
-      return whats || insta || Boolean(negocio.email);
+    case "qualquer": {
+      // ═══════════════════════════════════════════════════════
+      //  FIXO TAMBÉM É CONTATO, E ERAM CEM LEADS POR CIDADE
+      // ═══════════════════════════════════════════════════════
+      //
+      //  Medido em Porto Alegre, 21/09/2026, com cinco nichos: 273
+      //  negócios passavam por todos os filtros de nicho e descarte, 135
+      //  deles com telefone, e só 38 chegavam à tela. O corte era aqui.
+      //
+      //  A causa é que "pronto" exigia CELULAR, e o telefone que
+      //  restaurante, clínica e escritório publicam é fixo. Uns cem
+      //  leads por cidade, com número conferido e DDD do estado certo,
+      //  eram descartados por não servirem para WhatsApp.
+      //
+      //  Só que este é o modo "qualquer", onde ele não escolheu canal.
+      //  Descartar um telefone válido aqui é decidir por ele que ligar
+      //  não conta, e ele pediu o contrário em 21/09/2026: "telefone
+      //  existente, telefone com formato válido, DDD compatível com a
+      //  localização encontrada".
+      //
+      //  O lead entra sabendo o que é: `telefoneOrigem` e a
+      //  classificação do número já viajam com ele, e a tela mostra.
+      //  Quem escolhe WhatsApp continua recebendo só celular, porque ali
+      //  o canal foi escolhido de propósito.
+      const fixoUtil =
+        classificarTelefone(negocio.telefone) === "fixo" &&
+        telefoneBateComEstado(negocio.telefone, negocio.uf);
+
+      return whats || fixoUtil || insta || Boolean(negocio.email);
+    }
   }
 }
 
