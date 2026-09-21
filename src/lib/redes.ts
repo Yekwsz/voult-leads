@@ -217,6 +217,10 @@ const MARCAS_CURTAS = new Set([
   "subway",
   "bobs",
   "oxxo",
+  // Estava passando: "Lego" foi contatado pela lista dele. Quatro letras é
+  // curto demais para `includes` (pegaria pedaço de outro nome), então
+  // entra aqui, como palavra inteira.
+  "lego",
 ]);
 
 /// Sem acento, minúsculo, e sem nada que não seja letra ou número.

@@ -2,6 +2,7 @@ import {
   instagramCombinaComNome,
   normalizarUsername,
 } from "./instagram";
+import { avaliarIcp } from "./icp";
 import { chaveDeMarca, nomesQueSeRepetem } from "./redes";
 import type { AlvoBusca, Negocio } from "./tipos";
 import { classificarTelefone, melhorTelefone, ufDoTelefone } from "./whatsapp";
@@ -225,6 +226,12 @@ export function pontuar(negocio: Negocio): Avaliacao {
     sinais.push("endereço");
   }
 
+  // O que o ICP diz sobre o lead: sobe quem tem ramo que paga e telefone
+  // confirmado pela empresa, desce pessoa fisica e ramo de ticket baixo.
+  const icp = avaliarIcp(negocio);
+  pontos += icp.ajuste;
+  sinais.push(...icp.rebaixar);
+
   return { negocio, pontos, sinais };
 }
 
@@ -351,7 +358,11 @@ export function selecionar(negocios: Negocio[], alvo: AlvoBusca): Avaliacao[] {
   // inteira, então são os dois primeiros passos, antes de qualquer
   // decisão sobre lead individual. Ver as duas funções logo acima.
   const semRedes = tirarRedes(negocios);
-  const conferidos = tirarTelefoneCompartilhado(semRedes);
+  // Rede, marca, associacao, concessionaria e grupo grande saem aqui, e
+  // vale para TODA fonte: a busca por nicho, o cache e o Places entram por
+  // portas diferentes e so esta e comum a todas.
+  const doIcp = semRedes.filter((n) => avaliarIcp(n).descartar === null);
+  const conferidos = tirarTelefoneCompartilhado(doIcp);
 
   const limpos = conferidos.map(limpar).filter((n) => prontoPara(n, alvo));
 
