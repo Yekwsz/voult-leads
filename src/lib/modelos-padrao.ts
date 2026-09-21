@@ -95,11 +95,9 @@ Agradeço a resposta desde já.`,
     motivo: "sem_problema_claro",
     corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
-Estava procurando {segmento} em {cidade} e cheguei até a {nome_empresa}. Gostaria de saber se vocês têm interesse em melhorar a presença digital da empresa, para ganhar visibilidade e passar mais confiança.
+Estava pesquisando {segmento} em {cidade} e conheci a {nome_empresa}. Hoje quem procura esse serviço olha o Google e o Instagram antes de chamar, e um site bem feito, com a cara da empresa, ajuda a ser encontrado, passa confiança logo de cara e facilita o cliente a pedir um orçamento sem precisar de muita conversa.
 
-Nós trabalhamos com sites, automações de atendimento e presença digital. Caso queiram mais informações de como trabalhamos, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
-
-Agradeço a resposta desde já.`,
+A gente trabalha justamente com criação de sites e presença digital. Se fizer sentido, posso mostrar rapidamente uma ideia do que eu imagino para a {nome_empresa}, sem compromisso. Posso mandar por aqui mesmo. Se preferir conhecer antes, é só olhar o @voult.br no Instagram ou o voult.net.br.`,
   },
 
   // ── Instagram ───────────────────────────────────────────────

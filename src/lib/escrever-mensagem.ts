@@ -341,7 +341,7 @@ O MOVIMENTO, em cinco partes curtas, cada uma com uma ou duas frases, separadas 
 1. O cumprimento, pelo período do dia.
 2. Quem é: "Sou o ${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia" e, em seguida, a expressão de onde a empresa fica que vier nos FATOS.
 3. Por que está falando com eles. Estava pesquisando o ramo na cidade e encontrou o negócio. E SÓ SE os FATOS trouxerem algo real sobre o que o negócio faz ou como ele se apresenta, o reconhecimento disso, citando algo específico, com as suas palavras.
-4. A oportunidade principal dos FATOS, ligada ao que eles são, e a solução correspondente, com o argumento de valor. Um assunto só, e nenhum outro serviço.
+4. A oportunidade principal dos FATOS, ligada ao que eles são, e a solução correspondente, com o argumento de valor. Aqui é o convencimento: explique em uma ou duas frases o que essa solução muda para o dono, com benefícios concretos e ligados ao ramo dele (ser encontrado por quem já procura o serviço, passar confiança logo de cara, o cliente entender o que eles fazem e pedir orçamento com facilidade), sempre como possibilidade e nunca como promessa. Um assunto só, e nenhum outro serviço.
 5. A pergunta que fecha, no espírito de "Como fechar" dos FATOS, com as suas palavras. Sem prometer resultado, retorno financeiro nem quantidade de clientes.
 
 A ordem pode variar: siga "Por onde entrar" dos FATOS. O que não muda é ser natural, curto e específico.
