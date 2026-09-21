@@ -7,6 +7,28 @@ import type { LinhaDiagnostico, LinhaNegocio } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
 
+/// ══════════════════════════════════════════════════════════════
+///  A IA NUNCA CHEGAVA A RODAR, E A CONTA EXPLICA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Ele mandou o print em 21/09/2026: a mensagem saía com o aviso "A IA
+///  não respondeu a tempo. A mensagem usa o modelo." A conclusão fácil
+///  seria que o prompt está ruim ou que a Groq está lenta. As duas
+///  estariam erradas.
+///
+///  Esta rota não declarava `maxDuration`. Sem essa linha a Vercel usa o
+///  padrão da conta, que no plano Hobby é de DEZ segundos. E
+///  `escreverMensagem` espera a Groq por VINTE E CINCO.
+///
+///  Ou seja: a função era encerrada aos 10s, sempre antes de a IA ter
+///  chance de terminar, e a tela caía no modelo fixo. Não era uma
+///  mensagem genérica por escolha: a mensagem personalizada nunca foi
+///  escrita em produção.
+///
+///  `/api/buscar` e `/api/diagnosticar` já declaravam 60. Só esta não
+///  declarava, e é justamente a que depende de um serviço de fora.
+export const maxDuration = 60;
+
 /// Escreve a mensagem personalizada de um lead.
 ///
 /// O navegador manda só o identificador do negócio. Nome, site e medições

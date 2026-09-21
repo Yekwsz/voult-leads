@@ -124,6 +124,18 @@ function preencher(
     //  modelo é um texto fixo, quem resolve isso é a limpeza no fim desta
     //  função, que apaga o ", da " órfão.
     minha_empresa: contexto.empresa?.trim() ?? "",
+    // ═══════════════════════════════════════════════════════
+    //  "BOA TARDE" ÀS NOVE DA MANHÃ
+    // ═══════════════════════════════════════════════════════
+    //
+    //  Os cinco modelos de WhatsApp abriam com "Boa tarde!" escrito no
+    //  próprio texto. Mandar isso de manhã ou às dez da noite entrega o
+    //  automático antes da primeira vírgula, que é justamente o que ele
+    //  não quer.
+    //
+    //  O fuso é fixo em São Paulo porque o servidor roda em UTC: sem
+    //  isso, uma mensagem escrita às 20h daqui sairia com "Bom dia".
+    saudacao: saudacaoDaHora(),
     // O modelo já diz "pra negócios de {cidade}", e o meu texto padrão
     // dizia "presença digital para negócios locais". Somados viravam
     // "para negócios locais pra negócios de Florianópolis", que foi o que
@@ -147,5 +159,44 @@ function preencher(
   // Pietro.". Some com a preposição que ficou sem complemento.
   texto = texto.replace(/,\s*d[ao]\s*([.!?,])/gi, "$1");
 
+  // ═══════════════════════════════════════════════════════════
+  //  "RESPONSÁVEL PELA , UMA EMPRESA DE TECNOLOGIA"
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Foi o que saiu no print dele em 21/09/2026: a vírgula solta no
+  //  lugar do nome da empresa, logo na primeira linha. A limpeza acima
+  //  só cobria a preposição seguida de pontuação final, e aqui o que
+  //  vinha depois era uma vírgula com texto em seguida.
+  //
+  //  Os modelos já não usam mais essa construção, mas quem escreveu
+  //  modelo próprio na tela de configurações continua podendo usar, e a
+  //  limpeza é o que impede o buraco de aparecer para o cliente.
+  texto = texto.replace(/\bresponsável\s+pel[ao]\s*,\s*/gi, "responsável pela ");
+  texto = texto.replace(/\bd[ao]\s*,\s*/gi, "");
+  // Sobrou preposição no fim da frase, sem nada depois.
+  texto = texto.replace(/,?\s+d[ao]\s*$/gi, "");
+  // Vírgula dobrada e espaço antes de pontuação, que sobram das trocas.
+  texto = texto.replace(/,\s*,/g, ",").replace(/\s+([.,!?])/g, "$1");
+
   return texto.trim();
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  A SAUDAÇÃO SAI DO RELÓGIO, NÃO DO TEXTO DO MODELO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Fuso fixo em São Paulo de propósito: o servidor da Vercel roda em
+///  UTC, e sem isso a mensagem escrita às 20h daqui abriria com "Bom
+///  dia".
+function saudacaoDaHora(): string {
+  const hora = Number(
+    new Intl.DateTimeFormat("pt-BR", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date()),
+  );
+  if (hora < 12) return "Bom dia";
+  if (hora < 18) return "Boa tarde";
+  return "Boa noite";
 }

@@ -41,7 +41,7 @@ export const MODELOS_PADRAO: ModeloMensagem[] = [
     canal: "whatsapp",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
+    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
 Procurei {segmento} em {cidade} e cheguei até a {nome_empresa}, mas {motivo}. Quem procura por esse serviço acaba encontrando primeiro quem aparece.
 
@@ -54,7 +54,7 @@ Agradeço a resposta desde já.`,
     canal: "whatsapp",
     titulo: "Site lento",
     motivo: "site_lento",
-    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
+    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
 Abri o site da {nome_empresa} pelo celular e cronometrei: levou {tempo_carregamento} para carregar. Nesse tempo boa parte das pessoas já desistiu e voltou para a busca.
 
@@ -67,7 +67,7 @@ Agradeço a resposta desde já.`,
     canal: "whatsapp",
     titulo: "Site fora do ar",
     motivo: "site_fora_do_ar",
-    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
+    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
 Tentei abrir o site da {nome_empresa} hoje e ele não carregou. Achei melhor avisar, porque já vi isso ficar semanas assim sem o dono perceber, e quem clica no link acaba indo para o concorrente.
 
@@ -80,7 +80,7 @@ Agradeço a resposta desde já.`,
     canal: "whatsapp",
     titulo: "Não adapta ao celular",
     motivo: "site_sem_mobile",
-    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
+    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
 Abri o site da {nome_empresa} no celular e ele não se ajusta à tela: precisa dar zoom para conseguir ler. E é do celular que vem quase todo mundo que procura {segmento} em {cidade}.
 
@@ -93,7 +93,7 @@ Agradeço a resposta desde já.`,
     canal: "whatsapp",
     titulo: "Genérico",
     motivo: "sem_problema_claro",
-    corpo: `Boa tarde! Eu sou o {remetente}, responsável pela {minha_empresa}, uma empresa de tecnologia daqui da região.
+    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
 
 Estava procurando {segmento} em {cidade} e cheguei até a {nome_empresa}. Gostaria de saber se vocês têm interesse em melhorar a presença digital da empresa, para ganhar visibilidade e passar mais confiança.
 
