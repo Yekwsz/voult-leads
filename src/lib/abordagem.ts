@@ -1,7 +1,11 @@
 import { montarDossie, type Dossie } from "./analista";
 import { perfilDoSite, sinaisDeRedeNoSite } from "./diagnostico";
 import type { PerfilSite } from "./diagnostico";
-import { escreverMensagem, type Remetente } from "./escrever-mensagem";
+import {
+  chaveDaGroq,
+  escreverMensagem,
+  type Remetente,
+} from "./escrever-mensagem";
 import type { CanalId, Diagnostico, Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
@@ -146,7 +150,7 @@ async function revisarComIa(
   falhas: string[];
   avisos: string[];
 } | null> {
-  const chave = process.env.GROQ_API_KEY;
+  const chave = chaveDaGroq();
   if (!chave) return null;
   const modelo = process.env.GROQ_MODELO_REVISOR || "openai/gpt-oss-20b";
 

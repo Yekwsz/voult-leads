@@ -60,6 +60,15 @@ const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODELO_PADRAO = "openai/gpt-oss-120b";
 const TEMPO_LIMITE_MS = 25_000;
 
+/// A chave colada no painel da Vercel chegou com um caractere invisível no
+/// começo (BOM, U+FEFF). O cabeçalho HTTP recusa qualquer coisa fora de
+/// ASCII imprimível, e a mensagem quebrava com 504 antes de chamar a IA:
+/// é por isso que a mensagem personalizada nunca rodou em produção.
+export function chaveDaGroq(): string | undefined {
+  const limpa = (process.env.GROQ_API_KEY ?? "").replace(/[^\x21-\x7E]/g, "");
+  return limpa || undefined;
+}
+
 export class IaSemChave extends Error {
   constructor() {
     super("GROQ_API_KEY não configurada");
@@ -400,7 +409,7 @@ export async function escreverMensagem(
   extras: ExtrasDaMensagem = {},
   correcao?: string,
 ): Promise<string | null> {
-  const chave = process.env.GROQ_API_KEY;
+  const chave = chaveDaGroq();
   if (!chave) throw new IaSemChave();
 
   const modelo = process.env.GROQ_MODELO_MENSAGEM || MODELO_PADRAO;

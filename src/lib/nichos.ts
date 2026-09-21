@@ -185,6 +185,16 @@ export const SEGMENTOS: Segmento[] = [
     buscas: ["clínica médica", "consultório médico", "centro médico"],
   },
   {
+    // Faltava no catálogo: o nicho caía na tradução por IA, que falha com
+    // 429 quando o limite gratuito acaba, e a busca ficava sem etiqueta.
+    rotulo: "Cirurgia plástica",
+    gatilhos: ["cirurgia plastica", "cirurgiao plastico", "cirurgia estetica"],
+    etiquetas: ["amenity=clinic", "healthcare=doctor", "healthcare=clinic"],
+    nomes: ["plastic", "cirurgi", "estetica"],
+    dor: "quem pesquisa cirurgia plastica compara muito antes de decidir, olha resultados e formacao do medico, e precisa de um lugar que passe seguranca",
+    buscas: ["cirurgião plástico", "clínica de cirurgia plástica"],
+  },
+  {
     rotulo: "Psicologia e terapia",
     gatilhos: ["psicolog", "psicoterap", "psicanal", "terapeuta", "psiquiatr"],
     etiquetas: ["healthcare=psychotherapist", "healthcare=counselling"],
