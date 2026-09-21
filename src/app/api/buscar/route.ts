@@ -9,7 +9,11 @@ import {
   tarefasAbertas,
   tarefasDoNicho,
 } from "@/lib/classificar";
-import { filaDoEstado } from "@/lib/cidades-br";
+import {
+  filaDeEstadoInteiro,
+  filaDoEstado,
+  filaNacional,
+} from "@/lib/cidades-br";
 import { SIGLAS } from "@/lib/estados";
 import { leadParaEntrada, negocioParaEntrada } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
@@ -101,9 +105,9 @@ const Continuacao = z.object({
   /// A região inteira, na ordem de visita, com a cidade pedida na frente.
   /// Fica no bilhete para o degrau 3 poder revisitar as mesmas cidades sem
   /// perguntar as fronteiras de novo.
-  cidades: z.array(z.string().max(80)).max(40).optional(),
+  cidades: z.array(z.string().max(84)).max(400).optional(),
   /// Qual cidade da lista está sendo varrida agora.
-  indice: z.number().int().min(0).max(48).optional(),
+  indice: z.number().int().min(0).max(400).optional(),
   /// Já perguntamos ao mapa quem são as vizinhas? Sem isto, cada rodada
   /// repetiria a consulta de fronteiras.
   vizinhasBuscadas: z.boolean().optional(),
@@ -133,14 +137,27 @@ const Continuacao = z.object({
   ///  Aqui a resposta é explícita: o índice da cidade cujo cache e cuja
   ///  Geoapify já foram consultados. Diferente do índice atual significa
   ///  cidade nova, e cidade nova consulta as duas.
-  cacheDaCidade: z.number().int().min(0).max(48).optional(),
+  cacheDaCidade: z.number().int().min(0).max(400).optional(),
 });
 
 const Entrada = z.object({
   /// Vazio significa "me mostra tudo que existe aí", que é o modo aberto.
   categorias: z.array(z.string().trim().min(2).max(80)).max(12).default([]),
-  cidade: z.string().trim().min(2).max(80),
-  uf: z.enum(SIGLAS as [string, ...string[]]),
+  // ═══════════════════════════════════════════════════════════
+  //  CIDADE VAZIA E UF CURINGA SÃO PEDIDOS, NÃO ERROS
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Pedido dele em 21/09/2026, e muda o alcance do produto:
+  //
+  //    estado + cidade     busca naquela cidade, como sempre foi
+  //    estado + vazio      o estado inteiro, pela tabela de cidades
+  //    "*"   + vazio       o Brasil, em rodízio entre os 27 estados
+  //
+  //  A cidade deixa de ter mínimo de 2 caracteres porque vazio passou a
+  //  significar alguma coisa. Quem digitar uma letra só continua sendo
+  //  barrado pelo `localizarCidade`, que confere o nome no mapa.
+  cidade: z.string().trim().max(80).default(""),
+  uf: z.union([z.enum(SIGLAS as [string, ...string[]]), z.literal("*")]),
   /// Meta, não corte. Ver o comentário no handler.
   quantidade: z.number().int().min(1).max(500).default(20),
   /// Por onde ele pretende abordar. Entra na META: pedir 100 com WhatsApp
@@ -629,13 +646,50 @@ export async function POST(request: Request) {
   //  vir depois de meio minuto de tentativa.
   // Onde a busca está agora: em que cidade da região, e em que degrau.
   const escopo = continuacao?.escopo ?? "nicho";
-  const cidades = continuacao?.cidades ?? [cidade];
+
+  // ═══════════════════════════════════════════════════════════
+  //  A FILA JÁ NASCE DO TAMANHO DO PEDIDO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Antes a fila começava com uma cidade só, a que ele digitou, e as
+  //  outras entravam depois, quando aquela esgotava. Com estado inteiro
+  //  e com busca nacional isso não serve: não há cidade digitada para
+  //  começar.
+  //
+  //  Cada item pode carregar a UF depois de uma barra vertical, porque
+  //  numa busca nacional cada cidade está num estado diferente. Item sem
+  //  barra usa a UF do pedido, que é como os bilhetes antigos vêm, e por
+  //  isso eles continuam funcionando.
+  const filaInicial: string[] =
+    uf === "*"
+      ? filaNacional().map((c) => `${c.cidade}|${c.uf}`)
+      : cidade
+        ? [cidade]
+        : filaDeEstadoInteiro(uf);
+
+  const cidades = continuacao?.cidades ?? filaInicial;
   const indice = continuacao?.indice ?? 0;
-  const cidadeDaRodada = cidades[indice] ?? cidade;
+  const itemDaRodada = cidades[indice] ?? filaInicial[0] ?? cidade;
+
+  /// "Porto Alegre|RS" vira as duas partes. Sem a barra, a UF é a do
+  /// pedido, e numa busca nacional ela é o curinga, que não localiza
+  /// nada: aí vale a primeira da fila.
+  const separar = (item: string): { cidade: string; uf: string } => {
+    const corte = item.lastIndexOf("|");
+    if (corte < 0) return { cidade: item, uf: uf === "*" ? "SP" : uf };
+    return { cidade: item.slice(0, corte), uf: item.slice(corte + 1) };
+  };
+
+  const alvoDaRodada = separar(itemDaRodada);
+  const cidadeDaRodada = alvoDaRodada.cidade;
+  // A UF de trabalho desta rodada. Numa busca nacional ela muda a cada
+  // cidade, e é ela que precisa chegar ao banco e à conferência de DDD,
+  // nunca o curinga.
+  const ufDaRodada = alvoDaRodada.uf;
 
   let local: Local;
   try {
-    local = await localizarCidade(cidadeDaRodada, uf);
+    local = await localizarCidade(cidadeDaRodada, ufDaRodada);
   } catch (e) {
     if (e instanceof CidadeNaoEncontrada) {
       return NextResponse.json({ erro: e.message }, { status: 404 });
@@ -659,9 +713,20 @@ export async function POST(request: Request) {
   //  que tem junto com um bilhete de continuação. A tela chama de novo
   //  até a meta ou até acabar o mapa, mostrando a lista crescer.
   const comecouEm = Date.now();
-  // Menos que antes: a varredura divide o tempo com a abertura dos sites,
-  // que é o passo que transforma nome em contato.
-  const PRAZO_MS = 25_000;
+  // ═══════════════════════════════════════════════════════════
+  //  O PRAZO PRECISA CABER A CONSULTA MAIS CARA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Eram 25 segundos, e a consulta por nome leva de 19 a 30 medidos.
+  //  Com o teto antigo, a tarefa mais cara ou era abortada no meio ou
+  //  nem chegava a começar, e ela é justamente a que encontra quem está
+  //  etiquetado errado no mapa, que no Brasil é a maioria.
+  //
+  //  A conta dentro dos 60 segundos da função: 34 para varrer, 12 para
+  //  abrir os sites e resgatar contato, e sobram 14 para gravar no banco
+  //  e responder. A folga é de propósito: estourar os 60 significa
+  //  perder a resposta inteira, e com ela os leads já achados.
+  const PRAZO_MS = 34_000;
 
   // No degrau 3 o nicho sai de cena: o que vale é ser comércio e ter como
   // ser contatado.
@@ -726,7 +791,7 @@ export async function POST(request: Request) {
     //  falta, e é ela que precisa do tempo.
     const primeiraDaCidade = continuacao?.cacheDaCidade !== indice;
     const doCache = primeiraDaCidade
-      ? await lerDoCache(local.cidade, uf, quantidade * 4)
+      ? await lerDoCache(local.cidade, ufDaRodada, quantidade * 4)
       : [];
     // ═══════════════════════════════════════════════════════════
     //  O ID DO CACHE PRECISA FALAR A LÍNGUA DA VARREDURA
@@ -808,7 +873,8 @@ export async function POST(request: Request) {
       if (indiceLocal + 1 < cidadesLocais.length) {
         indiceLocal += 1;
         try {
-          localAtual = await localizarCidade(cidadesLocais[indiceLocal], uf);
+          const alvo = separar(cidadesLocais[indiceLocal]);
+          localAtual = await localizarCidade(alvo.cidade, alvo.uf);
         } catch {
           // Cidade da tabela que o mapa não conhece: pula, não trava.
           continue;
@@ -896,9 +962,9 @@ export async function POST(request: Request) {
       const consultas =
         categorias.length > 0
           ? categorias.map((c) =>
-              buscarNegociosGeoapify(c, local.cidade, uf, undefined),
+              buscarNegociosGeoapify(c, local.cidade, ufDaRodada, undefined),
             )
-          : [buscarNegociosGeoapify("", local.cidade, uf, undefined)];
+          : [buscarNegociosGeoapify("", local.cidade, ufDaRodada, undefined)];
 
       const vindos = await Promise.allSettled(consultas);
       for (const v of vindos) {
@@ -967,7 +1033,7 @@ export async function POST(request: Request) {
 
         const doGoogle = await Promise.allSettled(
           frases.map((frase) =>
-            buscarNegociosPlaces(frase, `${local.cidade}, ${uf}`),
+            buscarNegociosPlaces(frase, `${local.cidade}, ${ufDaRodada}`),
           ),
         );
 
@@ -992,7 +1058,7 @@ export async function POST(request: Request) {
             // digitado: o Places busca por texto e atravessa fronteira
             // com facilidade. É o mesmo erro que a Geoapify já cometeu
             // com o raio de 40 km.
-            if (n.uf && n.uf !== uf) continue;
+            if (n.uf && n.uf !== ufDaRodada) continue;
 
             encontrados.push({
               ...n,
@@ -1030,7 +1096,11 @@ export async function POST(request: Request) {
     const resgatados = await resgatarContatoNoSite(
       brutos,
       alvo,
-      PRAZO_MS + 15_000 - (Date.now() - comecouEm),
+      // Doze e não quinze: o prazo da varredura subiu de 25 para 34, e
+      // manter os quinze aqui levaria o total a 49 segundos antes de
+      // gravar qualquer coisa. Estourar os 60 da função custa a resposta
+      // inteira, com os leads já encontrados dentro dela.
+      PRAZO_MS + 12_000 - (Date.now() - comecouEm),
     );
     // ═══════════════════════════════════════════════════════════
     //  A PENEIRA, DEPOIS DE TUDO QUE DAVA PARA DESCOBRIR
@@ -1063,8 +1133,19 @@ export async function POST(request: Request) {
     // começou: o laço acima pode ter andado várias cidades.
     let listaCidades =
       cidadesFinal.length > 0 ? [...cidadesFinal] : [...cidades];
+    // ═══════════════════════════════════════════════════════
+    //  FILA COMPLETA NÃO PRECISA PERGUNTAR VIZINHAS
+    // ═══════════════════════════════════════════════════════
+    //
+    //  A consulta de fronteiras existe para descobrir o que fica ao lado
+    //  da cidade pedida. Numa busca de estado inteiro ou nacional a fila
+    //  já é a região toda, então perguntar isso seria uma chamada ao
+    //  mapa para receber cidades que já estão na lista.
     let vizinhasBuscadas =
-      (continuacao?.vizinhasBuscadas ?? false) || cidadesFinal.length > 0;
+      (continuacao?.vizinhasBuscadas ?? false) ||
+      cidadesFinal.length > 0 ||
+      uf === "*" ||
+      cidade === "";
     let proximoIndice = indiceFinal;
     let proximoEscopo: "nicho" | "aberto" = escopoFinal;
     let acabou = false;
@@ -1191,7 +1272,7 @@ export async function POST(request: Request) {
       negocios,
       "osm",
       sessao.usuarioId,
-      { categorias, cidade: local.cidade, uf },
+      { categorias, cidade: local.cidade, uf: ufDaRodada },
       !continuacao,
     );
 

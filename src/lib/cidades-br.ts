@@ -269,3 +269,57 @@ export function filaDoEstado(cidadePedida: string, uf: string): string[] {
 
   return [cidadePedida, ...grandes];
 }
+
+/// ══════════════════════════════════════════════════════════════
+///  O ESTADO INTEIRO, QUANDO ELE NÃO PEDIU CIDADE
+/// ══════════════════════════════════════════════════════════════
+///
+///  `filaDoEstado` existe para quando a cidade pedida esgota: ela põe a
+///  cidade dele na frente e as grandes atrás. Aqui não há cidade pedida,
+///  então a fila é a tabela inteira, na ordem de tamanho, que é a ordem
+///  de onde há mais empresa cadastrada.
+export function filaDeEstadoInteiro(uf: string): string[] {
+  return [...(CIDADES_POR_UF[uf] ?? [])];
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O BRASIL SEM FICAR PRESO EM SÃO PAULO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido dele em 21/09/2026: "não quero que o sistema simplesmente
+///  pesquise algumas cidades famosas e diga que terminou".
+///
+///  Emendar as listas estaduais uma atrás da outra faria exatamente
+///  isso: as primeiras doze cidades seriam todas do mesmo estado, e uma
+///  busca nacional que para na terceira rodada teria varrido um estado e
+///  meio.
+///
+///  O rodízio é por POSIÇÃO: primeiro a maior cidade de cada um dos 27
+///  estados, depois a segunda de cada um, e assim por diante. Uma busca
+///  curta já atravessa o país inteiro, e uma longa desce em profundidade
+///  sem nunca ter deixado uma região de fora.
+///
+///  A ordem dentro de cada rodada começa pelos estados de maior
+///  população, porque é onde a chance de haver empresa mapeada é maior.
+const ORDEM_DOS_ESTADOS = [
+  "SP", "MG", "RJ", "BA", "PR", "RS", "PE", "CE", "PA", "SC",
+  "GO", "MA", "PB", "ES", "AM", "RN", "MT", "AL", "PI", "DF",
+  "MS", "SE", "RO", "TO", "AC", "AP", "RR",
+];
+
+export function filaNacional(): { cidade: string; uf: string }[] {
+  const fila: { cidade: string; uf: string }[] = [];
+  const maior = Math.max(
+    ...Object.values(CIDADES_POR_UF).map((c) => c.length),
+    0,
+  );
+
+  for (let posicao = 0; posicao < maior; posicao++) {
+    for (const uf of ORDEM_DOS_ESTADOS) {
+      const cidade = CIDADES_POR_UF[uf]?.[posicao];
+      if (cidade) fila.push({ cidade, uf });
+    }
+  }
+
+  return fila;
+}

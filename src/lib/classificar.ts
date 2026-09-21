@@ -513,7 +513,7 @@ export function tarefasDoNicho(julgador: Julgador, caixa: Caixa): Tarefa[] {
     return `["${chave}"="${valor}"]`;
   });
   if (porEtiqueta.length > 0) {
-    tarefas.push({ filtros: porEtiqueta, caixa, nivelMapa: 0 });
+    tarefas.push({ filtros: porEtiqueta, caixa, nivelMapa: 0, custo: "barata" });
   }
 
   // As raízes do catálogo entram a partir de 4 letras, e as palavras
@@ -538,6 +538,9 @@ export function tarefasDoNicho(julgador: Julgador, caixa: Caixa): Tarefa[] {
       filtros: porNome.slice(i, i + 3).map((p) => `["name"~"${p}",i]`),
       caixa,
       nivelMapa: 0,
+      // Varredura de texto: 19 a 30 segundos medidos. Ver `custo` em
+      // varredura.ts.
+      custo: "cara",
     });
   }
 
@@ -654,7 +657,7 @@ export function tarefasAbertas(caixa: Caixa): Tarefa[] {
   // partir a consulta. Manda já partido em vez de esperar o 504.
   const tarefas: Tarefa[] = [];
   for (let i = 0; i < filtros.length; i += 4) {
-    tarefas.push({ filtros: filtros.slice(i, i + 4), caixa, nivelMapa: 0 });
+    tarefas.push({ filtros: filtros.slice(i, i + 4), caixa, nivelMapa: 0, custo: "barata" });
   }
   return tarefas;
 }
