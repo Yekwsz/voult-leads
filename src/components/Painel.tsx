@@ -424,7 +424,12 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           body: JSON.stringify({
             categorias: nichos,
             cidade: busca.cidade,
-            uf: busca.uf,
+            // A tela guarda "qualquer estado" como string vazia, porque
+            // é o valor natural de um `select` sem escolha. A rota
+            // espera o curinga, que é explícito e não se confunde com
+            // campo esquecido. A tradução mora aqui, numa linha, em vez
+            // de os dois lados terem que concordar sobre o que é vazio.
+            uf: busca.uf || "*",
             quantidade: busca.quantidade,
             // O alvo entra na meta, e não só no filtro da lista: quem
             // pede 100 com WhatsApp faz a busca varrer até achar 100 com

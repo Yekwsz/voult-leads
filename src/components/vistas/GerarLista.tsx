@@ -107,11 +107,28 @@ export function GerarLista({
       ? [...busca.nichos, digitado.trim()]
       : busca.nichos;
 
-  const faltando = [
-    nichosEfetivos.length === 0 && "um nicho",
-    !busca.cidade.trim() && "a cidade",
-    !busca.uf && "o estado",
-  ].filter(Boolean) as string[];
+  // ═══════════════════════════════════════════════════════════
+  //  CIDADE VAZIA DEIXOU DE SER CAMPO ESQUECIDO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  Ela agora significa "o estado inteiro", e o estado em branco
+  //  significa "o Brasil". Cobrar os dois como antes tornaria as duas
+  //  buscas impossíveis de pedir.
+  //
+  //  O que continua obrigatório é o nicho, porque sem ele a busca não
+  //  sabe o que procurar em lugar nenhum.
+  const faltando = [nichosEfetivos.length === 0 && "um nicho"].filter(
+    Boolean,
+  ) as string[];
+
+  /// O que a busca vai varrer, dito em português, para ele conferir
+  /// antes de apertar o botão. Busca nacional é cara e demorada, e
+  /// disparar uma sem querer é o tipo de coisa que se descobre tarde.
+  const alcance = !busca.uf
+    ? "o Brasil inteiro, revezando entre os 27 estados"
+    : busca.cidade.trim()
+      ? `${busca.cidade.trim()}, ${busca.uf}, e as cidades da região se faltar`
+      : `todo o estado ${busca.uf}, das maiores cidades para as menores`;
 
   function buscarAgora() {
     if (faltando.length > 0) return;
@@ -191,8 +208,14 @@ export function GerarLista({
             <input
               value={busca.cidade}
               onChange={(e) => onMudar({ ...busca, cidade: e.target.value })}
-              placeholder="Canoas"
+              // O vazio agora é uma escolha, então o campo precisa dizer
+              // o que acontece quando fica assim. "Canoas" de antes
+              // sugeria que era obrigatório preencher.
+              placeholder={busca.uf ? "Qualquer cidade" : "Qualquer cidade"}
               className="campo w-full"
+              // Estado em branco quer dizer país inteiro, e aí cidade não
+              // faz sentido: seria uma cidade dentro de 27 estados.
+              disabled={!busca.uf}
             />
           </div>
           <div>
@@ -201,10 +224,19 @@ export function GerarLista({
             </label>
             <select
               value={busca.uf}
-              onChange={(e) => onMudar({ ...busca, uf: e.target.value })}
+              onChange={(e) =>
+                onMudar({
+                  ...busca,
+                  uf: e.target.value,
+                  // Trocar para "qualquer estado" limpa a cidade junto:
+                  // deixar "Canoas" escrito numa busca nacional seria
+                  // mentir sobre o que vai acontecer.
+                  cidade: e.target.value ? busca.cidade : "",
+                })
+              }
               className="campo w-full"
             >
-              <option value="">Estado</option>
+              <option value="">Qualquer</option>
               {UFS.map((u) => (
                 <option key={u.sigla} value={u.sigla}>
                   {u.sigla}
@@ -277,6 +309,13 @@ export function GerarLista({
               <span className="text-sm text-ink-3">
                 Falta {faltando.join(" e ")}.
               </span>
+            )}
+
+            {/* Onde a busca vai passar, dito antes de ela começar. Uma
+                busca nacional demora e consome cota, e descobrir isso
+                depois de apertar o botão é tarde. */}
+            {faltando.length === 0 && !carregando && (
+              <span className="text-sm text-ink-3">Vou varrer {alcance}.</span>
             )}
           </div>
 
