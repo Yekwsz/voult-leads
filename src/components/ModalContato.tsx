@@ -14,6 +14,23 @@ import { CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead } from "@/lib/tipos";
 import { formatarTelefone, linkWhatsapp } from "@/lib/whatsapp";
 
+type Analise = {
+  porQue: {
+    observacao: string;
+    oportunidade: string;
+    solucao: string;
+    argumento: string;
+  };
+  prioridade: string;
+  alertas: string[];
+  revisao: {
+    aprovada: boolean;
+    falhas: string[];
+    avisos: string[];
+    tentativas: number;
+  } | null;
+};
+
 type Props = {
   lead: Lead;
   canal: CanalId;
@@ -84,6 +101,11 @@ export function ModalContato({
   );
   const [versao, setVersao] = useState(0);
   const editadoRef = useRef(false);
+  /// O que ele mesmo viu no negócio. Só entra na mensagem quando ele pede
+  /// outra versão, para o texto não reescrever a cada letra digitada.
+  const [observacao, setObservacao] = useState("");
+  const observacaoRef = useRef("");
+  const [analise, setAnalise] = useState<Analise | null>(null);
 
   useEffect(() => {
     if (!lead.id) return;
@@ -98,6 +120,7 @@ export function ModalContato({
         canal,
         remetente: remetente || undefined,
         empresa: empresa || undefined,
+        observacao: observacaoRef.current.trim() || undefined,
       }),
       signal: controle.signal,
     })
@@ -105,10 +128,21 @@ export function ModalContato({
         const dados = (await resposta.json().catch(() => ({}))) as {
           texto?: string;
           erro?: string;
+          porQue?: Analise["porQue"];
+          dossie?: { prioridade: string; alertas: string[] };
+          revisao?: Analise["revisao"];
         };
         if (cancelado) return;
         if (resposta.ok && dados.texto) {
           if (!editadoRef.current) setTexto(dados.texto);
+          if (dados.porQue && dados.dossie) {
+            setAnalise({
+              porQue: dados.porQue,
+              prioridade: dados.dossie.prioridade,
+              alertas: dados.dossie.alertas ?? [],
+              revisao: dados.revisao ?? null,
+            });
+          }
           setEstadoIa("pronta");
           setAvisoIa(null);
         } else {
@@ -130,6 +164,7 @@ export function ModalContato({
 
   function escreverOutraVersao() {
     editadoRef.current = false;
+    observacaoRef.current = observacao;
     setEstadoIa("escrevendo");
     setAvisoIa(null);
     setVersao((v) => v + 1);
@@ -334,6 +369,69 @@ export function ModalContato({
             rows={11}
             className="campo w-full resize-y leading-relaxed"
           />
+
+          {lead.id && (
+            <>
+              <p className="text-label mt-5 mb-2 text-ink-3 uppercase">
+                O que tu viste neste negócio? (opcional)
+              </p>
+              <input
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value.slice(0, 400))}
+                placeholder="Ex.: no Instagram mostram muito clareamento e lentes"
+                className="campo w-full"
+              />
+              <p className="mt-1 text-xs text-ink-3">
+                Só o que tu conferiu com os teus olhos. Clique em &quot;Escrever
+                outra versão&quot; para a mensagem usar isso.
+              </p>
+            </>
+          )}
+
+          {analise && (
+            <details className="mt-5 rounded-btn border border-white/10 px-4 py-3 text-sm">
+              <summary className="cursor-pointer text-ink-2">
+                Por que esta mensagem foi escrita · prioridade{" "}
+                <strong className="text-accent-lit">{analise.prioridade}</strong>
+              </summary>
+              <dl className="mt-3 space-y-2 text-ink-3">
+                <div>
+                  <dt className="text-label uppercase">O que foi visto</dt>
+                  <dd className="text-ink-2">{analise.porQue.observacao}</dd>
+                </div>
+                <div>
+                  <dt className="text-label uppercase">Oportunidade</dt>
+                  <dd className="text-ink-2">{analise.porQue.oportunidade}</dd>
+                </div>
+                <div>
+                  <dt className="text-label uppercase">Solução</dt>
+                  <dd className="text-ink-2">{analise.porQue.solucao}</dd>
+                </div>
+                <div>
+                  <dt className="text-label uppercase">Argumento</dt>
+                  <dd className="text-ink-2">{analise.porQue.argumento}</dd>
+                </div>
+                {analise.alertas.length > 0 && (
+                  <div>
+                    <dt className="text-label uppercase">Atenção</dt>
+                    <dd className="text-ink-2">{analise.alertas.join(" · ")}</dd>
+                  </div>
+                )}
+                {analise.revisao && (
+                  <div>
+                    <dt className="text-label uppercase">Revisão automática</dt>
+                    <dd className="text-ink-2">
+                      {analise.revisao.aprovada
+                        ? `Aprovada em ${analise.revisao.tentativas} tentativa(s).`
+                        : `Não aprovada: ${analise.revisao.falhas.join("; ")}. Revise antes de enviar.`}
+                      {analise.revisao.avisos.length > 0 &&
+                        ` Avisos: ${analise.revisao.avisos.join("; ")}.`}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </details>
+          )}
         </div>
 
         <footer className="border-t border-white/10 px-6 py-4">

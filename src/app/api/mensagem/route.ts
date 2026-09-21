@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { IaSemChave, escreverMensagem } from "@/lib/escrever-mensagem";
+import { gerarAbordagem } from "@/lib/abordagem";
+import { porQueDaMensagem } from "@/lib/analista";
+import { IaSemChave } from "@/lib/escrever-mensagem";
 import { verificarLimite } from "@/lib/limite-taxa";
 import { paraDiagnostico, paraNegocio } from "@/lib/mapear";
 import type { LinhaDiagnostico, LinhaNegocio } from "@/lib/mapear";
@@ -44,6 +46,7 @@ const Entrada = z.object({
   canal: z.enum(["whatsapp", "instagram", "email"]),
   remetente: z.string().trim().max(60).optional(),
   empresa: z.string().trim().max(60).optional(),
+  observacao: z.string().trim().max(400).optional(),
 });
 
 export async function POST(request: Request) {
@@ -66,7 +69,7 @@ export async function POST(request: Request) {
   if (!corpo.success) {
     return NextResponse.json({ erro: "Lead não informado." }, { status: 400 });
   }
-  const { placeId, canal, remetente, empresa } = corpo.data;
+  const { placeId, canal, remetente, empresa, observacao } = corpo.data;
 
   const supabase = await clienteServidor();
   const { data: linha, error } = await supabase
@@ -101,17 +104,35 @@ export async function POST(request: Request) {
     : null;
 
   try {
-    const texto = await escreverMensagem(negocio, diagnostico, canal, {
-      nome: remetente || "Pietro",
-      empresa: empresa || "VOULT",
-    });
-    if (!texto) {
+    const r = await gerarAbordagem(
+      negocio,
+      diagnostico,
+      canal,
+      { nome: remetente || "Pietro", empresa: empresa || "VOULT" },
+      observacao || null,
+    );
+    if (!r.texto) {
       return NextResponse.json(
         { erro: "A IA não conseguiu escrever agora. A mensagem usa o modelo." },
         { status: 502 },
       );
     }
-    return NextResponse.json({ texto });
+    // O histórico é um extra: se não salvar, a mensagem segue.
+    const { error: erroDossie } = await supabase.from("dossies").insert({
+      negocio_id: (linha as { id: string }).id,
+      oportunidade: r.dossie.oportunidade.id,
+      prioridade: r.dossie.prioridade,
+      dossie: r.dossie,
+      mensagem: r.texto,
+      revisao: r.revisao,
+    });
+    if (erroDossie) console.warn("Dossiê não salvo:", erroDossie.message);
+    return NextResponse.json({
+      texto: r.texto,
+      dossie: r.dossie,
+      revisao: r.revisao,
+      porQue: porQueDaMensagem(r.dossie),
+    });
   } catch (e) {
     if (e instanceof IaSemChave) {
       return NextResponse.json(
