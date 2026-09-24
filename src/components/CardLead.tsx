@@ -1,7 +1,7 @@
 "use client";
 
 import { canaisDisponiveis } from "@/lib/canais";
-import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
+import { ganchoDoLead } from "@/lib/gancho";
 import { segmentoEmPortugues } from "@/lib/segmentos";
 import {
   CANAL_LABEL,
@@ -24,7 +24,7 @@ type Props = {
 };
 
 export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
-  const motivo = detectarMotivo(lead.negocio, lead.diagnostico);
+  const gancho = ganchoDoLead(lead.negocio, lead.diagnostico);
   const canais = canaisDisponiveis(lead);
   const tempo = lead.diagnostico?.tempoCarregamentoMs;
 
@@ -51,14 +51,12 @@ export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-          <span
-            className={
-              motivo === "sem_problema_claro" ? "text-ink-3" : "text-accent-lit"
-            }
-          >
-            {MOTIVO_LABEL[motivo]}
+          <span className={gancho.forte ? "text-accent-lit" : "text-ink-3"}>
+            {gancho.texto}
           </span>
-          {tempo != null && (
+          {/* O tempo só diz alguma coisa quando o site abriu: "0,1s" num
+              site que não existe parecia site rápido. */}
+          {tempo != null && lead.diagnostico?.alcancavel && (
             <span className="tabular text-ink-3">
               {(tempo / 1000).toFixed(1).replace(".", ",")}s
             </span>

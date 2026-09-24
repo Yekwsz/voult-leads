@@ -108,3 +108,16 @@ test("categoria genérica com o ramo no nome não é rebaixada", () => {
   const semPista = avaliarIcp(negocio("Marcelo A Neto Serviços", null, "company"));
   assert.ok(semPista.rebaixar.includes("ramo não identificado"));
 });
+
+test("gancho do card: o que a mensagem vai usar, na ordem do analista", async () => {
+  const { ganchoDoLead } = await import("../.teste-build/gancho.js");
+  const n = (site) => ({ placeId: "x", nome: "Teste", endereco: "", cidade: "Porto Alegre", uf: "RS", telefone: null, telefoneOrigem: null, site, instagram: null, email: null, nota: null, totalAvaliacoes: null, categoria: "dentist" });
+  const d = (extra) => ({ placeId: "x", alcancavel: true, tempoCarregamentoMs: 900, temViewport: true, temWhatsapp: true, temTitle: true, temMetaDescription: true, temHttps: true, rodadoEm: "", ...extra });
+  assert.deepEqual(ganchoDoLead(n("https://x.com.br"), d({ alcancavel: false, erro: "Domínio não encontrado" })), { texto: "Endereço do site não existe", forte: true });
+  assert.equal(ganchoDoLead(n("https://x.negocio.site/"), null).texto, "Site do Google desativado");
+  assert.match(ganchoDoLead(n("https://x.wixsite.com/site"), d({})).texto, /^Site em endereço gratuito/);
+  assert.equal(ganchoDoLead(n("https://x.com.br"), d({ alcancavel: false, erro: "Tempo esgotado" })).texto, "Site fora do ar");
+  assert.equal(ganchoDoLead(n("https://x.com.br"), d({ alcancavel: false, erro: "Bloqueado para leitura automática" })).forte, false);
+  assert.equal(ganchoDoLead(n(null), null).texto, "Não tem site");
+  assert.equal(ganchoDoLead(n("https://x.com.br"), d({})).forte, false);
+});
