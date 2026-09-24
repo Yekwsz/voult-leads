@@ -156,6 +156,13 @@ export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
           {canais.map((canal) => {
             const estado = lead.canais[canal]!;
             const tratado = estado.status !== "nao_contatado";
+            // Quem já recebeu retorno mostra quantos, para ele saber onde
+            // parou sem abrir a ficha.
+            const retornos = estado.retornos ?? 0;
+            const rotulo =
+              estado.status === "contato_iniciado" && retornos > 0
+                ? `${retornos} ${retornos === 1 ? "retorno enviado" : "retornos enviados"}`
+                : STATUS_LABEL[estado.status];
 
             return (
               <button
@@ -166,10 +173,10 @@ export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
                     ? "rounded-btn border border-white/15 px-4 py-2 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
                     : "rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
                 }
-                title={tratado ? STATUS_LABEL[estado.status] : undefined}
+                title={tratado ? rotulo : undefined}
               >
                 {CANAL_LABEL[canal]}
-                {tratado && ` · ${STATUS_LABEL[estado.status]}`}
+                {tratado && ` · ${rotulo}`}
               </button>
             );
           })}

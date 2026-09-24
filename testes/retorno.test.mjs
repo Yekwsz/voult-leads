@@ -1,0 +1,116 @@
+// O retorno para quem não respondeu, e a fila que decide quem recebe.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mensagemDeRetorno } from "../.teste-build/retorno.js";
+import { diasDesdeContato, precisaRetorno, proximoRetorno } from "../.teste-build/canais.js";
+
+const DIA = 86_400_000;
+const agora = Date.parse("2026-09-24T12:00:00-03:00");
+const haDias = (n) => new Date(agora - n * DIA).toISOString();
+
+const lead = (whatsapp) => ({
+  negocio: { placeId: "x", nome: "Clínica Teste" },
+  canais: { whatsapp: { numero: "5551991234567", ...whatsapp } },
+});
+
+test("primeiro retorno com a oferta enquanto ela vale", () => {
+  const texto = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: "Banana Verde - Produtos Ecológicos",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "site_a_apresentar",
+    agora: new Date("2026-09-24T12:00:00-03:00"),
+  });
+  assert.match(texto, /^Oi, tudo bem\? Aqui é o Pietro, da VOULT\./);
+  assert.match(texto, /20% de desconto/);
+  assert.doesNotMatch(texto, /[—–]/, "sem travessão");
+});
+
+test("a oferta some depois do prazo", () => {
+  const texto = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: "Clínica Teste",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    agora: new Date("2026-11-02T12:00:00-03:00"),
+  });
+  assert.doesNotMatch(texto, /desconto/);
+  assert.match(texto, /prévia/);
+});
+
+test("o assunto do retorno vem do que a primeira mensagem tratava", () => {
+  const google = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: ".Venturini Advogados Associados",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "site_com_problema",
+    tituloOportunidade: "Site do Google que saiu do ar",
+  });
+  assert.match(google, /link de site de vocês no Google/);
+
+  const semSite = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: ".Venturini Advogados Associados",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "sem_site",
+  });
+  assert.match(semSite, /um site para a Venturini Advogados Associados/);
+});
+
+test("o segundo retorno é o último e diz isso", () => {
+  const texto = mensagemDeRetorno({
+    numero: 2,
+    nomeNegocio: "Clínica Teste",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "atendimento",
+  });
+  assert.match(texto, /última mensagem/);
+  assert.match(texto, /@voult\.br/);
+  // Para outra empresa, o @ da VOULT não aparece.
+  const outro = mensagemDeRetorno({ numero: 2, nomeNegocio: "X", remetente: "Ana", empresa: "Estúdio Ana" });
+  assert.doesNotMatch(outro, /@voult/);
+});
+
+test("fila: três dias depois da primeira mensagem entra", () => {
+  assert.equal(precisaRetorno(lead({ status: "contato_iniciado", contatadoEm: haDias(4) }), agora), true);
+  assert.equal(precisaRetorno(lead({ status: "contato_iniciado", contatadoEm: haDias(1) }), agora), false);
+});
+
+test("fila: conta a partir do último retorno, e para no segundo", () => {
+  const umRetornoRecente = lead({
+    status: "contato_iniciado",
+    contatadoEm: haDias(10),
+    retornos: 1,
+    ultimoRetornoEm: haDias(1),
+  });
+  assert.equal(precisaRetorno(umRetornoRecente, agora), false);
+
+  const umRetornoAntigo = { ...umRetornoRecente, canais: { whatsapp: { ...umRetornoRecente.canais.whatsapp, ultimoRetornoEm: haDias(5) } } };
+  assert.equal(precisaRetorno(umRetornoAntigo, agora), true);
+
+  const doisRetornos = lead({
+    status: "contato_iniciado",
+    contatadoEm: haDias(20),
+    retornos: 2,
+    ultimoRetornoEm: haDias(10),
+  });
+  assert.equal(precisaRetorno(doisRetornos, agora), false);
+  assert.equal(diasDesdeContato(doisRetornos, agora), -1);
+});
+
+test("fila: quem respondeu ou disse não nunca entra", () => {
+  assert.equal(precisaRetorno(lead({ status: "respondeu", contatadoEm: haDias(10) }), agora), false);
+  assert.equal(precisaRetorno(lead({ status: "perdeu", contatadoEm: haDias(10) }), agora), false);
+});
+
+test("próximo retorno: 1, depois 2, depois nenhum", () => {
+  assert.equal(proximoRetorno({ status: "contato_iniciado", contatadoEm: haDias(4) }), 1);
+  assert.equal(proximoRetorno({ status: "contato_iniciado", contatadoEm: haDias(8), retornos: 1 }), 2);
+  assert.equal(proximoRetorno({ status: "contato_iniciado", contatadoEm: haDias(12), retornos: 2 }), null);
+  assert.equal(proximoRetorno({ status: "nao_contatado", contatadoEm: null }), null);
+  assert.equal(proximoRetorno(undefined), null);
+});

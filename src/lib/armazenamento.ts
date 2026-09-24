@@ -44,6 +44,39 @@ export async function salvarCanal(
   if (error) throw new Error(error.message);
 }
 
+/// Mais um retorno enviado neste canal. A fila de retorno conta os dias a
+/// partir de `ultimo_retorno_em` e para depois do segundo.
+export async function registrarRetorno(
+  leadId: string,
+  canal: CanalId,
+  retornos: number,
+  quando: string,
+) {
+  const { error } = await clienteNavegador()
+    .from("canais_lead")
+    .update({ retornos, ultimo_retorno_em: quando })
+    .eq("lead_id", leadId)
+    .eq("canal", canal);
+
+  if (error) throw new Error(error.message);
+}
+
+/// A mensagem que saiu de verdade, com as mudanças que ele fez à mão. É o
+/// que o retorno vai lembrar ("te mandei uma mensagem sobre..."), e é o
+/// que ele consulta quando a pessoa responde "o que você viu no meu
+/// negócio?".
+export async function marcarDossieEnviado(dossieId: string, texto: string) {
+  const { error } = await clienteNavegador()
+    .from("dossies")
+    .update({
+      enviada_em: new Date().toISOString(),
+      mensagem_enviada: texto.slice(0, 4000),
+    })
+    .eq("id", dossieId);
+
+  if (error) throw new Error(error.message);
+}
+
 /// O histórico é acrescentado, nunca reescrito: é o registro do que foi
 /// feito, e é o que evita abordar a mesma pessoa duas vezes.
 export async function registrarProspeccao(

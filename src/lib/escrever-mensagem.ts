@@ -1,6 +1,7 @@
 import type { Dossie } from "./analista";
 import type { PerfilSite } from "./diagnostico";
 import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
+import { nomeCurto } from "./nome-curto";
 import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
 import type { CanalId, Diagnostico, Negocio } from "./tipos";
@@ -163,15 +164,7 @@ function periodoDoDia(): string {
   return "Boa noite";
 }
 
-/// O nome pelo qual o lugar é chamado: a parte antes de " - ", " | " ou
-/// " – ", quando essa parte não fica curta demais para identificar o lugar.
-export function nomeCurto(nome: string): string {
-  // ".Venturini Advogados" e "👨‍⚕️ Dr Carlos": o cadastro às vezes traz
-  // ponto ou emoji na frente, para aparecer primeiro numa lista.
-  const semEnfeite = nome.replace(/^[^\p{L}\p{N}]+/u, "").trim() || nome.trim();
-  const primeiro = semEnfeite.split(/\s+[-–—|]\s+/)[0]?.trim() ?? semEnfeite;
-  return primeiro.length >= 3 ? primeiro : semEnfeite;
-}
+export { nomeCurto };
 
 /// ══════════════════════════════════════════════════════════════
 ///  "AQUI DA REGIÃO" SÓ QUANDO É VERDADE

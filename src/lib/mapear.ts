@@ -49,7 +49,19 @@ export type LinhaCanal = {
   identificador: string;
   status: StatusCanal;
   contatado_em: string | null;
+  retornos?: number | null;
+  ultimo_retorno_em?: string | null;
 };
+
+/// O que é comum aos três canais: status, primeiro contato e retornos.
+function estadoDaLinha(linha: LinhaCanal) {
+  return {
+    status: linha.status,
+    contatadoEm: linha.contatado_em,
+    retornos: linha.retornos ?? 0,
+    ultimoRetornoEm: linha.ultimo_retorno_em ?? null,
+  };
+}
 
 export type LinhaLead = {
   id: string;
@@ -158,20 +170,17 @@ export function paraCanais(linhas: LinhaCanal[] | null): CanaisDoLead {
       if (classificarTelefone(linha.identificador) !== "celular") continue;
       canais.whatsapp = {
         numero: linha.identificador,
-        status: linha.status,
-        contatadoEm: linha.contatado_em,
+        ...estadoDaLinha(linha),
       };
     } else if (linha.canal === "instagram") {
       canais.instagram = {
         username: linha.identificador,
-        status: linha.status,
-        contatadoEm: linha.contatado_em,
+        ...estadoDaLinha(linha),
       };
     } else if (linha.canal === "email") {
       canais.email = {
         endereco: linha.identificador,
-        status: linha.status,
-        contatadoEm: linha.contatado_em,
+        ...estadoDaLinha(linha),
       };
     }
   }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { marcarDossieEnviado } from "@/lib/armazenamento";
+import { DIAS_PARA_RETORNAR, proximoRetorno } from "@/lib/canais";
 import { linkEmail } from "@/lib/email";
 import { linkPerfil } from "@/lib/instagram";
 import {
@@ -10,8 +12,10 @@ import {
   renderizarMensagem,
 } from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
+import { mensagemDeRetorno } from "@/lib/retorno";
+import type { OportunidadeId } from "@/lib/analista";
 import { CANAL_LABEL } from "@/lib/tipos";
-import type { CanalId, Lead } from "@/lib/tipos";
+import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
 import { formatarTelefone, linkWhatsapp } from "@/lib/whatsapp";
 
 type Analise = {
@@ -31,6 +35,22 @@ type Analise = {
   } | null;
 };
 
+/// Um dossiê como a rota devolve: a mensagem e a análise que a gerou.
+type DossieSalvo = {
+  id: string;
+  texto: string;
+  porQue: Analise["porQue"];
+  dossie: {
+    prioridade: string;
+    alertas?: string[];
+    oportunidade?: { id: OportunidadeId; titulo: string };
+  };
+  revisao: Analise["revisao"];
+  criadoEm: string;
+  enviadaEm: string | null;
+  mensagemEnviada: string | null;
+};
+
 type Props = {
   lead: Lead;
   canal: CanalId;
@@ -44,7 +64,28 @@ type Props = {
   nomeResponsavel?: string;
   onFechar: () => void;
   onContatado: (canal: CanalId) => void;
+  /// Mandou o retorno número 1 ou 2 para quem não respondeu.
+  onRetornoEnviado: (canal: CanalId, numero: 1 | 2) => void;
+  /// Marcar sem mandar nada: "já respondeu", "disse que não".
+  onMarcarStatus: (canal: CanalId, status: StatusCanal) => void;
 };
+
+function dataCurta(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+function analiseDe(d: DossieSalvo): Analise {
+  return {
+    porQue: d.porQue,
+    prioridade: d.dossie.prioridade,
+    alertas: d.dossie.alertas ?? [],
+    revisao: d.revisao ?? null,
+  };
+}
 
 export function ModalContato({
   lead,
@@ -56,10 +97,33 @@ export function ModalContato({
   nomeResponsavel,
   onFechar,
   onContatado,
+  onRetornoEnviado,
+  onMarcarStatus,
 }: Props) {
   const disponiveis = useMemo(() => modelosDoCanal(canal), [canal]);
   const sugerido = useMemo(() => escolherModelo(lead, canal), [lead, canal]);
   const [modeloId, setModeloId] = useState(sugerido.id);
+
+  /// ══════════════════════════════════════════════════════════════
+  ///  PRIMEIRO CONTATO OU RETORNO
+  /// ══════════════════════════════════════════════════════════════
+  ///
+  ///  Decidido uma vez, quando o modal abre. Se o canal está esperando
+  ///  resposta e ainda cabe retorno, o modal escreve o RETORNO, curto e
+  ///  ligado ao que foi enviado. Antes ele escrevia uma mensagem de
+  ///  primeiro contato de novo, com apresentação, para quem já tinha
+  ///  recebido uma.
+  const [numeroRetorno] = useState(() => proximoRetorno(lead.canais[canal]));
+  const emRetorno = numeroRetorno !== null;
+  /// Quantos dias desde o último toque. Retorno cedo demais parece
+  /// cobrança; a tela avisa, mas não impede.
+  const [diasDesdeToque] = useState(() => {
+    const estado = lead.canais[canal];
+    const ultimo = estado?.ultimoRetornoEm ?? estado?.contatadoEm;
+    if (!ultimo) return null;
+    const dias = Math.floor((Date.now() - Date.parse(ultimo)) / 86_400_000);
+    return Number.isNaN(dias) ? null : dias;
+  });
 
   const contexto = useMemo(
     () => ({
@@ -73,10 +137,19 @@ export function ModalContato({
   );
 
   const [texto, setTexto] = useState(() =>
-    renderizarMensagem(lead, sugerido, contexto),
+    numeroRetorno
+      ? mensagemDeRetorno({
+          numero: numeroRetorno,
+          nomeNegocio: lead.negocio.nome,
+          remetente,
+          empresa: empresa || "",
+        })
+      : renderizarMensagem(lead, sugerido, contexto),
   );
   const [assunto, setAssunto] = useState(() =>
-    renderizarAssunto(lead, sugerido, contexto),
+    numeroRetorno
+      ? "Sobre a mensagem que te mandei"
+      : renderizarAssunto(lead, sugerido, contexto),
   );
   const [copiado, setCopiado] = useState(false);
 
@@ -89,12 +162,17 @@ export function ModalContato({
   ///  por cima quando responde. Se ela falhar, o modelo fica, e a tela diz
   ///  por quê.
   ///
+  ///  Desde 23/09/2026 o modal pergunta antes se já existe uma mensagem
+  ///  escrita para este lead (dos últimos 30 dias). Existindo, ela volta
+  ///  como estava, sem gastar a cota da IA e sem trocar o texto que ele já
+  ///  tinha lido. A IA só escreve de novo quando ele pede outra versão.
+  ///
   ///  A IA nunca apaga o que ele digitou. Se ele mexeu no texto enquanto
   ///  ela escrevia, a resposta dela é descartada. É o mesmo cuidado que
   ///  resolveu o texto revisado à mão que sumia quando o lead mudava.
-  type EstadoIa = "escrevendo" | "pronta" | "falhou" | "indisponivel";
+  type EstadoIa = "escrevendo" | "pronta" | "salva" | "falhou" | "indisponivel";
   const [estadoIa, setEstadoIa] = useState<EstadoIa>(
-    lead.id ? "escrevendo" : "indisponivel",
+    lead.id && !emRetorno ? "escrevendo" : "indisponivel",
   );
   const [avisoIa, setAvisoIa] = useState<string | null>(
     lead.id ? null : "Lead de demonstração, então a mensagem usa o modelo.",
@@ -106,61 +184,119 @@ export function ModalContato({
   const [observacao, setObservacao] = useState("");
   const observacaoRef = useRef("");
   const [analise, setAnalise] = useState<Analise | null>(null);
+  /// O dossiê da mensagem que está na tela: é ele que vira "enviado".
+  const [dossieId, setDossieId] = useState<string | null>(null);
+  const [escritaEm, setEscritaEm] = useState<string | null>(null);
+  /// No retorno: o que foi mandado da primeira vez, para ele reler.
+  const [enviadaAntes, setEnviadaAntes] = useState<{
+    texto: string;
+    em: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!lead.id) return;
     let cancelado = false;
     const controle = new AbortController();
 
-    fetch("/api/mensagem", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        placeId: lead.negocio.placeId,
-        canal,
-        remetente: remetente || undefined,
-        empresa: empresa || undefined,
-        observacao: observacaoRef.current.trim() || undefined,
-      }),
-      signal: controle.signal,
-    })
-      .then(async (resposta) => {
-        const dados = (await resposta.json().catch(() => ({}))) as {
-          texto?: string;
-          erro?: string;
-          porQue?: Analise["porQue"];
-          dossie?: { prioridade: string; alertas: string[] };
-          revisao?: Analise["revisao"];
-        };
-        if (cancelado) return;
-        if (resposta.ok && dados.texto) {
-          if (!editadoRef.current) setTexto(dados.texto);
-          if (dados.porQue && dados.dossie) {
-            setAnalise({
-              porQue: dados.porQue,
-              prioridade: dados.dossie.prioridade,
-              alertas: dados.dossie.alertas ?? [],
-              revisao: dados.revisao ?? null,
-            });
-          }
-          setEstadoIa("pronta");
-          setAvisoIa(null);
-        } else {
-          setEstadoIa("falhou");
-          setAvisoIa(dados.erro ?? "A IA não respondeu. A mensagem usa o modelo.");
-        }
-      })
-      .catch(() => {
-        if (cancelado) return;
-        setEstadoIa("falhou");
-        setAvisoIa("A IA não respondeu. A mensagem usa o modelo.");
+    async function escreverNova() {
+      const resposta = await fetch("/api/mensagem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          placeId: lead.negocio.placeId,
+          canal,
+          remetente: remetente || undefined,
+          empresa: empresa || undefined,
+          observacao: observacaoRef.current.trim() || undefined,
+        }),
+        signal: controle.signal,
       });
+      const dados = (await resposta.json().catch(() => ({}))) as Partial<DossieSalvo> & {
+        erro?: string;
+      };
+      if (cancelado) return;
+      if (resposta.ok && dados.texto) {
+        if (!editadoRef.current) setTexto(dados.texto);
+        if (dados.porQue && dados.dossie) {
+          setAnalise(analiseDe(dados as DossieSalvo));
+        }
+        setDossieId(dados.id ?? null);
+        setEscritaEm(null);
+        setEstadoIa("pronta");
+        setAvisoIa(null);
+      } else {
+        setEstadoIa("falhou");
+        setAvisoIa(dados.erro ?? "A IA não respondeu. A mensagem usa o modelo.");
+      }
+    }
+
+    async function executar() {
+      // "Escrever outra versão" vai direto para a IA.
+      if (versao > 0) return escreverNova();
+
+      const consulta = await fetch(
+        `/api/mensagem?placeId=${encodeURIComponent(lead.negocio.placeId)}&canal=${canal}`,
+        { signal: controle.signal },
+      ).catch(() => null);
+      const salvos = consulta?.ok
+        ? ((await consulta.json().catch(() => ({}))) as {
+            ultimo?: DossieSalvo | null;
+            enviado?: DossieSalvo | null;
+          })
+        : {};
+      if (cancelado) return;
+
+      if (numeroRetorno) {
+        // O assunto do retorno vem do que foi ENVIADO; sem isso, do último
+        // escrito; sem nenhum dos dois, fica o genérico que já está na tela.
+        const base = salvos.enviado ?? salvos.ultimo ?? null;
+        if (base) {
+          if (!editadoRef.current) {
+            setTexto(
+              mensagemDeRetorno({
+                numero: numeroRetorno,
+                nomeNegocio: lead.negocio.nome,
+                remetente,
+                empresa: empresa || "",
+                oportunidade: base.dossie.oportunidade?.id ?? null,
+                tituloOportunidade: base.dossie.oportunidade?.titulo ?? null,
+              }),
+            );
+          }
+          setEnviadaAntes({
+            texto: base.mensagemEnviada ?? base.texto,
+            em: base.enviadaEm ?? base.criadoEm,
+          });
+          setAnalise(analiseDe(base));
+        }
+        return;
+      }
+
+      const ultimo = salvos.ultimo;
+      if (ultimo) {
+        if (!editadoRef.current) setTexto(ultimo.mensagemEnviada ?? ultimo.texto);
+        setAnalise(analiseDe(ultimo));
+        setDossieId(ultimo.id);
+        setEscritaEm(ultimo.criadoEm);
+        setEstadoIa("salva");
+        setAvisoIa(null);
+        return;
+      }
+
+      return escreverNova();
+    }
+
+    executar().catch(() => {
+      if (cancelado) return;
+      setEstadoIa("falhou");
+      setAvisoIa("A IA não respondeu. A mensagem usa o modelo.");
+    });
 
     return () => {
       cancelado = true;
       controle.abort();
     };
-  }, [lead.id, lead.negocio.placeId, canal, remetente, empresa, versao]);
+  }, [lead.id, lead.negocio.placeId, lead.negocio.nome, canal, remetente, empresa, versao, numeroRetorno]);
 
   function escreverOutraVersao() {
     editadoRef.current = false;
@@ -174,21 +310,10 @@ export function ModalContato({
   ///  TROCAR DE MODELO REESCREVE O TEXTO, E SÓ ISSO
   /// ══════════════════════════════════════════════════════════════
   ///
-  ///  Isto era um `useEffect` chamando `setTexto` e `setAssunto` no corpo.
-  ///  Dois problemas.
-  ///
-  ///  O primeiro é que ele rodava também na montagem, jogando fora o
-  ///  texto que os `useState` tinham acabado de calcular e forçando um
-  ///  segundo render de graça toda vez que o modal abre.
-  ///
-  ///  O segundo é o motivo real de mexer aqui: `lead` e `contexto`
-  ///  estavam nas dependências. Qualquer coisa que mudasse esses dois com
-  ///  o modal aberto reescrevia o textarea por cima do que ele tinha
-  ///  acabado de digitar, e uma mensagem revisada à mão sumia sem aviso.
-  ///
   ///  Comparar o modelo anterior durante o render é a receita da
-  ///  documentação do React para isso: reescreve quando, e somente
-  ///  quando, ele escolhe outro modelo.
+  ///  documentação do React: reescreve quando, e somente quando, ele
+  ///  escolhe outro modelo. Um `useEffect` aqui reescrevia o textarea por
+  ///  cima do que ele tinha acabado de digitar.
   const [modeloAnterior, setModeloAnterior] = useState(modeloId);
   if (modeloAnterior !== modeloId) {
     const modelo = disponiveis.find((m) => m.id === modeloId) ?? sugerido;
@@ -230,6 +355,22 @@ export function ModalContato({
           ? mail.endereco
           : "sem contato";
 
+  /// O que acontece quando ele manda: no primeiro contato, o canal vira
+  /// "contato iniciado" e o dossiê guarda o texto que saiu de verdade; no
+  /// retorno, conta mais um retorno e a fila recomeça a contar os dias.
+  function registrarEnvio() {
+    if (numeroRetorno) {
+      onRetornoEnviado(canal, numeroRetorno);
+      return;
+    }
+    if (dossieId) {
+      void marcarDossieEnviado(dossieId, texto).catch((e) =>
+        console.warn("Não foi possível marcar a mensagem como enviada:", e),
+      );
+    }
+    onContatado(canal);
+  }
+
   /// No plano gratuito do Zoho não existe IMAP, então pode não haver
   /// programa de e-mail instalado para o link abrir. Copiar assunto e texto
   /// juntos funciona em qualquer lugar, inclusive no webmail.
@@ -238,7 +379,7 @@ export function ModalContato({
       await navigator.clipboard.writeText(`${assunto}\n\n${texto}`);
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2500);
-      onContatado(canal);
+      registrarEnvio();
     } catch {
       setCopiado(false);
     }
@@ -247,15 +388,17 @@ export function ModalContato({
   async function copiarECaminhar() {
     // No Instagram a mensagem não cabe no link: nenhuma URL pública abre a
     // caixa de mensagem de um perfil arbitrário com texto preenchido. Então
-    // o texto vai para a área de transferência e o perfil abre — o usuário
+    // o texto vai para a área de transferência e o perfil abre, e o usuário
     // cola no direct. É o máximo que a plataforma permite oficialmente.
     try {
       await navigator.clipboard.writeText(texto);
     } catch {
       // Sem permissão de área de transferência o perfil abre mesmo assim.
     }
-    onContatado(canal);
+    registrarEnvio();
   }
+
+  const ocupado = estadoIa === "escrevendo";
 
   return (
     <div
@@ -270,6 +413,7 @@ export function ModalContato({
           <div className="min-w-0">
             <p className="text-label text-accent uppercase">
               {CANAL_LABEL[canal]}
+              {numeroRetorno && ` · retorno ${numeroRetorno} de 2`}
             </p>
             <h2 className="mt-2 truncate text-lg font-medium">
               {lead.negocio.nome}
@@ -287,43 +431,97 @@ export function ModalContato({
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {/* ═══════════════════════════════════════════════════════
-              QUAL MODELO, E POR QUE ESTE
-              ═══════════════════════════════════════════════════════
+          {emRetorno ? (
+            <>
+              {/* ═══════════════════════════════════════════════════
+                  O RETORNO
+                  ═══════════════════════════════════════════════════
 
-              O modelo certo já vinha escolhido pelo problema medido no
-              lead, mas em silêncio: a tela mostrava cinco botões, um
-              deles aceso, sem dizer o motivo. Quem abre o modal precisa
-              ver que a mensagem já está apontada para a dor daquele
-              negócio, senão relê tudo antes de cada envio. */}
-          <p className="text-label mb-2 text-ink-3 uppercase">Modelo</p>
-          <p className="mb-3 text-sm text-ink-2">
-            Este lead entrou na lista porque{" "}
-            <strong className="text-accent-lit">
-              {MOTIVO_LABEL[motivo].toLowerCase()}
-            </strong>
-            , então a mensagem já começa por aí.
-          </p>
-          <div className="mb-5 flex flex-wrap gap-2">
-            {disponiveis.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setModeloId(m.id)}
-                className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                  m.id === modeloId
-                    ? "border-accent bg-accent/15 text-off"
-                    : "border-white/10 text-ink-3 hover:border-white/25 hover:text-off"
-                }`}
-              >
-                {m.titulo}
-                {m.id === sugerido.id && (
-                  <span className="ml-1.5 text-xs text-accent-lit">
-                    sugerido
-                  </span>
+                  Primeiro a pergunta que evita o pior erro do retorno:
+                  insistir com quem já respondeu. Ele não marca as
+                  respostas no sistema (nenhuma marcada até 23/09/2026),
+                  então a tela pergunta antes de oferecer o envio. */}
+              <div className="mb-5 rounded-btn border border-white/10 px-4 py-3 text-sm text-ink-2">
+                <p>
+                  {numeroRetorno === 1
+                    ? "Esta pessoa recebeu a primeira mensagem e não respondeu. Se ela já respondeu por lá, marque aqui antes, para não mandar retorno."
+                    : "Este é o último retorno. Depois dele, o lead sai da fila de retorno."}
+                </p>
+                {diasDesdeToque !== null && diasDesdeToque < DIAS_PARA_RETORNAR && (
+                  <p className="mt-2 text-accent-lit">
+                    {diasDesdeToque === 0
+                      ? "A última mensagem foi hoje."
+                      : `A última mensagem foi há ${diasDesdeToque} ${diasDesdeToque === 1 ? "dia" : "dias"}.`}{" "}
+                    O ideal é esperar {DIAS_PARA_RETORNAR} dias antes do retorno.
+                  </p>
                 )}
-              </button>
-            ))}
-          </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => onMarcarStatus(canal, "respondeu")}
+                    className="rounded-btn border border-white/15 px-3 py-1.5 text-xs text-off transition hover:border-white/30"
+                  >
+                    Já respondeu
+                  </button>
+                  <button
+                    onClick={() => onMarcarStatus(canal, "perdeu")}
+                    className="rounded-btn border border-white/15 px-3 py-1.5 text-xs text-off transition hover:border-white/30"
+                  >
+                    Disse que não tem interesse
+                  </button>
+                </div>
+              </div>
+
+              {enviadaAntes && (
+                <details className="mb-5 rounded-btn border border-white/10 px-4 py-3 text-sm">
+                  <summary className="cursor-pointer text-ink-2">
+                    A primeira mensagem{enviadaAntes.em ? `, de ${dataCurta(enviadaAntes.em)}` : ""}
+                  </summary>
+                  <p className="mt-3 whitespace-pre-line text-ink-3">
+                    {enviadaAntes.texto}
+                  </p>
+                </details>
+              )}
+            </>
+          ) : (
+            <>
+              {/* ═══════════════════════════════════════════════════
+                  QUAL MODELO, E POR QUE ESTE
+                  ═══════════════════════════════════════════════════
+
+                  O modelo certo já vinha escolhido pelo problema medido
+                  no lead, mas em silêncio. Quem abre o modal precisa ver
+                  que a mensagem já está apontada para a dor daquele
+                  negócio, senão relê tudo antes de cada envio. */}
+              <p className="text-label mb-2 text-ink-3 uppercase">Modelo</p>
+              <p className="mb-3 text-sm text-ink-2">
+                Este lead entrou na lista porque{" "}
+                <strong className="text-accent-lit">
+                  {MOTIVO_LABEL[motivo].toLowerCase()}
+                </strong>
+                , então a mensagem já começa por aí.
+              </p>
+              <div className="mb-5 flex flex-wrap gap-2">
+                {disponiveis.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setModeloId(m.id)}
+                    className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                      m.id === modeloId
+                        ? "border-accent bg-accent/15 text-off"
+                        : "border-white/10 text-ink-3 hover:border-white/25 hover:text-off"
+                    }`}
+                  >
+                    {m.titulo}
+                    {m.id === sugerido.id && (
+                      <span className="ml-1.5 text-xs text-accent-lit">
+                        sugerido
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           {canal === "email" && (
             <>
@@ -338,39 +536,43 @@ export function ModalContato({
 
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-label text-ink-3 uppercase">
-              Revise a mensagem antes de enviar
+              {emRetorno ? "O retorno, curto" : "Revise a mensagem antes de enviar"}
             </p>
-            {lead.id && (
+            {lead.id && !emRetorno && (
               <button
                 onClick={escreverOutraVersao}
-                disabled={estadoIa === "escrevendo"}
+                disabled={ocupado}
                 className="-my-1 py-1 text-xs text-accent-lit underline underline-offset-2 transition hover:text-accent disabled:cursor-wait disabled:text-ink-3 disabled:no-underline"
               >
-                {estadoIa === "escrevendo" ? "Escrevendo..." : "Escrever outra versão"}
+                {ocupado ? "Escrevendo..." : "Escrever outra versão"}
               </button>
             )}
           </div>
-          <p
-            className={`mb-2 text-xs ${estadoIa === "pronta" ? "text-ok" : "text-ink-3"}`}
-            aria-live="polite"
-          >
-            {estadoIa === "escrevendo"
-              ? `Escrevendo uma mensagem só para ${lead.negocio.nome}...`
-              : estadoIa === "pronta"
-                ? "Mensagem escrita para este lugar, com o que foi conferido sobre ele."
-                : avisoIa}
-          </p>
+          {!emRetorno && (
+            <p
+              className={`mb-2 text-xs ${estadoIa === "pronta" || estadoIa === "salva" ? "text-ok" : "text-ink-3"}`}
+              aria-live="polite"
+            >
+              {estadoIa === "escrevendo"
+                ? `Escrevendo uma mensagem só para ${lead.negocio.nome}...`
+                : estadoIa === "pronta"
+                  ? "Mensagem escrita para este lugar, com o que foi conferido sobre ele."
+                  : estadoIa === "salva"
+                    ? `Mensagem escrita em ${dataCurta(escritaEm)} para este lugar. Para uma nova, clique em "Escrever outra versão".`
+                    : avisoIa}
+            </p>
+          )}
           <textarea
             value={texto}
             onChange={(e) => {
               editadoRef.current = true;
               setTexto(e.target.value);
             }}
-            rows={11}
+            rows={emRetorno ? 7 : 11}
             className="campo w-full resize-y leading-relaxed"
           />
 
-          {lead.id && (
+          {lead.id && !emRetorno && (
             <>
               <p className="text-label mt-5 mb-2 text-ink-3 uppercase">
                 O que tu viste neste negócio? (opcional)
@@ -391,7 +593,7 @@ export function ModalContato({
           {analise && (
             <details className="mt-5 rounded-btn border border-white/10 px-4 py-3 text-sm">
               <summary className="cursor-pointer text-ink-2">
-                Por que esta mensagem foi escrita · prioridade{" "}
+                {emRetorno ? "O que foi visto neste negócio" : "Por que esta mensagem foi escrita"} · prioridade{" "}
                 <strong className="text-accent-lit">{analise.prioridade}</strong>
               </summary>
               <dl className="mt-3 space-y-2 text-ink-3">
@@ -417,7 +619,7 @@ export function ModalContato({
                     <dd className="text-ink-2">{analise.alertas.join(" · ")}</dd>
                   </div>
                 )}
-                {analise.revisao && (
+                {analise.revisao && !emRetorno && (
                   <div>
                     <dt className="text-label uppercase">Revisão automática</dt>
                     <dd className="text-ink-2">
@@ -454,7 +656,7 @@ export function ModalContato({
                 href={destino}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => onContatado(canal)}
+                onClick={registrarEnvio}
                 className="rounded-btn border border-white/10 px-5 py-3.5 text-center text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
               >
                 Abrir no programa de e-mail
@@ -465,25 +667,27 @@ export function ModalContato({
               href={destino}
               target="_blank"
               rel="noopener noreferrer"
-              aria-disabled={estadoIa === "escrevendo"}
+              aria-disabled={ocupado}
               onClick={(e) => {
-                if (estadoIa === "escrevendo") {
+                if (ocupado) {
                   e.preventDefault();
                   return;
                 }
-                if (canal === "whatsapp") onContatado(canal);
+                if (canal === "whatsapp") registrarEnvio();
                 else void copiarECaminhar();
               }}
               className={`block w-full rounded-btn px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] ${
-                estadoIa === "escrevendo"
+                ocupado
                   ? "cursor-wait bg-accent-cta/40"
                   : "bg-accent-cta hover:bg-accent-deep"
               }`}
             >
-              {estadoIa === "escrevendo"
+              {ocupado
                 ? "Aguarde a mensagem..."
                 : canal === "whatsapp"
-                  ? "Abrir no WhatsApp"
+                  ? emRetorno
+                    ? "Mandar o retorno no WhatsApp"
+                    : "Abrir no WhatsApp"
                   : "Copiar mensagem e abrir o perfil"}
             </a>
           )}

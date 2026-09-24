@@ -1,4 +1,11 @@
-import type { AlvoBusca, CanaisDoLead, CanalId, Lead, Negocio } from "./tipos";
+import type {
+  AlvoBusca,
+  CanaisDoLead,
+  CanalId,
+  EstadoCanal,
+  Lead,
+  Negocio,
+} from "./tipos";
 import { classificarTelefone, normalizarTelefone } from "./whatsapp";
 
 /// Monta os canais existentes para um negócio. A chave só aparece quando o
@@ -217,23 +224,36 @@ export function pontuar(lead: Lead): number {
 ///  para ser bloqueado.
 export const DIAS_PARA_RETORNAR = 3;
 
+/// ══════════════════════════════════════════════════════════════
+///  DOIS RETORNOS, E PARA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Combinado com ele em 23/09/2026: o primeiro retorno três dias depois
+///  da mensagem, o segundo (e último) três dias depois do primeiro, e aí
+///  o lead sai da fila. Insistir além disso queima o número dele e a
+///  imagem da VOULT, e é o caminho mais rápido para ser bloqueado.
+export const MAX_RETORNOS = 2;
+
 const UM_DIA_MS = 86_400_000;
 
 export function precisaRetorno(lead: Lead, agora = Date.now()): boolean {
   return diasDesdeContato(lead, agora) >= DIAS_PARA_RETORNAR;
 }
 
-/// Há quantos dias o contato mais ANTIGO ainda sem resposta foi feito.
-/// Devolve -1 quando não há nenhum esperando: assim uma comparação só
-/// resolve as duas perguntas, e `-1` nunca passa do limite de dias.
+/// Há quantos dias foi o último toque (primeira mensagem ou retorno) no
+/// canal que está esperando resposta há mais tempo. Devolve -1 quando não
+/// há nenhum esperando, ou quando os retornos já acabaram: assim uma
+/// comparação só resolve as duas perguntas, e `-1` nunca passa do limite.
 export function diasDesdeContato(lead: Lead, agora = Date.now()): number {
   let maisAntigo = -1;
 
   for (const canal of Object.values(lead.canais)) {
     if (canal.status !== "contato_iniciado") continue;
     if (!canal.contatadoEm) continue;
+    if ((canal.retornos ?? 0) >= MAX_RETORNOS) continue;
 
-    const quando = Date.parse(canal.contatadoEm);
+    const ultimoToque = canal.ultimoRetornoEm ?? canal.contatadoEm;
+    const quando = Date.parse(ultimoToque);
     // Data corrompida no banco não pode virar um lead com "NaN dias" no
     // topo da fila. Sem data confiável, ele simplesmente não entra.
     if (Number.isNaN(quando)) continue;
@@ -243,6 +263,15 @@ export function diasDesdeContato(lead: Lead, agora = Date.now()): number {
   }
 
   return maisAntigo;
+}
+
+/// Qual retorno seria o próximo neste canal: 1 ou 2. Null quando já
+/// acabaram ou quando o canal não está esperando resposta.
+export function proximoRetorno(estado: EstadoCanal | undefined): 1 | 2 | null {
+  if (!estado || estado.status !== "contato_iniciado") return null;
+  const feitos = estado.retornos ?? 0;
+  if (feitos >= MAX_RETORNOS) return null;
+  return feitos === 0 ? 1 : 2;
 }
 
 export function ordenarPorPotencial(leads: Lead[]): Lead[] {

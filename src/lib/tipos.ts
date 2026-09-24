@@ -85,6 +85,10 @@ export const ORIGEM_TELEFONE_LABEL: Record<OrigemTelefone, string> = {
 export type EstadoCanal = {
   status: StatusCanal;
   contatadoEm: string | null;
+  /// Quantas mensagens de retorno já foram enviadas depois da primeira.
+  retornos?: number;
+  /// Quando foi o último retorno. A fila conta os dias a partir daqui.
+  ultimoRetornoEm?: string | null;
 };
 
 /// Presente só quando o canal existe para aquele lead. Um lead sem

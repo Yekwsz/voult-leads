@@ -1,0 +1,125 @@
+import type { OportunidadeId } from "./analista";
+import { nomeCurto } from "./nome-curto";
+
+/// ══════════════════════════════════════════════════════════════
+///  A SEGUNDA MENSAGEM, PARA QUEM NÃO RESPONDEU
+/// ══════════════════════════════════════════════════════════════
+///
+///  Até 23/09/2026 a "fila de retorno" existia só como filtro: ao abrir um
+///  lead dela, o modal escrevia de novo uma mensagem de PRIMEIRO contato,
+///  com apresentação e tudo, para quem já tinha recebido uma. Eram 194
+///  leads de WhatsApp nessa situação.
+///
+///  O texto do primeiro retorno é o que ele mandou em 23/09/2026 e que fez
+///  a Banana Verde responder ("Tens algum site de vocês pra mostrar?"). O
+///  segundo é o último, e diz que é o último. Nenhum dos dois passa pela
+///  IA: são curtos, a cota da Groq é pouca, e o que precisa mudar de um
+///  lead para o outro é só o assunto, que vem do dossiê.
+
+/// A oferta do mês, que entra no primeiro retorno enquanto vale. Depois
+/// da data, a linha some sozinha: oferta vencida em mensagem é mentira.
+/// Para trocar a oferta, é aqui.
+export const OFERTA_ATUAL: { texto: string; ate: string } | null = {
+  texto: "quem fechar até o dia 31 de outubro tem 20% de desconto no site",
+  ate: "2026-10-31",
+};
+
+function ofertaValida(agora: Date): string | null {
+  if (!OFERTA_ATUAL) return null;
+  // Vale até o fim do dia, no horário de Brasília.
+  const fim = new Date(`${OFERTA_ATUAL.ate}T23:59:59-03:00`);
+  return agora <= fim ? OFERTA_ATUAL.texto : null;
+}
+
+/// Do que a primeira mensagem falava, dito em poucas palavras.
+function assunto(
+  oportunidade: OportunidadeId | null,
+  titulo: string | null,
+  nome: string,
+): { primeiro: string; ultimo: string } {
+  switch (oportunidade) {
+    case "sem_site":
+    case "instagram_sem_site":
+      return { primeiro: `um site para a ${nome}`, ultimo: "ter um site" };
+    case "sem_dominio":
+      return {
+        primeiro: "o site de vocês com endereço próprio",
+        ultimo: "um site com endereço próprio",
+      };
+    case "site_com_problema":
+      return titulo === "Site do Google que saiu do ar"
+        ? {
+            primeiro: "o link de site de vocês no Google, que não abre mais",
+            ultimo: "resolver o site",
+          }
+        : titulo === "Site fora do ar"
+          ? {
+              primeiro: "o site de vocês, que não estava abrindo",
+              ultimo: "resolver o site",
+            }
+          : { primeiro: "o site de vocês", ultimo: "melhorar o site" };
+    case "site_parado":
+      return {
+        primeiro: "a atualização do site de vocês",
+        ultimo: "atualizar o site",
+      };
+    case "atendimento":
+      return {
+        primeiro: "o contato pelo WhatsApp no site de vocês",
+        ultimo: "facilitar o contato pelo site",
+      };
+    case "google_fraco":
+      return {
+        primeiro: "como o site de vocês aparece no Google",
+        ultimo: "melhorar como vocês aparecem no Google",
+      };
+    default:
+      return { primeiro: "o site de vocês", ultimo: "um site novo" };
+  }
+}
+
+export type DadosDoRetorno = {
+  numero: 1 | 2;
+  nomeNegocio: string;
+  remetente: string;
+  empresa: string;
+  /// Do dossiê da primeira mensagem, quando existe. Os leads abordados
+  /// antes de 21/09/2026 não têm, e o assunto fica genérico.
+  oportunidade?: OportunidadeId | null;
+  tituloOportunidade?: string | null;
+  agora?: Date;
+};
+
+export function mensagemDeRetorno(d: DadosDoRetorno): string {
+  const nome = nomeCurto(d.nomeNegocio);
+  const { primeiro, ultimo } = assunto(
+    d.oportunidade ?? null,
+    d.tituloOportunidade ?? null,
+    nome,
+  );
+  const quem = d.remetente || "[seu nome]";
+  const daVoult = d.empresa ? `, da ${d.empresa}` : "";
+
+  if (d.numero === 1) {
+    const oferta = ofertaValida(d.agora ?? new Date());
+    return [
+      `Oi, tudo bem? Aqui é o ${quem}${daVoult}.`,
+      `Te mandei uma mensagem esses dias sobre ${primeiro} e acho que ela se perdeu por aí.`,
+      oferta
+        ? `Estou com uma condição especial esse mês: ${oferta}. Se quiser, te mando uma prévia de como ficaria, sem compromisso.`
+        : "Se quiser, te mando uma prévia de como ficaria, sem compromisso. E se não for o momento, sem problema também.",
+    ].join("\n\n");
+  }
+
+  // O @ e o site só entram quando quem assina é a VOULT: para outra
+  // empresa o programa não sabe o perfil dela.
+  const ondeAchar =
+    d.empresa.trim().toUpperCase() === "VOULT"
+      ? ", ou olhar o @voult.br no Instagram"
+      : "";
+  return [
+    `Oi! ${quem}${daVoult}, de novo.`,
+    `Não quero incomodar, então essa é a minha última mensagem. Se em algum momento vocês pensarem em ${ultimo}, é só me chamar por aqui${ondeAchar}.`,
+    "Obrigado pela atenção e sucesso para vocês!",
+  ].join("\n\n");
+}

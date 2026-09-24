@@ -19,6 +19,7 @@ import {
   gravarLeadsImportados,
   migrarDoNavegador,
   registrarProspeccao,
+  registrarRetorno,
   salvarBusca,
   salvarCanal,
   salvarConfig,
@@ -297,6 +298,38 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     // a pessoa esperar o banco para ver o próprio clique é o tipo de
     // atraso que ninguém aceita numa ferramenta de uso contínuo.
     void gravarCanal(lead, canal, status, contatadoEm);
+  }
+
+  /// Mais um retorno para quem não respondeu. O status continua "contato
+  /// iniciado"; o que muda é a contagem e a data do último toque, que é de
+  /// onde a fila de retorno conta os dias.
+  function marcarRetorno(placeId: string, canal: CanalId, numero: 1 | 2) {
+    const lead = leads.find((l) => l.negocio.placeId === placeId);
+    const estado = lead?.canais[canal];
+    if (!lead || !estado) return;
+
+    const quando = new Date().toISOString();
+    guardarLeads(
+      leads.map((l) =>
+        l.negocio.placeId === placeId
+          ? {
+              ...l,
+              canais: {
+                ...l.canais,
+                [canal]: { ...estado, retornos: numero, ultimoRetornoEm: quando },
+              },
+            }
+          : l,
+      ),
+    );
+
+    if (!lead.id) return;
+    void registrarRetorno(lead.id, canal, numero, quando).catch((e) => {
+      console.warn("Falha ao gravar o retorno:", e);
+      setErro(
+        "O retorno apareceu na tela mas não foi salvo. Recarregue a página para ver o que está gravado.",
+      );
+    });
   }
 
   async function gravarCanal(
@@ -1226,6 +1259,14 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
               canal,
               "contato_iniciado",
             );
+            setProspectando(null);
+          }}
+          onRetornoEnviado={(canal, numero) => {
+            marcarRetorno(prospectando.lead.negocio.placeId, canal, numero);
+            setProspectando(null);
+          }}
+          onMarcarStatus={(canal, status) => {
+            marcarCanal(prospectando.lead.negocio.placeId, canal, status);
             setProspectando(null);
           }}
         />

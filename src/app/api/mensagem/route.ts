@@ -49,6 +49,102 @@ const Entrada = z.object({
   observacao: z.string().trim().max(400).optional(),
 });
 
+/// ══════════════════════════════════════════════════════════════
+///  A MENSAGEM QUE JÁ FOI ESCRITA
+/// ══════════════════════════════════════════════════════════════
+///
+///  Até 23/09/2026, cada vez que ele abria um lead a IA escrevia uma
+///  mensagem nova: o texto mudava, a cota da Groq (8.000 tokens por minuto)
+///  ia embora, e três dossiês iguais ficavam gravados para o mesmo
+///  negócio. Agora o modal pergunta primeiro se já existe uma, dos últimos
+///  30 dias, e só pede outra quando ele clica em "Escrever outra versão".
+///
+///  Devolve duas: a mais recente, para mostrar, e a última ENVIADA, que é
+///  a base da mensagem de retorno ("te mandei uma mensagem sobre...").
+const Consulta = z.object({
+  placeId: z.string().min(1).max(200),
+  canal: z.enum(["whatsapp", "instagram", "email"]).optional(),
+});
+
+const DIAS_QUE_A_MENSAGEM_VALE = 30;
+
+type LinhaDossie = {
+  id: string;
+  dossie: Parameters<typeof porQueDaMensagem>[0];
+  mensagem: string | null;
+  revisao: unknown;
+  criado_em: string;
+  canal: string | null;
+  enviada_em: string | null;
+  mensagem_enviada: string | null;
+};
+
+function paraResposta(linha: LinhaDossie | null) {
+  if (!linha || !linha.mensagem) return null;
+  return {
+    id: linha.id,
+    texto: linha.mensagem,
+    dossie: linha.dossie,
+    revisao: linha.revisao,
+    porQue: porQueDaMensagem(linha.dossie),
+    criadoEm: linha.criado_em,
+    canal: linha.canal,
+    enviadaEm: linha.enviada_em,
+    mensagemEnviada: linha.mensagem_enviada,
+  };
+}
+
+export async function GET(request: Request) {
+  const sessao = await exigirSessao();
+  if (!sessao.ok) return sessao.resposta;
+
+  const url = new URL(request.url);
+  const consulta = Consulta.safeParse({
+    placeId: url.searchParams.get("placeId"),
+    canal: url.searchParams.get("canal") ?? undefined,
+  });
+  if (!consulta.success) {
+    return NextResponse.json({ erro: "Lead não informado." }, { status: 400 });
+  }
+  const { placeId, canal } = consulta.data;
+
+  const supabase = await clienteServidor();
+  const { data: negocio } = await supabase
+    .from("negocios")
+    .select("id")
+    .eq("place_id", placeId)
+    .maybeSingle();
+  if (!negocio) return NextResponse.json({ ultimo: null, enviado: null });
+
+  const desde = new Date(
+    Date.now() - DIAS_QUE_A_MENSAGEM_VALE * 86_400_000,
+  ).toISOString();
+  const campos =
+    "id, dossie, mensagem, revisao, criado_em, canal, enviada_em, mensagem_enviada";
+
+  // A Row Level Security já limita às linhas deste usuário. O canal entra
+  // quando veio, e os dossiês antigos, sem canal gravado, também servem.
+  const base = () => {
+    const q = supabase
+      .from("dossies")
+      .select(campos)
+      .eq("negocio_id", (negocio as { id: string }).id)
+      .order("criado_em", { ascending: false })
+      .limit(1);
+    return canal ? q.or(`canal.eq.${canal},canal.is.null`) : q;
+  };
+
+  const [ultimo, enviado] = await Promise.all([
+    base().gte("criado_em", desde).maybeSingle(),
+    base().not("enviada_em", "is", null).maybeSingle(),
+  ]);
+
+  return NextResponse.json({
+    ultimo: paraResposta((ultimo.data as LinhaDossie | null) ?? null),
+    enviado: paraResposta((enviado.data as LinhaDossie | null) ?? null),
+  });
+}
+
 export async function POST(request: Request) {
   const sessao = await exigirSessao();
   if (!sessao.ok) return sessao.resposta;
@@ -118,16 +214,22 @@ export async function POST(request: Request) {
       );
     }
     // O histórico é um extra: se não salvar, a mensagem segue.
-    const { error: erroDossie } = await supabase.from("dossies").insert({
-      negocio_id: (linha as { id: string }).id,
-      oportunidade: r.dossie.oportunidade.id,
-      prioridade: r.dossie.prioridade,
-      dossie: r.dossie,
-      mensagem: r.texto,
-      revisao: r.revisao,
-    });
+    const { data: gravado, error: erroDossie } = await supabase
+      .from("dossies")
+      .insert({
+        negocio_id: (linha as { id: string }).id,
+        oportunidade: r.dossie.oportunidade.id,
+        prioridade: r.dossie.prioridade,
+        dossie: r.dossie,
+        mensagem: r.texto,
+        revisao: r.revisao,
+        canal,
+      })
+      .select("id")
+      .single();
     if (erroDossie) console.warn("Dossiê não salvo:", erroDossie.message);
     return NextResponse.json({
+      id: (gravado as { id: string } | null)?.id ?? null,
       texto: r.texto,
       dossie: r.dossie,
       revisao: r.revisao,
