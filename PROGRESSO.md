@@ -8,7 +8,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 - Código: `Downloads/voult-leads`, Next.js 16, Supabase `ljmiqflibkdzgxknjoth`, Vercel `voult-leads` na região `gru1` (deploy manual: `npx vercel deploy --prod --yes`; o GitHub NÃO publica sozinho).
 - Node fora do PATH: prefixar `export PATH="/c/Program Files/nodejs:$PATH"` no Bash.
-- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 68 testes em `testes/`.
+- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 70 testes em `testes/`.
 - A IA de mensagem roda na Groq gratuita: `gpt-oss-120b` com 8.000 tokens/minuto, dividido com o chatbot. Troca sozinha para `qwen/qwen3.8-27b` e `openai/gpt-oss-20b` quando a cota estoura (429). Lista trocável por `GROQ_MODELOS_RESERVA`.
 - Teste local da IA: `scratchpad/testar-ia-nova.mjs` e `scratchpad/testar-reconferir.mjs` usam `.teste-build` e a chave de `Downloads/API KEY GROQ.txt` (nunca imprimir a chave).
 - O classificador de automação desta sessão bloqueia o `vercel deploy`. Commit e push funcionam.
@@ -42,10 +42,14 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - ao abrir um retorno, o modal chama `/api/reconferir`, que testa o site agora e grava o resultado. Se continua fora do ar, o retorno diz "Testei de novo hoje e o endereço X continua fora do ar"; se voltou, não fala disso;
    - "esses dias" até 7 dias do último toque, "há um tempo" depois;
    - a primeira mensagem de WhatsApp e e-mail da VOULT fecha com a linha do portfólio (nunca no Instagram).
+9. **O app diz por onde começar** (`666f4de`, `9fd7303`, **falta publicar**):
+   - o card mostra o gancho na ordem do analista ("Endereço do site não existe", "Site do Google desativado", "Site em endereço gratuito"...) e esconde o tempo de site que não abre;
+   - linha "Para hoje" no topo da lista: retornos esperando e sites quebrados sem mensagem, clicáveis;
+   - filtro "site quebrado" (`siteQuebrado` em `src/lib/gancho.ts`).
 
 ## EM ANDAMENTO
 
-- Nada pendente de publicação: ele publicou em 24/09 à tarde (`voult-leads.vercel.app`, commit `cd9c38b`). Conferido em produção: a rota nova `/api/reconferir` responde 401 sem login, e home e `/entrar` respondem 200.
+- Publicado por ele em 24/09 à tarde até `cd9c38b`. **Falta publicar `666f4de` e `9fd7303`** (card com gancho e "Para hoje"): `cd Downloadsoult-leads; npx.cmd vercel deploy --prod --yes`.
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
 
 ## PRÓXIMA TAREFA
@@ -75,7 +79,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 68 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
+- 70 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.
