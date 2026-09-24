@@ -56,9 +56,9 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## EM ANDAMENTO
 
-- **Falta ele publicar:** `75784da`, `11530ac` e o commit do limite do WhatsApp. `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes`. O último deploy é o `43eea56`.
+- **Publicado por ele em 24/09, à noite:** `75784da`, `11530ac` e `57ab0bf` (Vercel "Ready in 35s"). Conferido: home e `/entrar` 200, `/api/reconferir` 405 no GET (só aceita POST).
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
-- Tela do limite não conferida no navegador: o painel fica atrás do login. Conferir depois do deploy.
+- Tela do limite ainda não vista: o painel fica atrás do login e o Chrome dele estava deslogado. Pedir um print do "Para hoje".
 
 ## PRÓXIMA TAREFA
 
