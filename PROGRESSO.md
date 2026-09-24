@@ -8,7 +8,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 - Código: `Downloads/voult-leads`, Next.js 16, Supabase `ljmiqflibkdzgxknjoth`, Vercel `voult-leads` na região `gru1` (deploy manual: `npx vercel deploy --prod --yes`; o GitHub NÃO publica sozinho).
 - Node fora do PATH: prefixar `export PATH="/c/Program Files/nodejs:$PATH"` no Bash.
-- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 60 testes em `testes/`.
+- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 64 testes em `testes/`.
 - A IA de mensagem roda na Groq gratuita: `gpt-oss-120b` com 8.000 tokens/minuto, dividido com o chatbot. Troca sozinha para `qwen/qwen3.8-27b` e `openai/gpt-oss-20b` quando a cota estoura (429). Lista trocável por `GROQ_MODELOS_RESERVA`.
 - Teste local da IA: `scratchpad/testar-ia-nova.mjs` e `scratchpad/testar-reconferir.mjs` usam `.teste-build` e a chave de `Downloads/API KEY GROQ.txt` (nunca imprimir a chave).
 - O classificador de automação desta sessão bloqueia o `vercel deploy`. Commit e push funcionam.
@@ -31,10 +31,16 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - certificado inválido vira "Aviso de segurança", ou "aparece como não seguro" quando o http abre;
    - lento, sem celular e sem https com texto próprio.
    - Testado com IA real: Banana Verde (cache falso de "fora do ar" corrigido na hora), Don Loreto (domínio morto), Lottici (certificado).
+7. **Controle de qualidade com IA real em 8 leads da base** (`dca6faa` até `da03b10`):
+   - "GM Wash Estética Automotiva" deixava de entrar como rede por causa do "GM": marca de carro só é rede quando o nome não diz serviço independente;
+   - a lista ordena pelo endereço do site antes do diagnóstico (Google desativado +6, gratuito ou plataforma +3);
+   - 42 categorias reais sem tradução chegavam à IA em inglês ("Ramo: Water sports"); categoria genérica ("yes") cede ao nome ("Humana Odontologia" era "Comércio"), e sem pista o ramo fica vazio;
+   - a leitura do dossiê repete a medição antes de chamar o site de lento (Marco Polo Surf: mais de 3 s na primeira leitura, 0,25 s em todas as seguintes);
+   - o fechamento da oportunidade mais comum varia por negócio (4 de 8 mensagens tinham a mesma frase).
 
 ## EM ANDAMENTO
 
-- Publicar os commits `762c903` até `18a85f6`: `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes` (bloqueado para o agente nesta sessão).
+- Publicar os commits `762c903` até `da03b10`: `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes` (bloqueado para o agente nesta sessão).
 
 ## PRÓXIMA TAREFA
 
@@ -50,8 +56,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 ## PENDÊNCIAS
 
 - Análise em lote para 100 leads (dossiê sem IA, para ordenar a lista pela oportunidade).
-- Na busca: usar `sinaisDeRedeNoSite` para tirar rede antes da lista (o HTML já é baixado pelo diagnóstico).
-- Revisar o falso positivo "GM Wash" no ICP.
+- Na busca: usar `sinaisDeRedeNoSite` para tirar rede antes da lista. O HTML já é baixado pelo diagnóstico, mas guardar o sinal exige coluna nova em `diagnosticos` e mudar a função `registrar_diagnosticos` no banco de produção: fazer com ele acordado.
 - Oferta do retorno em `src/lib/retorno.ts` (`OFERTA_ATUAL`); some sozinha depois de 31/10/2026.
 
 ## BLOQUEIOS
@@ -64,7 +69,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 60 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
+- 64 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.
