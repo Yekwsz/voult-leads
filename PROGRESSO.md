@@ -49,7 +49,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## EM ANDAMENTO
 
-- Publicado por ele em 24/09 à tarde até `cd9c38b`. **Falta publicar `666f4de` e `9fd7303`** (card com gancho e "Para hoje"): `cd Downloadsoult-leads; npx.cmd vercel deploy --prod --yes`.
+- Publicado por ele em 24/09 à tarde até `cd9c38b`. **Falta publicar `666f4de` e `9fd7303`** (card com gancho e "Para hoje"): `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes`.
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
 
 ## PRÓXIMA TAREFA
