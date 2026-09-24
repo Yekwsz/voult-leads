@@ -1,4 +1,5 @@
 import { ETIQUETAS_QUE_PAGAM } from "./classificar";
+import { classificarEnderecoSite } from "./endereco-site";
 import { segmentoDoLead } from "./nichos";
 import { nomeDeRede } from "./redes";
 import { telefoneConfirmado } from "./tipos";
@@ -76,7 +77,31 @@ const INSTITUCIONAL = new Set([
   "franqueada",
   "matriz",
   "filial",
+  // Vistos no banco em 23/09/2026: "FAASC - Federação das Associações...",
+  // "Ordem dos Advogados do Brasil/PR", "Centro de Atenção à Saúde 3"
+  // (setor da UFPR). Nenhum compra site de um estúdio pequeno.
+  "federacao",
+  "confederacao",
+  "conselho",
+  "secretaria",
+  "ministerio",
+  "tribunal",
+  "autarquia",
+  "oab",
+  "ubs",
+  "caps",
+  "sesc",
+  "senac",
+  "senai",
+  "sebrae",
+  "detran",
 ]);
+
+/// Instituição que só se reconhece pela expressão inteira: "centro" e
+/// "escola" sozinhos são nome de negócio ("Centro Automotivo", "Escola de
+/// Surf"), e só deixam de ser junto das palavras seguintes.
+const EXPRESSOES_INSTITUCIONAIS =
+  /\b(ordem dos advogados|centro de atencao|unidade basica|unidade de saude|posto de saude|pronto atendimento municipal|escola (estadual|municipal)|hospital (municipal|estadual|universitario|de clinicas)|camara de vereadores)\b/;
 
 /// "Grupo" é ambíguo. "Grupo Odontológico Moinhos de Vento" é uma rede de
 /// clínicas, e "Labbo Grupo Digital" é uma agência pequena que usa a
@@ -197,8 +222,30 @@ export function avaliarIcp(negocio: Negocio): Veredicto {
       ajuste,
     };
   }
+  if (EXPRESSOES_INSTITUCIONAIS.test(p.join(" "))) {
+    return { descartar: "instituição pública ou entidade", rebaixar, ajuste };
+  }
   if (p.includes("grupo") && !p.some((w) => RAMOS_ONDE_GRUPO_E_MARCA.has(w))) {
     return { descartar: "grupo grande", rebaixar, ajuste };
+  }
+
+  // O endereço do site denuncia o que o nome esconde: ".gov.br", ".edu.br",
+  // ".org.br", universidade federal, ou a página da unidade dentro do site
+  // da rede ("crossfit.com/gym/..."). Ver `endereco-site.ts`.
+  const endereco = classificarEnderecoSite(negocio.site);
+  if (endereco?.tipo === "institucional") {
+    return {
+      descartar: "instituição (endereço do site é de órgão ou entidade)",
+      rebaixar,
+      ajuste,
+    };
+  }
+  if (endereco?.tipo === "franquia") {
+    return {
+      descartar: "unidade de rede (o site é uma página dentro do site da rede)",
+      rebaixar,
+      ajuste,
+    };
   }
 
   // ═══ O QUE DESCE ═══

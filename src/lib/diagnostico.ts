@@ -79,9 +79,44 @@ async function lerLimitado(resposta: Response): Promise<string> {
   }
 
   if (pedacos.length === 0) return "";
-  return new TextDecoder("utf-8", { fatal: false }).decode(
+  return decodificarHtml(
     Buffer.concat(pedacos),
+    resposta.headers.get("content-type"),
   );
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  SITE ANTIGO NÃO É UTF-8
+/// ══════════════════════════════════════════════════════════════
+///
+///  O "Odonto Art" chegou como "Cl�nica Odontol�gica": a página é
+///  ISO-8859-1, coisa comum em site feito há dez anos, e era lida como
+///  UTF-8. O nome torto ia parar na mensagem e no dossiê.
+///
+///  A ordem é a do navegador: o cabeçalho HTTP, depois a meta tag do
+///  começo da página, e UTF-8 quando nenhum dos dois diz nada. Se o UTF-8
+///  sair cheio de caractere inválido, é Latin-1 que ninguém declarou.
+export function decodificarHtml(
+  bytes: Uint8Array,
+  contentType: string | null,
+): string {
+  const doCabecalho = /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1];
+  const inicio = Buffer.from(bytes.subarray(0, 4096)).toString("latin1");
+  const doMeta = /<meta[^>]+charset=["']?([\w-]+)/i.exec(inicio)?.[1];
+  const rotulo = (doCabecalho ?? doMeta ?? "utf-8").toLowerCase();
+
+  let texto: string;
+  try {
+    texto = new TextDecoder(rotulo, { fatal: false }).decode(bytes);
+  } catch {
+    texto = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  }
+
+  const invalidos = (texto.match(/�/g) ?? []).length;
+  if (invalidos > 3 && rotulo.startsWith("utf")) {
+    return new TextDecoder("windows-1252", { fatal: false }).decode(bytes);
+  }
+  return texto;
 }
 
 /// Segue redirecionamentos manualmente, revalidando o host a cada salto.
@@ -253,6 +288,44 @@ export type PerfilSite = {
   secoes: string[];
   /// Primeiros parágrafos com conteúdo de verdade.
   trechos: string[];
+  /// O que dá para afirmar olhando o código da página. Ver `SinaisSite`.
+  sinais: SinaisSite;
+  /// Serviços, produtos ou pratos que o site lista, lidos da página de
+  /// serviços, produtos ou cardápio quando ela existe.
+  ofertas: string[];
+  /// O caminho de onde as ofertas foram lidas ("/servicos").
+  paginaOfertas: string | null;
+};
+
+/// ══════════════════════════════════════════════════════════════
+///  O QUE A PÁGINA MOSTRA SEM QUE NINGUÉM PRECISE OPINAR
+/// ══════════════════════════════════════════════════════════════
+///
+///  As 32 mensagens que saíram até 23/09/2026 caíam quase todas na mesma
+///  frase ("um site pensado para apresentar melhor essa identidade pode
+///  reforçar a credibilidade"), porque o site abria e o analista não via
+///  problema nenhum. Não era falta de problema: era falta de olhar.
+///
+///  Cada campo aqui é uma observação que o dono confere em dez segundos:
+///  o ano no rodapé, o título que aparece no Google, a página que diz
+///  "em construção". Nada de opinião sobre beleza.
+export type SinaisSite = {
+  /// Maior ano escrito junto de "©", "copyright" ou "todos os direitos".
+  anoRodape: number | null;
+  /// A página se declara em construção, em manutenção ou à venda.
+  emConstrucao: boolean;
+  /// Título genérico ("Home", "Início"), que é o que aparece no Google.
+  tituloGenerico: string | null;
+  /// A descrição que aparece no Google é o texto padrão da plataforma.
+  descricaoPadrao: boolean;
+  /// Existe um toque para ligar (link "tel:").
+  temLinkTelefone: boolean;
+  /// Existe um link de WhatsApp.
+  temLinkWhatsapp: boolean;
+  /// A página chegou com texto suficiente para afirmar AUSÊNCIAS. Site
+  /// montado por script chega quase vazio, e dizer "não tem botão de
+  /// WhatsApp" sobre ele seria inventar.
+  textoSuficiente: boolean;
 };
 
 const ENTIDADES: Record<string, string> = {
@@ -285,6 +358,14 @@ const ENTIDADES: Record<string, string> = {
   lsquo: "'",
   rdquo: '"',
   ldquo: '"',
+  copy: "©",
+  reg: "®",
+  rsaquo: "›",
+  lsaquo: "‹",
+  raquo: "»",
+  laquo: "«",
+  bull: "•",
+  middot: "·",
 };
 
 function decodificar(texto: string): string {
@@ -324,6 +405,205 @@ function meta(html: string, atributo: "name" | "property", valor: string) {
 const RUIDO =
   /cookie|privacidade|lgpd|aceitar|aceito|menu|carrinho|pesquisar|buscar|entrar|login|cadastr|newsletter|copyright|todos os direitos|fale conosco|contato|whatsapp|siga|compartilh/i;
 
+/// Script, estilo, SVG e comentário: texto que não é conteúdo.
+function semCodigo(bruto: string): string {
+  return bruto
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ");
+}
+
+function semAcentoMinusculo(t: string): string {
+  return t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+/// Títulos que não dizem nada a quem vê o resultado no Google.
+const TITULO_GENERICO =
+  /^(home|home ?page|inicio|pagina inicial|inicial|bem[- ]?vindos?|welcome|site|meu site|novo site|untitled|sem titulo|index|default|document|nova pagina|pagina)$/;
+
+/// A frase que a plataforma escreve sozinha quando ninguém preencheu.
+const DESCRICAO_PADRAO =
+  /just another wordpress site|apenas mais um site wordpress|outro site wordpress|my wordpress blog|meu blog wordpress|site criado com (o )?wix|built with wix|made with (wix|squarespace|carrd|webflow)/;
+
+const EM_CONSTRUCAO =
+  /\b(em construcao|site em manutencao|pagina em manutencao|em manutencao no momento|novo site em breve|nosso site (esta )?em breve|coming soon|under construction|website coming soon|dominio (esta )?a venda|this domain (is|may be) for sale|buy this domain|parked free|domain parking)\b/;
+
+/// ══════════════════════════════════════════════════════════════
+///  OS SINAIS, NA ORDEM EM QUE A PÁGINA CHEGA
+/// ══════════════════════════════════════════════════════════════
+///
+///  `bruto` é o HTML inteiro, com script: os links de WhatsApp e de
+///  telefone às vezes estão dentro do widget. `html` já veio sem código, e
+///  é dele que sai o texto que uma pessoa leria.
+export function lerSinais(
+  bruto: string,
+  html: string,
+  titulo: string | null,
+  descricao: string | null,
+): SinaisSite {
+  const texto = soTexto(html);
+  const plano = semAcentoMinusculo(texto);
+
+  // O ano do rodapé: o maior ano escrito perto do símbolo de copyright.
+  // "© 2015-2026" conta como 2026, porque alguém atualizou.
+  const anoAtual = Number(
+    new Intl.DateTimeFormat("en", {
+      year: "numeric",
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date()),
+  );
+  let anoRodape: number | null = null;
+  for (const m of plano.matchAll(/©|\(c\)|copyright|todos os direitos/g)) {
+    const janela = plano.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + 80);
+    for (const a of janela.matchAll(/\b(199\d|20[0-4]\d)\b/g)) {
+      const ano = Number(a[1]);
+      if (ano <= anoAtual && (anoRodape === null || ano > anoRodape)) {
+        anoRodape = ano;
+      }
+    }
+  }
+
+  const tituloPlano = titulo
+    ? semAcentoMinusculo(titulo).replace(/[^a-z0-9 -]/g, "").trim()
+    : "";
+
+  return {
+    anoRodape,
+    emConstrucao: EM_CONSTRUCAO.test(plano),
+    tituloGenerico: TITULO_GENERICO.test(tituloPlano) ? titulo : null,
+    descricaoPadrao: descricao
+      ? DESCRICAO_PADRAO.test(semAcentoMinusculo(descricao))
+      : false,
+    temLinkTelefone: /href\s*=\s*["']?tel:/i.test(bruto),
+    temLinkWhatsapp:
+      /wa\.me\/|api\.whatsapp\.com|whatsapp:\/\/|web\.whatsapp\.com\/send/i.test(
+        bruto,
+      ),
+    textoSuficiente: texto.length >= 800,
+  };
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O QUE O NEGÓCIO VENDE, LIDO DA PÁGINA QUE LISTA ISSO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido dele em 23/09/2026: "análise de cardápio, produtos e serviços
+///  quando aplicável". A página inicial diz quem a empresa é; a de
+///  serviços diz o que ela faz, e é dali que sai a observação que nenhum
+///  modelo pronto tem: "vi que vocês fazem lente de contato dental".
+///
+///  Uma página só, a primeira do menu com nome de serviço, produto ou
+///  cardápio, no mesmo domínio, pelo mesmo caminho seguro do diagnóstico.
+const LINK_DE_OFERTAS =
+  /servi[cç]os?|tratamentos?|especialidades?|procedimentos?|produtos?|card[aá]pio|nossos trabalhos|o que fazemos|solu[cç][oõ]es|exames|cursos|modalidades|planos|portf[oó]lio/i;
+
+/// Palavras de navegação e de botão, que aparecem como item de lista sem
+/// dizer nada sobre o que se vende.
+const ITEM_DE_NAVEGACAO =
+  /^(home|inicio|sobre|sobre nos|quem somos|a empresa|empresa|contato|contatos|blog|noticias|servicos|nossos servicos|produtos|galeria|fotos|depoimentos|equipe|nossa equipe|agende|agendar|agende (ja|agora|sua consulta)|saiba mais|ver mais|leia mais|clique aqui|voltar|proximo|anterior|enviar|buscar|menu|fechar|abrir|ver todos|todos|localizacao|endereco|telefone|e-?mail|faq|perguntas frequentes|politica de privacidade|termos de uso|trabalhe conosco|orcamento|solicite (um )?orcamento|comprar|adicionar ao carrinho|carrinho|minha conta|entrar|cadastre-se|compartilhe|siga-nos|redes sociais)$/;
+
+/// Título de seção que não é um serviço: "Procedimentos oferecidos",
+/// "Conheça nosso cardápio", "Onde estamos".
+const TITULO_DE_SECAO =
+  /^(procedimentos( oferecidos)?|servicos( oferecidos)?|nossos (servicos|tratamentos|produtos|procedimentos)|tratamentos|especialidades|produtos|tecnologias|categorias|destaques|mais vendidos|lancamentos|novidades|onde estamos|como chegar|horario( de atendimento| de funcionamento)?|como comprar|meu pedido|videos|conheca .*|veja .*|confira .*|saiba .*|fale .*|entre em contato.*|atendimento.*|area (do )?(aluno|paciente|cliente)|nossa historia|missao|visao|valores)$/;
+
+/// Um item de catálogo é curto e nominal. Pergunta é artigo, lista
+/// aninhada chega com ":" e ",", e preço e referência são de loja.
+function pareceOferta(texto: string, plano: string): boolean {
+  if (texto.endsWith("?")) return false;
+  if (/\s[:,]\s|R\$|\bref\.|@|\d{3,}/i.test(texto)) return false;
+  // "Dra. Hellen Pontes Klug": é a equipe, não o que se vende.
+  if (/^(dr|dra|prof|profa)\.?\s/i.test(texto)) return false;
+  if (texto.split(/\s+/).length > 6) return false;
+  if (TITULO_DE_SECAO.test(plano)) return false;
+  return true;
+}
+
+async function lerOfertas(
+  base: URL,
+  html: string,
+  titulo: string | null,
+): Promise<{ ofertas: string[]; pagina: string | null }> {
+  const vazio = { ofertas: [], pagina: null };
+
+  // ═══ QUAL LINK ═══
+  // O primeiro link que casava levou, na "Clínica ALOL", a um artigo sobre
+  // tratamento de canal (a palavra estava no endereço), e as "ofertas"
+  // saíram como as perguntas do artigo. Agora cada candidato ganha
+  // pontos: o TEXTO do menu dizer "serviços" vale mais que o endereço, e
+  // página de primeiro nível ("/servicos") vale mais que página funda.
+  let alvo: URL | null = null;
+  let melhor = 0;
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const texto = soTexto(m[2]);
+    const href = m[1];
+    if (/^(mailto|tel|javascript|whatsapp):/i.test(href)) continue;
+    if (texto.length > 40) continue;
+    const peloTexto = LINK_DE_OFERTAS.test(texto);
+    const peloEndereco = LINK_DE_OFERTAS.test(href);
+    if (!peloTexto && !peloEndereco) continue;
+    try {
+      const candidato = new URL(href, base);
+      const mesmoSite =
+        candidato.hostname.replace(/^www\./, "") ===
+        base.hostname.replace(/^www\./, "");
+      if (!mesmoSite) continue;
+      if (candidato.pathname === base.pathname) continue;
+      const niveis = candidato.pathname.split("/").filter(Boolean).length;
+      const pontos =
+        (peloTexto ? 3 : 0) +
+        (peloEndereco ? 1 : 0) +
+        (niveis <= 1 ? 2 : 0) +
+        // Um endereço longo cheio de hífens é artigo, não catálogo.
+        (candidato.pathname.split("-").length > 3 ? -3 : 0);
+      if (pontos > melhor) {
+        melhor = pontos;
+        alvo = candidato;
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (!alvo || melhor < 2) return vazio;
+
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), 4_000);
+  try {
+    const { resposta } = await buscarSeguindoRedirects(alvo, controle.signal);
+    if (!resposta.ok) return vazio;
+    const pagina = semCodigo(await lerLimitado(resposta))
+      // Menu, cabeçalho e rodapé repetem a navegação do site inteiro.
+      .replace(/<(nav|header|footer)[\s\S]*?<\/\1>/gi, " ");
+
+    const tituloPlano = titulo ? semAcentoMinusculo(titulo) : "";
+    const vistos = new Set<string>();
+    const ofertas: string[] = [];
+    for (const m of pagina.matchAll(/<(h2|h3|h4|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+      const t = soTexto(m[2])
+        .replace(/^[\s›»•·>\-–—*]+/, "")
+        .replace(/[:.;,]+$/, "")
+        .trim();
+      if (t.length < 3 || t.length > 60) continue;
+      if (!/\p{L}{3}/u.test(t)) continue;
+      const plano = semAcentoMinusculo(t);
+      if (ITEM_DE_NAVEGACAO.test(plano) || RUIDO.test(t)) continue;
+      if (!pareceOferta(t, plano)) continue;
+      if (tituloPlano && tituloPlano.includes(plano)) continue;
+      if (vistos.has(plano)) continue;
+      vistos.add(plano);
+      ofertas.push(t);
+      if (ofertas.length >= 10) break;
+    }
+    // Menos de dois itens é mais provável que seja ruído do que catálogo.
+    return ofertas.length >= 2
+      ? { ofertas, pagina: alvo.pathname }
+      : vazio;
+  } catch {
+    return vazio;
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
 /// ═══════════════════════════════════════════════════════════
 ///  DUAS TENTATIVAS CURTAS, E NÃO UMA LONGA
 /// ═══════════════════════════════════════════════════════════
@@ -358,16 +638,17 @@ async function lerPerfilUmaVez(
   const timer = setTimeout(() => controller.abort(), limiteMs);
 
   try {
-    const { resposta } = await buscarSeguindoRedirects(url, controller.signal);
+    const { resposta, urlFinal } = await buscarSeguindoRedirects(
+      url,
+      controller.signal,
+    );
     if (!resposta.ok) return null;
 
     const bruto = await lerLimitado(resposta);
     if (!bruto) return null;
 
     // Script, estilo e comentário carregam texto que não é conteúdo.
-    const html = bruto
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ");
+    const html = semCodigo(bruto);
 
     const titulo = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
     const descricao =
@@ -391,18 +672,39 @@ async function lerPerfilUmaVez(
       if (trechos.length >= 3) break;
     }
 
-    const tituloLimpo = titulo ? soTexto(titulo[1]) : null;
+    // "Instituto Zétola Odontologia |": separador sobrando no fim.
+    const tituloLimpo = titulo
+      ? soTexto(titulo[1]).replace(/[\s|–—:·-]+$/, "")
+      : null;
+    const sinais = lerSinais(bruto, html, tituloLimpo, descricao);
+
+    // A página de serviços só vale o tempo quando a inicial respondeu com
+    // conteúdo: ela custa uma requisição a mais, e o relógio do usuário
+    // está correndo na tela.
+    const { ofertas, pagina } =
+      sinais.textoSuficiente || secoes.length > 0
+        ? await lerOfertas(urlFinal, html, tituloLimpo)
+        : { ofertas: [], pagina: null };
+
     const perfil: PerfilSite = {
       titulo: tituloLimpo && tituloLimpo.length >= 3 ? tituloLimpo : null,
       descricao: descricao && descricao.length >= 15 ? descricao : null,
       secoes,
       trechos,
+      sinais,
+      ofertas,
+      paginaOfertas: pagina,
     };
 
     // Página sem nada legível (site feito só de imagem, ou que carrega tudo
-    // por script) não serve de base: melhor nenhum perfil que um vazio.
+    // por script) não serve de base: melhor nenhum perfil que um vazio. A
+    // página "em construção" é exceção: dizer isso é o que importa nela.
     const temAlgo =
-      perfil.titulo || perfil.descricao || secoes.length > 0 || trechos.length > 0;
+      perfil.titulo ||
+      perfil.descricao ||
+      secoes.length > 0 ||
+      trechos.length > 0 ||
+      sinais.emConstrucao;
     return temAlgo ? perfil : null;
   } catch {
     // Conexão que caiu, DNS que não respondeu, tempo esgotado: pode ser

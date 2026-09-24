@@ -6,7 +6,8 @@
     "dev": "next dev --port 3100",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node scripts/testar.mjs"
   },
   "dependencies": {
     "@prisma/client": "^7.9.1",

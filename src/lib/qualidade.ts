@@ -1,3 +1,4 @@
+import { classificarEnderecoSite } from "./endereco-site";
 import {
   instagramCombinaComNome,
   normalizarUsername,
@@ -252,14 +253,87 @@ function identidades(n: Negocio): string[] {
     if (digitos.length >= 10) chaves.push(`tel-${digitos}`);
   }
   if (n.instagram) chaves.push(`ig-${n.instagram.toLowerCase()}`);
-  if (n.site) {
-    // O domínio, sem caminho: duas páginas do mesmo site são a mesma
-    // empresa.
-    const dominio = /^(?:https?:\/\/)?(?:www\.)?([^/]+)/i.exec(n.site)?.[1];
-    if (dominio) chaves.push(`web-${dominio.toLowerCase()}`);
-  }
+  const web = identidadeDoSite(n.site);
+  if (web) chaves.push(web);
   chaves.push(`lugar-${limpo(n.cidade)}-${limpo(n.nome)}`);
   return chaves;
+}
+
+/// Hosts em que cada empresa ocupa um CAMINHO, e não o domínio inteiro.
+const HOST_POR_CAMINHO = /^(sites\.google\.com|linktr\.ee|taplink\.cc|linkme\.bio|lnk\.bio|solo\.to|bio\.site)$/;
+
+/// ══════════════════════════════════════════════════════════════
+///  O DOMÍNIO SÓ IDENTIFICA QUANDO É DA EMPRESA
+/// ══════════════════════════════════════════════════════════════
+///
+///  A deduplicação usava o domínio do site como identidade, com a mesma
+///  premissa do telefone: duas empresas não dividem um site. Só que o
+///  campo "site" também traz página dentro de plataforma. Duas lojas de
+///  carro com página no "autocarro.com.br", dois restaurantes com link do
+///  iFood, dois consultórios no Doctoralia: todos tinham a mesma
+///  identidade e viravam UM lead, e o segundo sumia da lista.
+///
+///  Agora plataforma, rede e instituição não geram identidade, e quem
+///  vive num caminho (Google Sites, página de links) é identificado pelo
+///  caminho.
+function identidadeDoSite(site: string | null): string | null {
+  const endereco = classificarEnderecoSite(site);
+  if (!endereco) return null;
+  if (
+    endereco.tipo === "plataforma" ||
+    endereco.tipo === "franquia" ||
+    endereco.tipo === "institucional"
+  ) {
+    return null;
+  }
+  if (HOST_POR_CAMINHO.test(endereco.host)) {
+    try {
+      const url = new URL(/^https?:\/\//i.test(site!) ? site! : `https://${site}`);
+      const primeiro = url.pathname.split("/").filter(Boolean)[0];
+      return primeiro ? `web-${endereco.host}/${primeiro.toLowerCase()}` : null;
+    } catch {
+      return null;
+    }
+  }
+  return `web-${endereco.host}`;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O MESMO SITE EM DUAS EMPRESAS DIFERENTES
+/// ══════════════════════════════════════════════════════════════
+///
+///  Visto no banco em 23/09/2026: "Auma street bar" e "Marcelo A Neto",
+///  dois negócios sem relação, com o mesmo site "gobtc.com.br", que é um
+///  diretório de lugares que aceitam bitcoin. O mapa copiou o link do
+///  diretório para cada lugar listado nele.
+///
+///  É o defeito do telefone compartilhado, e a saída é a mesma: um site
+///  que está em duas empresas de nomes diferentes não é site de nenhuma.
+///  A exceção é quando o domínio conversa com o nome de uma delas: aí o
+///  site é dela e sai só das outras.
+function tirarSiteCompartilhado(negocios: Negocio[]): Negocio[] {
+  const donos = new Map<string, Set<string>>();
+  for (const n of negocios) {
+    const id = identidadeDoSite(n.site);
+    if (!id) continue;
+    const marcas = donos.get(id) ?? new Set<string>();
+    marcas.add(chaveDeMarca(n.nome));
+    donos.set(id, marcas);
+  }
+
+  const compartilhados = new Set(
+    [...donos].filter(([, marcas]) => marcas.size > 1).map(([id]) => id),
+  );
+  if (compartilhados.size === 0) return negocios;
+
+  return negocios.map((n) => {
+    const id = identidadeDoSite(n.site);
+    if (!id || !compartilhados.has(id)) return n;
+    // "web-gobtc.com.br" vira "gobtc": é o pedaço que teria o nome.
+    const rotulo = id.replace(/^web-/, "").split(/[./]/)[0];
+    if (rotulo && instagramCombinaComNome(rotulo, n.nome)) return n;
+    return { ...n, site: null };
+  });
 }
 
 /// ══════════════════════════════════════════════════════════════
@@ -362,7 +436,7 @@ export function selecionar(negocios: Negocio[], alvo: AlvoBusca): Avaliacao[] {
   // vale para TODA fonte: a busca por nicho, o cache e o Places entram por
   // portas diferentes e so esta e comum a todas.
   const doIcp = semRedes.filter((n) => avaliarIcp(n).descartar === null);
-  const conferidos = tirarTelefoneCompartilhado(doIcp);
+  const conferidos = tirarSiteCompartilhado(tirarTelefoneCompartilhado(doIcp));
 
   const limpos = conferidos.map(limpar).filter((n) => prontoPara(n, alvo));
 

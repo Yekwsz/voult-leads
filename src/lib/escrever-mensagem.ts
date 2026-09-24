@@ -60,6 +60,46 @@ const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODELO_PADRAO = "openai/gpt-oss-120b";
 const TEMPO_LIMITE_MS = 25_000;
 
+/// ══════════════════════════════════════════════════════════════
+///  A COTA POR MINUTO ACABA NA TERCEIRA MENSAGEM
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido em 23/09/2026: no plano gratuito, o gpt-oss-120b aceita 8.000
+///  tokens por minuto, e cada mensagem reservava uns 3.600 (o prompt mais
+///  os 1.500 de resposta). Três leads abertos em sequência e a terceira
+///  mensagem voltava 429, e a tela caía no modelo fixo. O chatbot usa o
+///  mesmo modelo, então os dois disputam a mesma cota.
+///
+///  Na Groq a cota é POR MODELO. Quando um responde 429, o próximo da lista
+///  ainda tem cota inteira. A lista vem da conta dele em 23/09/2026 (os
+///  modelos de chat que existiam: gpt-oss-120b, qwen3.8-27b, gpt-oss-20b) e
+///  pode ser trocada por GROQ_MODELOS_RESERVA sem mexer em código.
+const MODELOS_RESERVA = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+
+function modelosParaTentar(): string[] {
+  const principal = process.env.GROQ_MODELO_MENSAGEM || MODELO_PADRAO;
+  const reserva = process.env.GROQ_MODELOS_RESERVA
+    ? process.env.GROQ_MODELOS_RESERVA.split(",").map((m) => m.trim()).filter(Boolean)
+    : MODELOS_RESERVA;
+  return [principal, ...reserva.filter((m) => m !== principal)];
+}
+
+/// Os parâmetros de pensamento mudam de família para família. Pensamento
+/// longo gasta a mesma cota da resposta, e aqui ele não ajuda.
+function parametrosDoModelo(modelo: string): Record<string, unknown> {
+  if (modelo.startsWith("openai/gpt-oss")) return { reasoning_effort: "low" };
+  if (modelo.startsWith("qwen/")) return { reasoning_format: "hidden" };
+  return {};
+}
+
+/// "Please try again in 9.1725s": quanto a Groq pede para esperar.
+function esperaSugerida(detalhe: string): number | null {
+  const m = /try again in ([\d.]+)s/i.exec(detalhe);
+  return m ? Number(m[1]) * 1000 : null;
+}
+
+const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /// A chave colada no painel da Vercel chegou com um caractere invisível no
 /// começo (BOM, U+FEFF). O cabeçalho HTTP recusa qualquer coisa fora de
 /// ASCII imprimível, e a mensagem quebrava com 504 antes de chamar a IA:
@@ -126,8 +166,11 @@ function periodoDoDia(): string {
 /// O nome pelo qual o lugar é chamado: a parte antes de " - ", " | " ou
 /// " – ", quando essa parte não fica curta demais para identificar o lugar.
 export function nomeCurto(nome: string): string {
-  const primeiro = nome.split(/\s+[-–—|]\s+/)[0]?.trim() ?? nome;
-  return primeiro.length >= 3 ? primeiro : nome.trim();
+  // ".Venturini Advogados" e "👨‍⚕️ Dr Carlos": o cadastro às vezes traz
+  // ponto ou emoji na frente, para aparecer primeiro numa lista.
+  const semEnfeite = nome.replace(/^[^\p{L}\p{N}]+/u, "").trim() || nome.trim();
+  const primeiro = semEnfeite.split(/\s+[-–—|]\s+/)[0]?.trim() ?? semEnfeite;
+  return primeiro.length >= 3 ? primeiro : semEnfeite;
 }
 
 /// ══════════════════════════════════════════════════════════════
@@ -243,6 +286,8 @@ export function fatosDoNegocio(
       perfil.descricao && `Descrição: ${higienizar(perfil.descricao, 260)}`,
       perfil.secoes.length > 0 &&
         `Seções: ${higienizar(perfil.secoes.join("; "), 260)}`,
+      perfil.ofertas?.length > 0 &&
+        `Serviços ou produtos que o site lista: ${higienizar(perfil.ofertas.join("; "), 300)}`,
       ...perfil.trechos.map((t) => `Trecho: ${higienizar(t, 240)}`),
     ].filter(Boolean);
     fatos.push(
@@ -264,6 +309,11 @@ export function fatosDoNegocio(
   //  Pedido dele em 21/09/2026: "não quero jogar todos os serviços da
   //  VOULT na mensagem. Uma mensagem, uma oportunidade principal." A
   //  escolha já vem feita pelo analista, a partir de evidência.
+  // A evidência da oportunidade vai no "Por que" logo abaixo. As outras
+  // (sem WhatsApp, título genérico, ano do rodapé) ficam só no dossiê: no
+  // teste de 23/09/2026, com todas na lista, a IA juntou duas numa
+  // mensagem só ("endereço gratuito do Wix E sem link de WhatsApp"), que é
+  // o que ele pediu para não acontecer.
   const op = extras.dossie?.oportunidade;
   if (op) {
     fatos.push(
@@ -295,7 +345,10 @@ export function fatosDoNegocio(
     );
   } else {
     fatos.push(`Tem site: ${negocio.site}`);
-    if (diagnostico) {
+    // Com o dossiê, o problema que a mensagem trata já está no "Por que".
+    // Repetir aqui o que o diagnóstico mediu fazia a IA juntar dois
+    // assuntos ("endereço gratuito E sem WhatsApp").
+    if (diagnostico && !extras.dossie) {
       if (!diagnostico.alcancavel) {
         fatos.push("Medido: o site não abriu quando foi testado.");
       } else if (diagnostico.tempoCarregamentoMs !== null) {
@@ -367,12 +420,15 @@ REGRAS QUE NÃO PODEM SER QUEBRADAS
 4. Nunca fale de preço, valor, desconto ou prazo. Nunca prometa resultado ("vai trazer clientes", "vão faturar mais", "vão recuperar o investimento") e nunca afirme que eles estão perdendo clientes: fale de possibilidade, visibilidade e facilidade para quem já procura o serviço.
 5. Sem travessão, sem emoji, sem lista, sem hashtag, sem parênteses e sem link.
 6. Nunca use: "prezado", "solução", "alavancar", "impulsionar", "presença digital robusta", "como posso ajudar", "espero que esteja bem", "gostaria de me apresentar".
-7. Escreva o nome do negócio como está nos FATOS, duas ou três vezes ao longo da mensagem, e nunca como primeira palavra dela.
+7. Escreva o nome do negócio como está nos FATOS, uma ou duas vezes ao longo da mensagem, e nunca como primeira palavra dela.
 8. Entre 70 e 120 palavras. A pessoa precisa entender em poucos segundos por que você chamou, o que você percebeu e o que está propondo.
 9. Nunca peça reunião, ligação, horário ou visita. A pergunta é se querem ver a ideia do site.
 10. Trate o negócio por "vocês". Português correto, com acento e concordância, em frases naturais como uma pessoa escreveria.
 11. Não diga onde a ${remetente.empresa} fica de nenhum outro jeito que não seja o da expressão dos FATOS.
 12. O nome da empresa é ${remetente.empresa}, escrito exatamente assim, letra por letra e em maiúsculas. Nunca escreva de outro jeito, nem abrevie, nem invente variação.
+13. Nunca coloque entre aspas uma frase ou slogan do site, e nunca copie frases dele. Diga com as suas palavras o que eles fazem, como uma pessoa contaria o que viu.
+14. Cite no máximo UMA coisa do site ou da observação, a mais específica que houver: um serviço, um produto, um detalhe. Não faça lista do que eles oferecem.
+15. Fale como o dono do negócio fala. Estas expressões soam como texto de consultoria e ficaram repetidas em mensagens anteriores, então NÃO use nenhuma delas: "reforçar a credibilidade", "facilitar a decisão", "alinhado à identidade", "apresentar melhor essa identidade", "presença própria na busca", "espaço próprio na internet", "SEO", "otimização", "experiência do usuário", "conversão", "visibilidade online". No lugar, diga o efeito concreto: o cliente entender o que eles fazem, chamar no WhatsApp com um toque, aparecer no Google quando alguém procura o serviço na cidade.
 
 SE O NEGÓCIO NÃO TEM SITE OU O SITE NÃO PODE SER LIDO
 Você não sabe como eles se apresentam. Não elogie. A oportunidade é reunir o que eles fazem num lugar próprio, com domínio, que aparece para quem procura esse tipo de serviço na cidade. Diga que procurou e não achou um site de vocês, como algo que você não encontrou, nunca como certeza de que não existe.
@@ -449,7 +505,41 @@ export function limparMensagem(bruto: string): string | null {
   texto = texto.replace(/\s*\((@[\w.]+)\)/g, " $1");
   if (texto.length < 120) return null;
   if (texto.length > 1600) texto = texto.slice(0, 1600);
-  return texto;
+  return pontuar(texto);
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  A PONTUAÇÃO QUE O MODELO ESQUECE
+/// ══════════════════════════════════════════════════════════════
+///
+///  Das 32 mensagens gravadas até 23/09/2026, várias saíram com o
+///  cumprimento solto ("Boa tarde" sem nada) e com a apresentação sem
+///  ponto final ("...no Rio Grande do Sul" e a linha acabava). Uma, com
+///  o cumprimento e a apresentação coladas na mesma linha. É o tipo de
+///  detalhe que denuncia texto de máquina a quem lê com atenção.
+export function pontuar(texto: string): string {
+  // Parágrafos só com uma quebra de linha: no WhatsApp vira um bloco
+  // corrido. Se o modelo não usou linha em branco nenhuma, cada quebra
+  // vira parágrafo.
+  const comParagrafos = /\n\s*\n/.test(texto)
+    ? texto
+    : texto.replace(/\n+/g, "\n\n");
+
+  const separado = comParagrafos
+    // "Boa noite\nSou o Pietro": o cumprimento ganha a linha dele.
+    .replace(/^(bom dia|boa tarde|boa noite)[ \t]*\n(?!\n)/i, "$1\n\n")
+    // "Boa tarde" sozinho, ou com ponto final, vira "Boa tarde!".
+    .replace(/^(bom dia|boa tarde|boa noite)[ \t]*\.?[ \t]*(?=\n|$)/i, "$1!");
+
+  return separado
+    .split(/\n{2,}/)
+    .map((paragrafo) => {
+      const t = paragrafo.trim();
+      if (!t) return t;
+      return /[.!?:…)"”]$/.test(t) ? t : `${t}.`;
+    })
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export async function escreverMensagem(
@@ -459,11 +549,12 @@ export async function escreverMensagem(
   remetente: Remetente,
   extras: ExtrasDaMensagem = {},
   correcao?: string,
+  /// Instante (Date.now()) depois do qual não vale esperar cota voltar.
+  prazo?: number,
 ): Promise<string | null> {
   const chave = chaveDaGroq();
   if (!chave) throw new IaSemChave();
 
-  const modelo = process.env.GROQ_MODELO_MENSAGEM || MODELO_PADRAO;
   const fatos = fatosDoNegocio(negocio, diagnostico, extras, remetente);
 
   const usuario = `FATOS
@@ -475,22 +566,19 @@ ${extras.dossie ? "" : `Como fechar: ${sortear(FECHAMENTOS)}`}${correcao ? `
 
 CORREÇÕES OBRIGATÓRIAS da versão anterior, que foi recusada na revisão. Escreva outra versão que resolva TODAS: ${correcao}` : ""}`;
 
-  const corpo: Record<string, unknown> = {
-    model: modelo,
-    temperature: 1,
-    max_completion_tokens: 1500,
-    messages: [
-      { role: "system", content: instrucoes(canal, remetente) },
-      { role: "user", content: usuario },
-    ],
-  };
-  // Os modelos gpt-oss pensam antes de responder, e o pensamento gasta o
-  // mesmo limite de tokens da resposta. Pensamento curto basta aqui.
-  if (modelo.startsWith("openai/gpt-oss")) corpo.reasoning_effort = "low";
+  const mensagens = [
+    { role: "system", content: instrucoes(canal, remetente) },
+    { role: "user", content: usuario },
+  ];
 
+  // Três modelos com 25 segundos cada passariam dos 60 da função: cada
+  // chamada só tem o tempo que ainda resta até o prazo.
+  const limite = prazo ?? Date.now() + 50_000;
   const chamar = async (payload: Record<string, unknown>) => {
     const controle = new AbortController();
-    const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+    const restante = Math.min(TEMPO_LIMITE_MS, limite - Date.now());
+    if (restante < 3_000) return null;
+    const relogio = setTimeout(() => controle.abort(), restante);
     try {
       return await fetch(ENDPOINT, {
         method: "POST",
@@ -501,31 +589,85 @@ CORREÇÕES OBRIGATÓRIAS da versão anterior, que foi recusada na revisão. Esc
         body: JSON.stringify(payload),
         signal: controle.signal,
       });
+    } catch (e) {
+      // Tempo esgotado ou rede: conta como falha deste modelo, e o próximo
+      // da lista ainda pode responder.
+      console.warn("A IA não respondeu:", e instanceof Error ? e.name : e);
+      return null;
     } finally {
       clearTimeout(relogio);
     }
   };
 
-  let resposta = await chamar(corpo);
+  /// Uma tentativa num modelo: o texto, ou quanto esperar se foi cota.
+  const tentar = async (
+    modelo: string,
+  ): Promise<{ texto: string | null; espera: number | null }> => {
+    const corpo: Record<string, unknown> = {
+      model: modelo,
+      temperature: 1,
+      // Reserva menor, porque a Groq desconta da cota por minuto o que é
+      // RESERVADO, e não o que é usado. A mensagem tem uns 250 tokens, e o
+      // pensamento curto outros 300.
+      max_completion_tokens: 900,
+      messages: mensagens,
+      ...parametrosDoModelo(modelo),
+    };
+    let resposta = await chamar(corpo);
 
-  // Se o parâmetro de pensamento não for aceito por este modelo, tenta de
-  // novo sem ele em vez de desistir.
-  if (resposta.status === 400 && "reasoning_effort" in corpo) {
-    const semPensamento = { ...corpo };
-    delete semPensamento.reasoning_effort;
-    resposta = await chamar(semPensamento);
-  }
+    // Parâmetro de pensamento recusado por este modelo: tenta sem ele.
+    if (resposta?.status === 400 && ("reasoning_effort" in corpo || "reasoning_format" in corpo)) {
+      const simples = { ...corpo };
+      delete simples.reasoning_effort;
+      delete simples.reasoning_format;
+      resposta = await chamar(simples);
+    }
+    if (!resposta) return { texto: null, espera: null };
 
-  if (!resposta.ok) {
-    const detalhe = await resposta.text().catch(() => "");
-    console.warn("A IA não escreveu a mensagem:", resposta.status, detalhe.slice(0, 300));
-    return null;
-  }
+    if (!resposta.ok) {
+      const detalhe = await resposta.text().catch(() => "");
+      console.warn(
+        `A IA (${modelo}) não escreveu a mensagem:`,
+        resposta.status,
+        detalhe.slice(0, 200),
+      );
+      return {
+        texto: null,
+        espera: resposta.status === 429 ? esperaSugerida(detalhe) : null,
+      };
+    }
 
-  const dados = (await resposta.json()) as {
-    choices?: { message?: { content?: string } }[];
+    const dados = (await resposta.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const bruto = (dados.choices?.[0]?.message?.content ?? "")
+      // Modelo que pensa em voz alta, mesmo pedindo para esconder.
+      .replace(/<think>[\s\S]*?<\/think>/gi, "");
+    const limpo = limparMensagem(bruto);
+    return {
+      texto: limpo ? corrigirNomeDaEmpresa(limpo, remetente.empresa) : null,
+      espera: null,
+    };
   };
-  const texto = dados.choices?.[0]?.message?.content ?? "";
-  const limpo = limparMensagem(texto);
-  return limpo ? corrigirNomeDaEmpresa(limpo, remetente.empresa) : null;
+
+  const modelos = modelosParaTentar();
+  let menorEspera: number | null = null;
+  for (const modelo of modelos) {
+    const { texto, espera } = await tentar(modelo);
+    if (texto) return texto;
+    if (espera !== null) {
+      menorEspera = menorEspera === null ? espera : Math.min(menorEspera, espera);
+    }
+  }
+
+  // Todos sem cota: vale esperar o que a Groq pediu, se couber no prazo.
+  if (
+    menorEspera !== null &&
+    menorEspera <= 12_000 &&
+    Date.now() + menorEspera + 8_000 < limite
+  ) {
+    await dormir(menorEspera + 300);
+    return (await tentar(modelos[0])).texto;
+  }
+  return null;
 }

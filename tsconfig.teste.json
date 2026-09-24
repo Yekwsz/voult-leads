@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "noEmit": false,
+    "declaration": false,
+    "outDir": ".teste-build",
+    "rootDir": "src/lib",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src/lib/**/*.ts"],
+  "exclude": ["src/lib/useReducedMotionSafe.ts", "src/lib/useScrollMotion.ts", "src/lib/supabase/**"]
+}

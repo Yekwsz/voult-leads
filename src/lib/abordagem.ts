@@ -67,17 +67,69 @@ const OUTROS_SERVICOS =
 const ELOGIO_SEM_BASE =
   /\b(adorei|amei|achei (muito )?(legal|bom|incr[ií]vel|lindo)|trabalho (incr[ií]vel|maravilhoso|excelente)|atendimento (incr[ií]vel|excelente)|dei uma olhada no (trabalho|perfil|site|instagram))\b/i;
 
+/// ══════════════════════════════════════════════════════════════
+///  AS FRASES QUE VIRARAM MODELO SEM NINGUÉM QUERER
+/// ══════════════════════════════════════════════════════════════
+///
+///  Lidas nas 32 mensagens gravadas até 23/09/2026. Cada uma, sozinha, é
+///  aceitável; repetidas em quase toda mensagem, viram exatamente o
+///  "template que só muda o nome da empresa" que ele pediu para acabar.
+const FRASES_GASTAS: readonly [RegExp, string][] = [
+  [/refor[cç]ar (ainda mais )?a credibilidade/i, "reforçar a credibilidade"],
+  [/facilitar a decis[aã]o/i, "facilitar a decisão"],
+  [/alinhad[ao]s? (ainda mais )?(à|a|com a) identidade/i, "alinhado à identidade"],
+  [/apresentar melhor essa identidade|pensado para (apresentar|refletir)/i, "pensado para apresentar a identidade"],
+  [/presen[cç]a pr[oó]pria na busca/i, "presença própria na busca"],
+  [/espa[cç]o pr[oó]prio na (web|internet)/i, "espaço próprio na internet"],
+  [/o que demonstra/i, "o que demonstra"],
+  [/visibilidade online|experi[eê]ncia do usu[aá]rio/i, "jargão de marketing"],
+];
+
+/// Sigla que o dono do negócio não usa.
+const JARGAO = /\bSEO\b|\botimiza[cç][aã]o\b|\bconvers[aã]o\b/i;
+
+/// Frase do site copiada entre aspas. O limite começou em 50 caracteres e
+/// deixou passar "Descubra outras possibilidades de imóveis" (41), título
+/// de seção copiado igual. Uns 25 caracteres já é frase inteira; "Home" e
+/// "em construção" ficam abaixo disso.
+const CITACAO_LONGA = /["“«]([^"”»]{25,})["”»]/;
+
 function palavras(t: string): number {
   return t.trim().split(/\s+/).filter(Boolean).length;
 }
 
 /// As regras que não dependem de modelo.
-function checagemLocal(
+export function checagemLocal(
   dossie: Dossie,
   texto: string,
+  remetente?: Remetente,
 ): { falhas: string[]; avisos: string[] } {
   const falhas: string[] = [];
   const avisos: string[] = [];
+
+  const gastas = FRASES_GASTAS.filter(([padrao]) => padrao.test(texto)).map(
+    ([, rotulo]) => rotulo,
+  );
+  if (gastas.length >= 2) {
+    falhas.push(
+      `usa frases de consultoria que já se repetiram em outras mensagens (${gastas.join(", ")}); diga o efeito concreto para o cliente deles`,
+    );
+  } else if (gastas.length === 1) {
+    avisos.push(`usa uma expressão gasta: ${gastas[0]}`);
+  }
+  if (JARGAO.test(texto)) {
+    falhas.push(
+      "usa jargão (SEO, otimização, conversão) que o dono do negócio não usa; diga 'aparecer no Google quando alguém procura'",
+    );
+  }
+  if (CITACAO_LONGA.test(texto)) {
+    falhas.push(
+      "copia uma frase do site entre aspas; diga com as suas palavras o que eles fazem",
+    );
+  }
+  if (remetente && !texto.includes(remetente.empresa)) {
+    falhas.push(`não escreve o nome ${remetente.empresa} exatamente assim`);
+  }
 
   if (PROIBIDAS.test(texto)) {
     falhas.push("usa uma expressão de texto corporativo ou de agência");
@@ -173,7 +225,9 @@ async function revisarComIa(
         body: JSON.stringify({
           model: modelo,
           temperature: 0,
-          max_completion_tokens: 700,
+          // A Groq desconta da cota o que é reservado; o JSON da revisão
+          // cabe com folga em 500.
+          max_completion_tokens: 500,
           response_format: { type: "json_object" },
           ...(modelo.startsWith("openai/gpt-oss")
             ? { reasoning_effort: "low" }
@@ -236,6 +290,9 @@ Seja literal e exigente. Na dúvida sobre uma afirmação, considere que NÃO es
   }
 }
 
+/// Passado este tempo desde o início, não começa uma segunda escrita.
+const TEMPO_PARA_REFAZER_MS = 28_000;
+
 export async function gerarAbordagem(
   negocio: Negocio,
   diagnostico: Diagnostico | null,
@@ -243,6 +300,7 @@ export async function gerarAbordagem(
   remetente: Remetente,
   observacao?: string | null,
 ): Promise<Abordagem> {
+  const inicio = Date.now();
   // Site que nem abriu no diagnóstico não vale mais 5 segundos de espera.
   const perfil =
     negocio.site && !(diagnostico && !diagnostico.alcancavel)
@@ -260,17 +318,27 @@ export async function gerarAbordagem(
   let revisao: Revisao | null = null;
 
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
-    texto = await escreverMensagem(
+    // ═══ O RELÓGIO DA FUNÇÃO ═══
+    // A rota tem 60 segundos. Leitura do site, escrita e revisão já podem
+    // somar 35; uma segunda rodada completa passaria do teto, e a Vercel
+    // mataria a função no meio, entregando erro em vez da primeira versão.
+    // Sem tempo para refazer, a primeira volta com os avisos da revisão.
+    if (tentativa > 1 && Date.now() - inicio > TEMPO_PARA_REFAZER_MS) break;
+
+    const nova = await escreverMensagem(
       negocio,
       diagnostico,
       canal,
       remetente,
       { perfil, observacao, dossie },
       correcao,
+      inicio + 45_000,
     );
-    if (!texto) break;
+    // Se a segunda tentativa falhar, a primeira continua valendo.
+    if (!nova) break;
+    texto = nova;
 
-    const local = checagemLocal(dossie, texto);
+    const local = checagemLocal(dossie, texto, remetente);
     const ia = await revisarComIa(dossie, texto);
     const falhas = [...local.falhas, ...(ia?.falhas ?? [])];
 

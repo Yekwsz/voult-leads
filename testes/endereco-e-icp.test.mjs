@@ -1,0 +1,74 @@
+// Endereço do site e perfil de cliente. Casos tirados do banco dele.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { classificarEnderecoSite } from "../.teste-build/endereco-site.js";
+import { avaliarIcp } from "../.teste-build/icp.js";
+
+const negocio = (nome, site = null, categoria = "dentist") => ({
+  placeId: nome,
+  nome,
+  endereco: "",
+  cidade: "Porto Alegre",
+  uf: "RS",
+  telefone: null,
+  telefoneOrigem: null,
+  site,
+  instagram: null,
+  email: null,
+  nota: null,
+  totalAvaliacoes: null,
+  categoria,
+});
+
+test("site gratuito do Google é reconhecido como desativado", () => {
+  const e = classificarEnderecoSite("https://venturini-advogados-associados.negocio.site/");
+  assert.equal(e.tipo, "google_desativado");
+  assert.equal(classificarEnderecoSite("https://cervejaria-duppabier.business.site/").tipo, "google_desativado");
+});
+
+test("subdomínio de construtor gratuito", () => {
+  assert.deepEqual(
+    [classificarEnderecoSite("https://moishele.wixsite.com/moishele").tipo, classificarEnderecoSite("https://moishele.wixsite.com/moishele").plataforma],
+    ["gratuito", "Wix"],
+  );
+  assert.equal(classificarEnderecoSite("https://costuraajus-grvufrgq.manus.space/").tipo, "gratuito");
+  assert.equal(classificarEnderecoSite("https://sites.google.com/view/minhaclinica").tipo, "gratuito");
+});
+
+test("página dentro de plataforma", () => {
+  assert.equal(classificarEnderecoSite("http://www.autocarro.com.br/daldao").tipo, "plataforma");
+  assert.equal(classificarEnderecoSite("https://www.ifood.com.br/delivery/porto-alegre-rs/x").plataforma, "iFood");
+});
+
+test("instituição pelo domínio", () => {
+  assert.equal(classificarEnderecoSite("http://progepe.ufpr.br/portal/progepe/caiss/casa3/").tipo, "institucional");
+  assert.equal(classificarEnderecoSite("https://www.oablondrina.org.br/").tipo, "institucional");
+  assert.equal(classificarEnderecoSite("https://www.saude.rs.gov.br").tipo, "institucional");
+});
+
+test("página de unidade no site da rede", () => {
+  assert.equal(classificarEnderecoSite("https://www.crossfit.com/gym/14409/crossfit-illustris").tipo, "franquia");
+  assert.equal(classificarEnderecoSite("https://www.pakua.com/school/pantanal/").tipo, "franquia");
+});
+
+test("site próprio continua próprio, com ou sem caminho", () => {
+  assert.equal(classificarEnderecoSite("https://bananaverde.eco.br/").tipo, "proprio");
+  assert.equal(classificarEnderecoSite("mercadobergamota.com").tipo, "proprio");
+  assert.equal(classificarEnderecoSite("https://www.josephynas.com/cardapio").tipo, "proprio");
+  assert.equal(classificarEnderecoSite("https://www.lisboacar.com.br/lisboa-car-center/").tipo, "proprio");
+});
+
+test("ICP descarta instituição pelo nome e pelo site", () => {
+  assert.ok(avaliarIcp(negocio("Ordem dos Advogados do Brasil/PR - Subseção Londrina")).descartar);
+  assert.ok(avaliarIcp(negocio("FAASC - Federação das Associações de Apicultores")).descartar);
+  assert.ok(avaliarIcp(negocio("Centro de Atenção à Saúde 3", "http://progepe.ufpr.br/x")).descartar);
+  assert.ok(avaliarIcp(negocio("Unidade Básica de Saúde Vila Nova")).descartar);
+  assert.ok(avaliarIcp(negocio("Ilustris Crossfit", "https://www.crossfit.com/gym/14409/crossfit-illustris")).descartar);
+});
+
+test("ICP não descarta negócio comum que usa 'centro' ou 'escola' no nome", () => {
+  assert.equal(avaliarIcp(negocio("Centro Automotivo Canoas", null, "car_repair")).descartar, null);
+  assert.equal(avaliarIcp(negocio("Escola de Surf Marco Polo", null, "water_sports")).descartar, null);
+  assert.equal(avaliarIcp(negocio("Hoftalon Hospital dos Olhos", "https://hoftalon.com.br/", "doctors")).descartar, null);
+  assert.equal(avaliarIcp(negocio("Banana Verde - Produtos Ecológicos", "https://bananaverde.eco.br/", "general")).descartar, null);
+});
