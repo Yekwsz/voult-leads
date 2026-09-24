@@ -87,3 +87,17 @@ test("marca de carro no nome: concessionária sai, serviço independente fica", 
   // Rede que não é de carro não muda com palavra de serviço.
   assert.equal(nomeDeRede("Subway Lavagem"), true);
 });
+
+test("o ramo que vai para o lead: traduzido, e pelo nome quando a categoria é genérica", async () => {
+  const { segmentoEmPortugues, ramoDoNegocio } = await import("../.teste-build/segmentos.js");
+  assert.equal(segmentoEmPortugues("water_sports"), "Esportes aquáticos");
+  assert.equal(segmentoEmPortugues("love_hotel"), "Motel");
+  assert.equal(segmentoEmPortugues("clothes;second_hand"), "Roupas");
+  assert.equal(segmentoEmPortugues("lavação_de_carro,_serviços_de_pintura,_serviços_gerais"), "Lavação de carro");
+  assert.equal(segmentoEmPortugues("prestação_de_serviços_em_ti"), "Prestação de serviços em TI");
+  // Categoria genérica: o ramo sai do nome, ou fica vazio.
+  assert.equal(ramoDoNegocio({ nome: "Humana Odontologia", categoria: "yes" }), "Odontologia");
+  assert.equal(ramoDoNegocio({ nome: "Guandalini, Campos Advogados", categoria: "company" }), "Advocacia");
+  assert.equal(ramoDoNegocio({ nome: "Marcelo A Neto", categoria: "company" }), "");
+  assert.equal(ramoDoNegocio({ nome: "Qualquer", categoria: "dentist" }), "Odontologia");
+});

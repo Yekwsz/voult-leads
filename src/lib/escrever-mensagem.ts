@@ -9,7 +9,7 @@ import {
 } from "./motivo";
 import { nomeCurto } from "./nome-curto";
 import { dorDoLead } from "./nichos";
-import { segmentoEmPortugues } from "./segmentos";
+import { ramoDoNegocio } from "./segmentos";
 import type { CanalId, Diagnostico, Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
@@ -249,7 +249,7 @@ export function fatosDoNegocio(
   remetente?: Remetente,
 ): string[] {
   const fatos: string[] = [];
-  const segmento = segmentoEmPortugues(negocio.categoria);
+  const segmento = ramoDoNegocio(negocio);
 
   // "Bem Bonita - Moda e Beleza" vira "Bem Bonita": é como as pessoas chamam
   // o lugar, e o hífen com espaços lê como travessão dentro da mensagem.

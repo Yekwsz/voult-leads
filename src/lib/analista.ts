@@ -16,7 +16,7 @@ import {
   siteNaoAbre,
 } from "./motivo";
 import { dorDoLead } from "./nichos";
-import { segmentoEmPortugues } from "./segmentos";
+import { ramoDoNegocio } from "./segmentos";
 import type { Diagnostico, Negocio } from "./tipos";
 import { classificarTelefone } from "./whatsapp";
 
@@ -858,7 +858,7 @@ export function montarDossie(
   return {
     versao: 2,
     empresa: negocio.nome,
-    nicho: segmentoEmPortugues(negocio.categoria) || "não identificado",
+    nicho: ramoDoNegocio(negocio) || "não identificado",
     cidade: negocio.cidade,
     uf: negocio.uf,
     site: negocio.site,

@@ -1,6 +1,6 @@
 import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
 import { MODELOS_PADRAO } from "./modelos-padrao";
-import { segmentoEmPortugues } from "./segmentos";
+import { ramoDoNegocio } from "./segmentos";
 import type { CanalId, Lead, ModeloMensagem } from "./tipos";
 
 function formatarSegundos(ms: number | null): string {
@@ -91,7 +91,7 @@ function preencher(
     //  "comércio local" é verdade em qualquer um desses casos e cabe em
     //  todos os modelos, que dizem "procurei {segmento} em {cidade}".
     segmento:
-      segmentoEmPortugues(lead.negocio.categoria).toLowerCase() ||
+      ramoDoNegocio(lead.negocio).toLowerCase() ||
       "comércio local",
     cidade: lead.negocio.cidade,
     motivo: MOTIVO_FRASE[motivo],
