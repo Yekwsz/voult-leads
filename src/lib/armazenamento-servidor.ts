@@ -1,3 +1,4 @@
+import { avaliarIcp } from "./icp";
 import {
   paraBusca,
   paraConfig,
@@ -110,11 +111,21 @@ export async function carregarPainel(
     }
   }
 
+  // ═══════════════════════════════════════════════════════════
+  //  O LEAD QUE ENTROU ANTES DOS FILTROS
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  A lista dele tem leads gravados antes do ICP existir: Farm, Farmácias
+  //  São João, Bodytech, a OAB de Londrina, um setor da UFPR. Nada é
+  //  apagado; o motivo vai junto e a tela esconde esses por padrão, com um
+  //  botão para mostrar. Calculado aqui, no servidor, para o classificador
+  //  não ir para o navegador.
   const montados = linhasLead
     .map((linha) =>
       paraLead(linha, diagnosticoPorNegocio.get(linha.negocio_id) ?? null),
     )
-    .filter((l): l is Lead => l !== null);
+    .filter((l): l is Lead => l !== null)
+    .map((l) => ({ ...l, foraDoPerfil: avaliarIcp(l.negocio).descartar }));
 
   const placeIdPorLead = new Map(
     linhasLead

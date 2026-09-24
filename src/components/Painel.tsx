@@ -147,6 +147,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   /// que é o comportamento que ele descreveu. O botão desliga quando quiser
   /// rever, e o histórico guarda tudo de qualquer jeito.
   const [escondeTratados, setEscondeTratados] = useState(true);
+  /// Os leads que o ICP de hoje descartaria (rede, instituição) ficam
+  /// escondidos por padrão. Ver `foraDoPerfil` em tipos.ts.
+  const [mostrarForaDoPerfil, setMostrarForaDoPerfil] = useState(false);
   /// Quantos leads vieram do navegador na primeira carga depois da troca.
   const [trazidos, setTrazidos] = useState(0);
 
@@ -702,6 +705,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     const procurado = filtroTexto.trim().toLowerCase();
 
     const filtrados = leads.filter((lead) => {
+      if (!mostrarForaDoPerfil && lead.foraDoPerfil) return false;
       if (filtroCanal !== "todos" && !lead.canais[filtroCanal]) return false;
       if (filtroCidade !== "todas" && lead.negocio.cidade !== filtroCidade) {
         return false;
@@ -767,13 +771,19 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     soSemSite,
     soParaRetornar,
     escondeTratados,
+    mostrarForaDoPerfil,
   ]);
 
   /// Quantos estão esperando retorno hoje. Fica no botão, porque um botão
   /// que diz "Para retornar (18)" é um pedido de trabalho; um que só diz
-  /// "Para retornar" é mais um filtro que ninguém clica.
+  /// "Para retornar" é mais um filtro que ninguém clica. Rede e instituição
+  /// não contam: retorno para quem nunca ia comprar é tempo jogado fora.
   const aguardandoRetorno = useMemo(
-    () => leads.filter((l) => precisaRetorno(l)).length,
+    () => leads.filter((l) => !l.foraDoPerfil && precisaRetorno(l)).length,
+    [leads],
+  );
+  const quantosForaDoPerfil = useMemo(
+    () => leads.filter((l) => l.foraDoPerfil).length,
     [leads],
   );
 
@@ -1081,6 +1091,19 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                 >
                   Esconder tratados
                 </button>
+                {quantosForaDoPerfil > 0 && (
+                  <button
+                    onClick={() => setMostrarForaDoPerfil((v) => !v)}
+                    className={`rounded-btn border px-3 py-1.5 text-sm transition ${
+                      mostrarForaDoPerfil
+                        ? "border-accent bg-accent/12"
+                        : "border-white/10 text-ink-3 hover:text-off"
+                    }`}
+                    title="Leads que entraram antes dos filtros e que hoje seriam descartados: rede, franquia, instituição. Nada foi apagado."
+                  >
+                    {mostrarForaDoPerfil ? "Esconder" : "Mostrar"} fora do perfil ({quantosForaDoPerfil})
+                  </button>
+                )}
                 {leads.length > 0 && (
                   <button
                     onClick={() => baixarCSV(visiveis)}

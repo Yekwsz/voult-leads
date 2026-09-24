@@ -154,6 +154,10 @@ export type Lead = {
   diagnostico: Diagnostico | null;
   canais: CanaisDoLead;
   anotacao: string;
+  /// Motivo pelo qual o ICP de hoje descartaria este lead (rede,
+  /// instituição). Calculado na leitura, no servidor: os leads gravados
+  /// antes dos filtros continuam no banco, e a tela os esconde por padrão.
+  foraDoPerfil?: string | null;
 };
 
 export type RegistroHistorico = {
