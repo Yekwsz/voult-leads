@@ -141,3 +141,21 @@ test("retorno de quem tinha o aviso de segurança no site", () => {
   });
   assert.match(texto, /o aviso de segurança que aparece ao abrir o site de vocês/);
 });
+
+test("ordem da lista: o endereço do site já pesa antes do diagnóstico", async () => {
+  const { pontuar } = await import("../.teste-build/canais.js");
+  const comSite = (site, diagnostico = null) => ({
+    negocio: { placeId: site, nome: "Teste", site, categoria: "dentist", telefoneOrigem: "mapa" },
+    canais: { whatsapp: { numero: "5551991234567", status: "nao_contatado" } },
+    diagnostico,
+  });
+  const proprio = pontuar(comSite("https://clinicateste.com.br"));
+  assert.ok(pontuar(comSite("https://clinicateste.negocio.site/")) > proprio, "Google desativado sobe");
+  assert.ok(pontuar(comSite("https://clinicateste.wixsite.com/site")) > proprio, "site gratuito sobe");
+  // Site do Google já medido como fora do ar não conta duas vezes.
+  const medido = { alcancavel: false, erro: "HTTP 404", tempoCarregamentoMs: 300 };
+  assert.equal(
+    pontuar(comSite("https://clinicateste.negocio.site/", medido)),
+    pontuar(comSite("https://clinicateste.com.br", medido)),
+  );
+});

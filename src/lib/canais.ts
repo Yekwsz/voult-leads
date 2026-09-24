@@ -6,6 +6,7 @@ import type {
   Lead,
   Negocio,
 } from "./tipos";
+import { classificarEnderecoSite } from "./endereco-site";
 import { certificadoInvalido, siteNaoAbre } from "./motivo";
 import { classificarTelefone, normalizarTelefone } from "./whatsapp";
 
@@ -160,12 +161,30 @@ export function pontuar(lead: Lead): number {
   //    não adapta        medido, e dá para mandar print
   //    não tem site      deduzido da ausência do dado
   const d = lead.diagnostico;
+  const siteMorto = Boolean(
+    d && lead.negocio.site && (siteNaoAbre(d) || certificadoInvalido(d)),
+  );
   if (d && lead.negocio.site) {
-    if (siteNaoAbre(d) || certificadoInvalido(d)) pontos += 6;
+    if (siteMorto) pontos += 6;
     // Leitura barrada por proteção contra robô não prova nada: sem ponto.
     else if (!d.alcancavel) pontos += 0;
     else if ((d.tempoCarregamentoMs ?? 0) > 5000) pontos += 5;
     else if (d.temViewport === false) pontos += 4;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  O ENDEREÇO DO SITE JÁ DIZ ALGUMA COISA, SEM ABRIR NADA
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  O site gratuito do Google foi desativado em 2024: é site morto com
+  //  certeza, mesmo antes do diagnóstico rodar. Site gratuito (Wix, Google
+  //  Sites) ou página dentro de plataforma (iFood, Doctoralia) é argumento
+  //  concreto e que o dono confere na hora: "um endereço com o nome de
+  //  vocês". Ver `endereco-site.ts`.
+  const endereco = classificarEnderecoSite(lead.negocio.site);
+  if (endereco?.tipo === "google_desativado" && !siteMorto) pontos += 6;
+  else if (endereco?.tipo === "gratuito" || endereco?.tipo === "plataforma") {
+    pontos += 3;
   }
 
   // ═══════════════════════════════════════════════════════════
