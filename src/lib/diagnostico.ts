@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { extrairEmail } from "./email";
 import { extrairTelefoneComOrigem } from "./whatsapp";
 import { extrairInstagram } from "./instagram";
+import { ERRO_DOMINIO, LENTO_MS } from "./motivo";
 import type { Diagnostico, OrigemTelefone } from "./tipos";
 
 const TIMEOUT_MS = 12_000;
@@ -38,6 +39,29 @@ function ehEnderecoPrivado(ip: string): boolean {
   );
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  O DOMÍNIO QUE NÃO EXISTE MAIS
+/// ══════════════════════════════════════════════════════════════
+///
+///  Varrendo os sites da base dele em 24/09/2026, uns 40 apareciam como
+///  "fora do ar", e a maioria nem era servidor caído: o DOMÍNIO não existia
+///  mais no DNS (donloretopizzaria.com.br, kamikazebikes.com.br,
+///  humanapoa.com.br). É o registro que venceu e ninguém renovou.
+///
+///  Separar esse caso do "não respondeu" importa para a mensagem: é o que
+///  o dono vê se abrir o próprio link ("o servidor não foi encontrado"),
+///  qualquer pessoa confere, e ele quase nunca sabe.
+///
+///  O ENOTFOUND do Node junta dois casos: o nome não existe, e o nome
+///  existe mas não aponta para servidor nenhum. Para quem abre o link é
+///  a mesma tela de erro, então o texto que sai daqui descreve essa tela,
+///  e nunca afirma o motivo.
+export class DominioInexistente extends Error {
+  constructor() {
+    super(ERRO_DOMINIO);
+  }
+}
+
 async function hostEhPublico(hostname: string): Promise<boolean> {
   try {
     const enderecos = await lookup(hostname, { all: true });
@@ -45,7 +69,12 @@ async function hostEhPublico(hostname: string): Promise<boolean> {
       enderecos.length > 0 &&
       enderecos.every((e) => !ehEnderecoPrivado(e.address))
     );
-  } catch {
+  } catch (e) {
+    // ENOTFOUND é a resposta definitiva do DNS: o nome não existe. Falha
+    // temporária de DNS (EAI_AGAIN) continua sendo só "não respondeu".
+    if ((e as NodeJS.ErrnoException)?.code === "ENOTFOUND") {
+      throw new DominioInexistente();
+    }
     return false;
   }
 }
@@ -171,7 +200,72 @@ export type ResultadoDiagnostico = {
   telefoneOrigem: OrigemTelefone | null;
 };
 
+/// ══════════════════════════════════════════════════════════════
+///  COM WWW E SEM WWW
+/// ══════════════════════════════════════════════════════════════
+///
+///  O endereço do site vem de quem preencheu o mapa, e o "www." às vezes
+///  sobra ou falta. Se só uma das duas formas existe, o site de verdade
+///  está de pé, e dizer ao dono que "o endereço não é encontrado" é a
+///  resposta "tá mal informado" de novo. Então, antes de concluir que o
+///  domínio não existe, a outra forma também é testada.
+export function enderecoAlternativo(site: string): string | null {
+  const url = normalizarUrl(site);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase();
+  // Endereço IP não tem forma com e sem www.
+  if (host.includes(":") || /^[\d.]+$/.test(host)) return null;
+  const outro = host.startsWith("www.") ? host.slice(4) : `www.${host}`;
+  if (!outro.includes(".")) return null;
+  url.hostname = outro;
+  return url.href;
+}
+
 export async function diagnosticarSite(
+  placeId: string,
+  site: string,
+): Promise<ResultadoDiagnostico> {
+  const primeiro = await diagnosticarEndereco(placeId, site);
+  if (primeiro.diagnostico.erro !== ERRO_DOMINIO) return primeiro;
+
+  const alternativo = enderecoAlternativo(site);
+  if (!alternativo) return primeiro;
+  const segundo = await diagnosticarEndereco(placeId, alternativo);
+  // A outra forma existe: o domínio está vivo, e o que vale é o que ela
+  // mostrou, mesmo que seja erro de servidor.
+  return segundo.diagnostico.erro === ERRO_DOMINIO ? primeiro : segundo;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  UMA MEDIÇÃO SÓ NÃO PROVA LENTIDÃO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Em 24/09/2026 o Instituto Zétola deu 3.068 ms numa leitura e 1.317 ms
+///  na seguinte, no mesmo minuto. A primeira visita pega o servidor frio,
+///  a hospedagem compartilhada ocupada, a conexão que tropeçou. E quem
+///  recebe "o site de vocês demora para abrir" vai abrir o próprio site
+///  para conferir, já com o servidor quente.
+///
+///  Por isso a lentidão só fica registrada quando se repete: se a primeira
+///  leitura passa do limite, o site é lido de novo e vale o MENOR dos dois
+///  tempos. Site rápido não paga nada a mais; site lento de verdade
+///  continua lento na segunda.
+async function medirDeNovo(url: URL, sinal: AbortSignal): Promise<number | null> {
+  const inicio = Date.now();
+  try {
+    const { resposta } = await buscarSeguindoRedirects(url, sinal);
+    if (!resposta.ok) {
+      await resposta.body?.cancel().catch(() => {});
+      return null;
+    }
+    await lerLimitado(resposta);
+    return Date.now() - inicio;
+  } catch {
+    return null;
+  }
+}
+
+async function diagnosticarEndereco(
   placeId: string,
   site: string,
 ): Promise<ResultadoDiagnostico> {
@@ -207,7 +301,11 @@ export async function diagnosticarSite(
       controller.signal,
     );
     const html = await lerLimitado(resposta);
-    const tempo = Date.now() - inicio;
+    let tempo = Date.now() - inicio;
+    if (resposta.ok && tempo > LENTO_MS) {
+      const outra = await medirDeNovo(url, controller.signal);
+      if (outra !== null) tempo = Math.min(tempo, outra);
+    }
 
     return {
       diagnostico: {
@@ -233,7 +331,9 @@ export async function diagnosticarSite(
     };
   } catch (e) {
     let motivo = "Não respondeu";
-    if (e instanceof Error) {
+    if (e instanceof DominioInexistente) {
+      motivo = e.message;
+    } else if (e instanceof Error) {
       if (e.name === "AbortError") motivo = "Tempo esgotado";
       else if (
         e.message.includes("público") ||
@@ -295,6 +395,10 @@ export type PerfilSite = {
   ofertas: string[];
   /// O caminho de onde as ofertas foram lidas ("/servicos").
   paginaOfertas: string | null;
+  /// Quanto a página inicial levou para chegar NESTA leitura. É a segunda
+  /// medição do tempo: uma medição só varia demais para virar afirmação
+  /// (o mesmo site deu 3,1 s e 1,3 s em duas leituras seguidas).
+  tempoMs?: number | null;
 };
 
 /// ══════════════════════════════════════════════════════════════
@@ -617,26 +721,37 @@ async function lerOfertas(
 ///  Uma tentativa de 8s perde o site inteiro por causa de um soluço.
 ///  Duas de 5s perdem no máximo o soluço.
 export async function perfilDoSite(site: string): Promise<PerfilSite | null> {
+  let endereco = site;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
-    const achado = await lerPerfilUmaVez(site, 5_000);
+    const achado = await lerPerfilUmaVez(endereco, 5_000);
+    if (achado === "sem_dominio") {
+      // Repetir um nome que não existe não adianta; a forma com ou sem
+      // "www." pode existir (ver `enderecoAlternativo`).
+      const alternativo = enderecoAlternativo(site);
+      if (!alternativo || endereco === alternativo) return null;
+      endereco = alternativo;
+      continue;
+    }
     if (achado !== undefined) return achado;
   }
   return null;
 }
 
 /// Devolve o perfil, `null` quando o site respondeu mas não tem o que ler
-/// (não adianta tentar de novo), ou `undefined` quando a conexão falhou e
-/// vale uma segunda tentativa.
+/// (não adianta tentar de novo), `"sem_dominio"` quando o endereço não
+/// existe, ou `undefined` quando a conexão falhou e vale uma segunda
+/// tentativa.
 async function lerPerfilUmaVez(
   site: string,
   limiteMs: number,
-): Promise<PerfilSite | null | undefined> {
+): Promise<PerfilSite | null | undefined | "sem_dominio"> {
   const url = normalizarUrl(site);
   if (!url) return null;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limiteMs);
 
+  const inicio = Date.now();
   try {
     const { resposta, urlFinal } = await buscarSeguindoRedirects(
       url,
@@ -646,6 +761,7 @@ async function lerPerfilUmaVez(
 
     const bruto = await lerLimitado(resposta);
     if (!bruto) return null;
+    const tempoMs = Date.now() - inicio;
 
     // Script, estilo e comentário carregam texto que não é conteúdo.
     const html = semCodigo(bruto);
@@ -694,6 +810,7 @@ async function lerPerfilUmaVez(
       sinais,
       ofertas,
       paginaOfertas: pagina,
+      tempoMs,
     };
 
     // Página sem nada legível (site feito só de imagem, ou que carrega tudo
@@ -706,7 +823,8 @@ async function lerPerfilUmaVez(
       trechos.length > 0 ||
       sinais.emConstrucao;
     return temAlgo ? perfil : null;
-  } catch {
+  } catch (e) {
+    if (e instanceof DominioInexistente) return "sem_dominio";
     // Conexão que caiu, DNS que não respondeu, tempo esgotado: pode ser
     // um soluço, então vale tentar de novo.
     return undefined;

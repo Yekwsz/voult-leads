@@ -114,3 +114,17 @@ test("próximo retorno: 1, depois 2, depois nenhum", () => {
   assert.equal(proximoRetorno({ status: "nao_contatado", contatadoEm: null }), null);
   assert.equal(proximoRetorno(undefined), null);
 });
+
+test("retorno de quem tinha o endereço do site sem abrir", () => {
+  const texto = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: "Pizzaria Teste",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "site_com_problema",
+    tituloOportunidade: "Endereço do site não encontrado",
+    agora: new Date("2026-09-24T12:00:00-03:00"),
+  });
+  assert.match(texto, /o endereço do site de vocês, que não está abrindo/);
+  assert.doesNotMatch(texto, /[—–]/, "sem travessão");
+});

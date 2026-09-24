@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { selecionar } from "../.teste-build/qualidade.js";
-import { decodificarHtml, lerSinais } from "../.teste-build/diagnostico.js";
+import { decodificarHtml, enderecoAlternativo, lerSinais } from "../.teste-build/diagnostico.js";
 
 test("página em ISO-8859-1 é lida com acento certo", () => {
   const bytes = Buffer.from('<meta charset="iso-8859-1"><title>Clínica Odontológica</title>', "latin1");
@@ -107,4 +107,13 @@ test("toque para ligar e WhatsApp, e texto suficiente para afirmar ausência", (
 
   const vazio = pagina(`<div id="root"></div>`);
   assert.equal(lerSinais(vazio, vazio, "App", null).textoSuficiente, false);
+});
+
+test("com e sem www: a outra forma do endereço", () => {
+  assert.equal(enderecoAlternativo("https://www.pizzaria.com.br/"), "https://pizzaria.com.br/");
+  assert.equal(enderecoAlternativo("pizzaria.com.br"), "https://www.pizzaria.com.br/");
+  assert.equal(enderecoAlternativo("http://pizzaria.com.br/contato"), "http://www.pizzaria.com.br/contato");
+  assert.equal(enderecoAlternativo("http://192.168.0.1"), null);
+  assert.equal(enderecoAlternativo("www.com"), null);
+  assert.equal(enderecoAlternativo("não é endereço"), null);
 });

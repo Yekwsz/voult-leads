@@ -6,7 +6,12 @@ import {
   type TipoEnderecoSite,
 } from "./endereco-site";
 import { avaliarIcp } from "./icp";
-import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
+import {
+  LENTO_MS,
+  MOTIVO_FRASE,
+  detectarMotivo,
+  dominioNaoEncontrado,
+} from "./motivo";
 import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
 import type { Diagnostico, Negocio } from "./tipos";
@@ -212,12 +217,19 @@ function montarEvidencias(
   }
 
   if (negocio.site && diagnostico) {
-    if (!diagnostico.alcancavel) {
+    if (dominioNaoEncontrado(diagnostico)) {
+      // É a tela que o dono vê se abrir o próprio link, no Chrome e no
+      // Safari: "o servidor não foi encontrado".
+      ev.push({
+        fato: `Ao abrir o endereço do site${endereco ? ` (${endereco.host})` : ""}, o navegador avisa que o servidor não foi encontrado`,
+        fonte: "medicao",
+      });
+    } else if (!diagnostico.alcancavel) {
       ev.push({ fato: "O site não abriu quando foi testado", fonte: "medicao" });
     } else {
       if (
         diagnostico.tempoCarregamentoMs !== null &&
-        diagnostico.tempoCarregamentoMs > 3000
+        diagnostico.tempoCarregamentoMs > LENTO_MS
       ) {
         ev.push({
           fato: `O site levou ${segundos(diagnostico.tempoCarregamentoMs)} segundos para carregar`,
@@ -432,7 +444,29 @@ function escolherOportunidade(
     }
 
     // ── O que foi medido ──
-    if (diagnostico && !diagnostico.alcancavel && endereco?.tipo !== "google_desativado") {
+    if (dominioNaoEncontrado(diagnostico) && endereco?.tipo !== "google_desativado") {
+      // Mais forte que "fora do ar": não é o servidor que caiu numa hora
+      // ruim, é o endereço que não leva a lugar nenhum, e continua assim
+      // até alguém fazer alguma coisa. O motivo não é afirmado: registro
+      // vencido é o mais comum, mas não é o único.
+      candidatas.push({
+        id: "site_com_problema",
+        titulo: "Endereço do site não encontrado",
+        solucao:
+          "Recuperar o endereço do site, ou registrar um novo, e colocar o site de volta no ar",
+        porque: `Ao abrir ${endereco?.host ?? "o endereço do site"}, o navegador avisa que o servidor não foi encontrado: o endereço não leva a site nenhum.`,
+        argumento: variante(
+          [
+            "Quem recebe o link ou toca em \"site\" para conhecer vocês encontra uma tela de erro, e não o trabalho de vocês.",
+            "Muitas vezes é só o registro do endereço ou a hospedagem que deixou de ser renovada, e isso tem solução.",
+          ],
+          semente,
+        ),
+        entrada:
+          "Comece avisando, com gentileza, que você tentou abrir o site e o navegador disse que o servidor não foi encontrado. Não afirme o motivo; no máximo diga que isso costuma acontecer quando o registro do endereço ou a hospedagem não é renovada.",
+        cta: "Se quiser, posso ver o que aconteceu com o endereço e te dizer como resolver, sem compromisso.",
+      });
+    } else if (diagnostico && !diagnostico.alcancavel && endereco?.tipo !== "google_desativado") {
       candidatas.push({
         id: "site_com_problema",
         titulo: "Site fora do ar",
@@ -619,11 +653,30 @@ function escolherOportunidade(
   };
 }
 
+/// A leitura do site para o dossiê é uma segunda medição do tempo, feita
+/// agora, e o diagnóstico pode ter até 30 dias. Vale o menor dos dois: o
+/// dono vai conferir abrindo o site, e é contra o melhor tempo dele que a
+/// frase "o site demora para abrir" precisa se sustentar.
+export function comTempoConfirmado(
+  diagnostico: Diagnostico | null,
+  perfil: PerfilSite | null | undefined,
+): Diagnostico | null {
+  const agora = perfil?.tempoMs;
+  if (!diagnostico || diagnostico.tempoCarregamentoMs === null || agora == null) {
+    return diagnostico;
+  }
+  return {
+    ...diagnostico,
+    tempoCarregamentoMs: Math.min(diagnostico.tempoCarregamentoMs, agora),
+  };
+}
+
 export function montarDossie(
   negocio: Negocio,
-  diagnostico: Diagnostico | null,
+  diagnosticoGuardado: Diagnostico | null,
   extras: ExtrasDoDossie = {},
 ): Dossie {
+  const diagnostico = comTempoConfirmado(diagnosticoGuardado, extras.perfil);
   const endereco = classificarEnderecoSite(negocio.site);
   const evidencias = montarEvidencias(negocio, diagnostico, extras, endereco);
   const { principal, secundarias } = escolherOportunidade(
@@ -693,7 +746,8 @@ export function montarDossie(
     contato,
     urgencia:
       principal.titulo === "Site fora do ar" ||
-      principal.titulo === "Site do Google que saiu do ar"
+      principal.titulo === "Site do Google que saiu do ar" ||
+      principal.titulo === "Endereço do site não encontrado"
         ? 3
         : 1,
   };

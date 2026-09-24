@@ -3,7 +3,7 @@
 // que não pôde ser lido).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { montarDossie } from "../.teste-build/analista.js";
+import { comTempoConfirmado, montarDossie } from "../.teste-build/analista.js";
 
 const negocio = (extra = {}) => ({
   placeId: "x",
@@ -140,4 +140,51 @@ test("o argumento é estável para o mesmo negócio e varia entre negócios", ()
     nomes.map((nome) => montarDossie(negocio({ site: null, nome }), null, {}).oportunidade.argumento),
   );
   assert.ok(variantes.size >= 2, "negócios diferentes deveriam receber argumentos diferentes");
+});
+
+test("endereço que não existe: oportunidade própria, sem afirmar o motivo", () => {
+  const d = montarDossie(
+    negocio({ site: "https://www.pizzariateste.com.br" }),
+    diagOk({ alcancavel: false, tempoCarregamentoMs: 40, erro: "Domínio não encontrado" }),
+  );
+  assert.equal(d.oportunidade.titulo, "Endereço do site não encontrado");
+  assert.equal(d.oportunidade.id, "site_com_problema");
+  assert.equal(d.criterios.urgencia, 3);
+  assert.equal(d.presencaSite, "nao_abre");
+  const fato = d.evidencias.find((e) => e.fonte === "medicao")?.fato ?? "";
+  assert.match(fato, /pizzariateste\.com\.br/);
+  assert.match(fato, /servidor não foi encontrado/);
+  // "Vencido" é o motivo mais comum, não o único: não vira afirmação.
+  assert.doesNotMatch(d.oportunidade.porque, /venc/i);
+});
+
+test("site que só não respondeu continua sendo fora do ar", () => {
+  const d = montarDossie(
+    negocio(),
+    diagOk({ alcancavel: false, tempoCarregamentoMs: 12000, erro: "Tempo esgotado" }),
+  );
+  assert.equal(d.oportunidade.titulo, "Site fora do ar");
+});
+
+test("lentidão só vira argumento quando a leitura de agora confirma", () => {
+  // Guardado 3,4 s, mas a leitura do dossiê levou 1,3 s: não é lento.
+  const rapido = montarDossie(negocio(), diagOk({ tempoCarregamentoMs: 3400 }), {
+    perfil: perfil({ tempoMs: 1300 }),
+  });
+  assert.notEqual(rapido.oportunidade.titulo, "Site que trava a experiência de quem chega");
+  assert.ok(!rapido.evidencias.some((e) => /segundos para carregar/.test(e.fato)));
+
+  // As duas leituras lentas: é lento, e o número dito é o menor.
+  const lento = montarDossie(negocio(), diagOk({ tempoCarregamentoMs: 5200 }), {
+    perfil: perfil({ tempoMs: 4100 }),
+  });
+  assert.equal(lento.oportunidade.titulo, "Site que trava a experiência de quem chega");
+  assert.ok(lento.evidencias.some((e) => /4,1 segundos/.test(e.fato)));
+});
+
+test("tempo confirmado: o menor dos dois, e nada muda sem a segunda leitura", () => {
+  const guardado = diagOk({ tempoCarregamentoMs: 3400 });
+  assert.equal(comTempoConfirmado(guardado, perfil({ tempoMs: 1300 })).tempoCarregamentoMs, 1300);
+  assert.equal(comTempoConfirmado(guardado, null).tempoCarregamentoMs, 3400);
+  assert.equal(comTempoConfirmado(null, perfil({ tempoMs: 1300 })), null);
 });

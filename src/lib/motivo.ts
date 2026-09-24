@@ -43,7 +43,25 @@ export const MOTIVO_FRASE: Record<Motivo, string> = {
   sem_problema_claro: "dá pra melhorar a presença de vocês no Google",
 };
 
-const LENTO_MS = 3000;
+/// Acima disso o site conta como lento. A medição sai de São Paulo (a
+/// função roda em gru1), perto do que vive um cliente daqui, e só vale
+/// depois de repetida: ver "UMA MEDIÇÃO SÓ NÃO PROVA LENTIDÃO" em
+/// `diagnostico.ts`.
+export const LENTO_MS = 3000;
+
+/// O erro que `diagnosticarSite` grava quando o endereço do site não existe
+/// no DNS. Mora aqui, e não em `diagnostico.ts`, porque aquele arquivo usa
+/// `node:dns`, e o analista, que precisa desta constante, vai para o
+/// navegador junto com a tela.
+export const ERRO_DOMINIO = "Domínio não encontrado";
+
+export function dominioNaoEncontrado(
+  diagnostico: Diagnostico | null | undefined,
+): boolean {
+  return Boolean(
+    diagnostico && !diagnostico.alcancavel && diagnostico.erro === ERRO_DOMINIO,
+  );
+}
 
 /// Ordem de prioridade: o problema mais fácil de provar e mais fácil de vender vem primeiro.
 export function detectarMotivo(

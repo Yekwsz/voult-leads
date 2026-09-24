@@ -1,6 +1,6 @@
 import type { Dossie } from "./analista";
 import type { PerfilSite } from "./diagnostico";
-import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
+import { MOTIVO_FRASE, detectarMotivo, dominioNaoEncontrado } from "./motivo";
 import { nomeCurto } from "./nome-curto";
 import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
@@ -342,7 +342,11 @@ export function fatosDoNegocio(
     // Repetir aqui o que o diagnóstico mediu fazia a IA juntar dois
     // assuntos ("endereço gratuito E sem WhatsApp").
     if (diagnostico && !extras.dossie) {
-      if (!diagnostico.alcancavel) {
+      if (dominioNaoEncontrado(diagnostico)) {
+        fatos.push(
+          "Medido: ao abrir o endereço do site, o navegador avisa que o servidor não foi encontrado. Não afirme o motivo.",
+        );
+      } else if (!diagnostico.alcancavel) {
         fatos.push("Medido: o site não abriu quando foi testado.");
       } else if (diagnostico.tempoCarregamentoMs !== null) {
         const s = (diagnostico.tempoCarregamentoMs / 1000)

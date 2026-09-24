@@ -57,7 +57,12 @@ function assunto(
               primeiro: "o site de vocês, que não estava abrindo",
               ultimo: "resolver o site",
             }
-          : { primeiro: "o site de vocês", ultimo: "melhorar o site" };
+          : titulo === "Endereço do site não encontrado"
+            ? {
+                primeiro: "o endereço do site de vocês, que não está abrindo",
+                ultimo: "colocar o site de volta no ar",
+              }
+            : { primeiro: "o site de vocês", ultimo: "melhorar o site" };
     case "site_parado":
       return {
         primeiro: "a atualização do site de vocês",
