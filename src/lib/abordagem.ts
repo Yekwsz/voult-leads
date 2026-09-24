@@ -122,6 +122,18 @@ const FRASES_GASTAS: readonly [RegExp, string][] = [
 /// Sigla que o dono do negócio não usa.
 const JARGAO = /\bSEO\b|\botimiza[cç][aã]o\b|\bconvers[aã]o\b/i;
 
+/// "Confiar na autoridade que vocês oferecem": saiu na mensagem da
+/// Iniciativa Bitcoin em 24/09/2026. É vocabulário de curso de marketing,
+/// e o dono de uma consultoria lê como texto de robô.
+const AUTORIDADE =
+  /confiar na autoridade|autoridade que voc[eê]s|(passar|transmitir|gerar|construir) autoridade|autoridade (no|de) mercado/i;
+
+/// "Se o site ficar fora do ar": a mesma mensagem tratava como hipótese o
+/// que já estava acontecendo. Com o site fora do ar de verdade, soa como
+/// modelo pronto que não olhou o caso.
+const HIPOTESE_DO_QUE_JA_ACONTECE =
+  /\bse o (site|link|endere[cç]o)\b[^.!?]{0,40}\b(ficar|estiver|continuar|sair do ar|cair)\b/i;
+
 /// Frase do site copiada entre aspas. O limite começou em 50 caracteres e
 /// deixou passar "Descubra outras possibilidades de imóveis" (41), título
 /// de seção copiado igual. Uns 25 caracteres já é frase inteira; "Home" e
@@ -150,6 +162,16 @@ export function checagemLocal(
     );
   } else if (gastas.length === 1) {
     avisos.push(`usa uma expressão gasta: ${gastas[0]}`);
+  }
+  if (AUTORIDADE.test(texto)) {
+    falhas.push(
+      "fala em 'autoridade', jargão de marketing; diga o que acontece de concreto com o cliente deles",
+    );
+  }
+  if (dossie.presencaSite === "nao_abre" && HIPOTESE_DO_QUE_JA_ACONTECE.test(texto)) {
+    falhas.push(
+      "trata o site fora do ar como hipótese ('se o site ficar...'), mas ele já está fora do ar; diga o que acontece hoje com quem clica no link",
+    );
   }
   if (JARGAO.test(texto)) {
     falhas.push(

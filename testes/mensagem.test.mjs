@@ -130,3 +130,20 @@ test("linha do portfólio: WhatsApp e e-mail da VOULT, nunca Instagram nem outra
   const jaTem = `${t}\n\nwww.voult.net.br`;
   assert.equal(comPortfolio(jaTem, "whatsapp", "VOULT"), jaTem);
 });
+
+test("revisão local reprova 'autoridade' e o site fora do ar tratado como hipótese", () => {
+  // A mensagem real da Iniciativa Bitcoin, 24/09/2026.
+  const real =
+    "Boa tarde!\n\nSou o Pietro, responsável pela VOULT, uma empresa de tecnologia de Canoas, no Rio Grande do Sul.\n\nEstava pesquisando consultorias de criptomoedas em Londrina e encontrei a Clínica Teste; ao tentar acessar o site de vocês, ele não abriu.\n\nSe o site ficar fora do ar, quem tenta conhecer o trabalho desiste antes de chegar até a consultoria, o que pode impedir clientes de confiar na autoridade que vocês oferecem.\n\nSe quiser, posso verificar o que aconteceu e te dizer, sem compromisso.";
+  const foraDoAr = montarDossie(negocio(), { placeId: "x", alcancavel: false, tempoCarregamentoMs: 8000, temViewport: null, temWhatsapp: null, temTitle: null, temMetaDescription: null, temHttps: null, erro: "Tempo esgotado", rodadoEm: "" }, {});
+  const falhas = checagemLocal(foraDoAr, real, REMETENTE).falhas;
+  assert.ok(falhas.some((f) => f.includes("autoridade")));
+  assert.ok(falhas.some((f) => f.includes("hipótese")));
+  // O conserto sugerido passa nas duas regras.
+  const consertado = real.replace(
+    "Se o site ficar fora do ar, quem tenta conhecer o trabalho desiste antes de chegar até a consultoria, o que pode impedir clientes de confiar na autoridade que vocês oferecem.",
+    "Hoje, quem clica no link para conhecer a consultoria encontra uma página que não abre.",
+  );
+  const depois = checagemLocal(foraDoAr, consertado, REMETENTE).falhas;
+  assert.ok(!depois.some((f) => f.includes("autoridade") || f.includes("hipótese")));
+});
