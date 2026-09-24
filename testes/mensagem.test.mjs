@@ -9,7 +9,7 @@ import {
   ondeFicaARemetente,
   pontuar,
 } from "../.teste-build/escrever-mensagem.js";
-import { checagemLocal } from "../.teste-build/abordagem.js";
+import { checagemLocal, comPortfolio } from "../.teste-build/abordagem.js";
 import { montarDossie } from "../.teste-build/analista.js";
 
 const REMETENTE = { nome: "Pietro", empresa: "VOULT" };
@@ -119,4 +119,14 @@ test("mensagem limpa e específica passa sem falhas", () => {
     "Boa tarde! Tudo certo?\n\nSou o Pietro, responsável pela VOULT, uma empresa de tecnologia aqui da região.\n\nEstava pesquisando dentistas em Porto Alegre e encontrei a Clínica Teste. Vi que vocês fazem implantes e clareamento.\n\nSe fizer sentido, posso te mostrar uma ideia de como eu imagino o site de vocês, sem compromisso.";
   const r = checagemLocal(dossie, texto, REMETENTE);
   assert.deepEqual(r.falhas, []);
+});
+
+test("linha do portfólio: WhatsApp e e-mail da VOULT, nunca Instagram nem outra empresa", () => {
+  const t = "Boa tarde!\n\nSou o Pietro, responsável pela VOULT.\n\nPosso te mostrar?";
+  assert.match(comPortfolio(t, "whatsapp", "VOULT"), /\n\nCaso queira ver outros trabalhos, meu portfólio está em www\.voult\.net\.br$/);
+  assert.match(comPortfolio(t, "email", "voult"), /www\.voult\.net\.br$/);
+  assert.equal(comPortfolio(t, "instagram", "VOULT"), t);
+  assert.equal(comPortfolio(t, "whatsapp", "Outra Agência"), t);
+  const jaTem = `${t}\n\nwww.voult.net.br`;
+  assert.equal(comPortfolio(jaTem, "whatsapp", "VOULT"), jaTem);
 });

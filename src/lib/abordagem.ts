@@ -67,6 +67,28 @@ export type Abordagem = {
 /// rota tem 60 segundos, e a escrita e a revisão precisam da maior parte.
 const RECONFERIR_MS = 8_000;
 
+/// ══════════════════════════════════════════════════════════════
+///  A LINHA DO PORTFÓLIO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Formato que ele aprovou em 25/08/2026: a mensagem de WhatsApp e de
+///  e-mail fecha com o site da VOULT, que reúne todos os trabalhos. No
+///  Instagram não: link em direct frio de conta nova é tratado como spam.
+///  Só para a VOULT, porque o programa não conhece o site de outra empresa.
+const PORTFOLIO_VOULT =
+  "Caso queira ver outros trabalhos, meu portfólio está em www.voult.net.br";
+
+export function comPortfolio(
+  texto: string,
+  canal: CanalId,
+  empresa: string,
+): string {
+  if (canal === "instagram") return texto;
+  if (empresa.trim().toUpperCase() !== "VOULT") return texto;
+  if (/voult\.net\.br/i.test(texto)) return texto;
+  return `${texto.trimEnd()}\n\n${PORTFOLIO_VOULT}`;
+}
+
 const PROIBIDAS =
   /\b(prezado|prezada|alavancar|impulsionar|presen[cç]a digital robusta|como posso ajudar|espero que esteja bem|gostaria de me apresentar|solu[cç][aã]o inovadora|potencializar)\b/i;
 
@@ -387,5 +409,7 @@ export async function gerarAbordagem(
     correcao = falhas.join("; ");
   }
 
-  return { dossie, texto, revisao, perfil, diagnosticoNovo };
+  // Depois da revisão: a linha é fixa, e a revisão não tem o que julgar nela.
+  const final = texto ? comPortfolio(texto, canal, remetente.empresa) : null;
+  return { dossie, texto: final, revisao, perfil, diagnosticoNovo };
 }

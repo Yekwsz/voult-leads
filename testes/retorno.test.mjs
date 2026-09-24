@@ -1,7 +1,7 @@
 // O retorno para quem não respondeu, e a fila que decide quem recebe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assuntoSemDossie, mensagemDeRetorno } from "../.teste-build/retorno.js";
+import { assuntoSemDossie, mensagemDeRetorno, situacaoDoSite } from "../.teste-build/retorno.js";
 import { diasDesdeContato, precisaRetorno, proximoRetorno } from "../.teste-build/canais.js";
 
 const DIA = 86_400_000;
@@ -177,4 +177,28 @@ test("retorno sem dossiê: o assunto sai do diagnóstico, e só quando é seguro
     agora: new Date("2026-09-24T12:00:00-03:00"),
   });
   assert.match(texto, /o site de vocês, que não estava abrindo/);
+});
+
+test("retorno com o site conferido agora: o fato novo entra, e só o que foi visto hoje", () => {
+  const base = { numero: 1, nomeNegocio: "Clínica Santto Sorriso Odontológica", remetente: "Pietro", empresa: "VOULT", oportunidade: "site_com_problema", tituloOportunidade: "Site fora do ar", agora: new Date("2026-09-24T12:00:00-03:00") };
+  const morto = mensagemDeRetorno({ ...base, diasDesdeContato: 18, verificacao: { situacao: "dominio", host: "santtosorriso.com.br" } });
+  assert.match(morto, /Te mandei uma mensagem há um tempo sobre o site de vocês, que não estava abrindo\./);
+  assert.match(morto, /Testei de novo hoje e o endereço santtosorriso\.com\.br continua fora do ar: o navegador diz que o servidor não foi encontrado\./);
+  assert.doesNotMatch(morto, /se perdeu/);
+  assert.doesNotMatch(morto, /[—–]/, "sem travessão");
+  // Voltou a abrir: nada de "fora do ar", fica o texto de sempre.
+  const voltou = mensagemDeRetorno({ ...base, diasDesdeContato: 3, verificacao: { situacao: "abre", host: "santtosorriso.com.br" } });
+  assert.match(voltou, /esses dias .* e acho que ela se perdeu por aí\./);
+  assert.doesNotMatch(voltou, /Testei/);
+  // A primeira mensagem falava de outra coisa: o problema é notícia nova.
+  const novo = mensagemDeRetorno({ ...base, tituloOportunidade: "Mostrar melhor o que o negócio oferece", oportunidade: "site_a_apresentar", verificacao: { situacao: "dominio", host: "x.com.br" } });
+  assert.match(novo, /o endereço x\.com\.br está fora do ar/);
+});
+
+test("situação do site: proteção contra robô não vira afirmação", () => {
+  assert.equal(situacaoDoSite({ alcancavel: false, erro: "Domínio não encontrado" }), "dominio");
+  assert.equal(situacaoDoSite({ alcancavel: false, erro: "Tempo esgotado" }), "nao_abre");
+  assert.equal(situacaoDoSite({ alcancavel: false, erro: "Certificado de segurança inválido" }), "certificado");
+  assert.equal(situacaoDoSite({ alcancavel: false, erro: "Bloqueado para leitura automática" }), null);
+  assert.equal(situacaoDoSite({ alcancavel: true }), "abre");
 });

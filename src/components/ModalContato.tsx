@@ -12,7 +12,11 @@ import {
   renderizarMensagem,
 } from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
-import { assuntoSemDossie, mensagemDeRetorno } from "@/lib/retorno";
+import {
+  assuntoSemDossie,
+  mensagemDeRetorno,
+  type VerificacaoSite,
+} from "@/lib/retorno";
 import type { OportunidadeId } from "@/lib/analista";
 import { CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
@@ -125,6 +129,26 @@ export function ModalContato({
     return Number.isNaN(dias) ? null : dias;
   });
 
+  /// O assunto do retorno (do dossiê salvo) e o site conferido agora (de
+  /// `/api/reconferir`) chegam por caminhos diferentes. Cada um, ao chegar,
+  /// reescreve o texto com os dois, então quem chega por último escreve a
+  /// versão completa.
+  const assuntoRetornoRef = useRef<{
+    oportunidade: OportunidadeId | null;
+    titulo: string | null;
+  } | null>(null);
+  const verificacaoRef = useRef<VerificacaoSite | null>(null);
+  const [conferencia, setConferencia] = useState<
+    | { estado: "conferindo" }
+    | { estado: "feita"; verificacao: VerificacaoSite | null }
+    | { estado: "falhou" }
+    | null
+  >(() =>
+    numeroRetorno && lead.id && lead.negocio.site
+      ? { estado: "conferindo" }
+      : null,
+  );
+
   const contexto = useMemo(
     () => ({
       remetente: remetente || "[seu nome]",
@@ -148,6 +172,7 @@ export function ModalContato({
       empresa: empresa || "",
       oportunidade: semDossie?.oportunidade ?? null,
       tituloOportunidade: semDossie?.titulo ?? null,
+      diasDesdeContato: diasDesdeToque,
     });
   });
   const [assunto, setAssunto] = useState(() =>
@@ -255,6 +280,10 @@ export function ModalContato({
         // escrito; sem nenhum dos dois, fica o genérico que já está na tela.
         const base = salvos.enviado ?? salvos.ultimo ?? null;
         if (base) {
+          assuntoRetornoRef.current = {
+            oportunidade: base.dossie.oportunidade?.id ?? null,
+            titulo: base.dossie.oportunidade?.titulo ?? null,
+          };
           if (!editadoRef.current) {
             setTexto(
               mensagemDeRetorno({
@@ -262,8 +291,10 @@ export function ModalContato({
                 nomeNegocio: lead.negocio.nome,
                 remetente,
                 empresa: empresa || "",
-                oportunidade: base.dossie.oportunidade?.id ?? null,
-                tituloOportunidade: base.dossie.oportunidade?.titulo ?? null,
+                oportunidade: assuntoRetornoRef.current.oportunidade,
+                tituloOportunidade: assuntoRetornoRef.current.titulo,
+                diasDesdeContato: diasDesdeToque,
+                verificacao: verificacaoRef.current,
               }),
             );
           }
@@ -300,7 +331,56 @@ export function ModalContato({
       cancelado = true;
       controle.abort();
     };
-  }, [lead.id, lead.negocio.placeId, lead.negocio.nome, canal, remetente, empresa, versao, numeroRetorno]);
+  }, [lead.id, lead.negocio.placeId, lead.negocio.nome, canal, remetente, empresa, versao, numeroRetorno, diasDesdeToque]);
+
+  // ═══ O SITE, CONFERIDO AGORA ═══
+  // O retorno só diz "testei de novo hoje" com o teste de hoje. Ver
+  // "TESTEI DE NOVO HOJE" em src/lib/retorno.ts.
+  useEffect(() => {
+    if (!numeroRetorno || !lead.id || !lead.negocio.site) return;
+    let cancelado = false;
+    const controle = new AbortController();
+
+    fetch("/api/reconferir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ placeId: lead.negocio.placeId }),
+      signal: controle.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((dados: { verificacao?: VerificacaoSite | null } | null) => {
+        if (cancelado) return;
+        if (!dados) {
+          setConferencia({ estado: "falhou" });
+          return;
+        }
+        verificacaoRef.current = dados.verificacao ?? null;
+        setConferencia({ estado: "feita", verificacao: verificacaoRef.current });
+        if (editadoRef.current) return;
+        const semDossie = assuntoSemDossie(lead.negocio.site, lead.diagnostico);
+        const assuntoBase = assuntoRetornoRef.current ?? semDossie;
+        setTexto(
+          mensagemDeRetorno({
+            numero: numeroRetorno,
+            nomeNegocio: lead.negocio.nome,
+            remetente,
+            empresa: empresa || "",
+            oportunidade: assuntoBase?.oportunidade ?? null,
+            tituloOportunidade: assuntoBase?.titulo ?? null,
+            diasDesdeContato: diasDesdeToque,
+            verificacao: verificacaoRef.current,
+          }),
+        );
+      })
+      .catch(() => {
+        if (!cancelado) setConferencia({ estado: "falhou" });
+      });
+
+    return () => {
+      cancelado = true;
+      controle.abort();
+    };
+  }, [lead.id, lead.negocio.placeId, lead.negocio.site, lead.negocio.nome, lead.diagnostico, numeroRetorno, remetente, empresa, diasDesdeToque]);
 
   function escreverOutraVersao() {
     editadoRef.current = false;
@@ -457,6 +537,19 @@ export function ModalContato({
                       ? "A última mensagem foi hoje."
                       : `A última mensagem foi há ${diasDesdeToque} ${diasDesdeToque === 1 ? "dia" : "dias"}.`}{" "}
                     O ideal é esperar {DIAS_PARA_RETORNAR} dias antes do retorno.
+                  </p>
+                )}
+                {conferencia && (
+                  <p className="mt-2 text-xs text-ink-3">
+                    {conferencia.estado === "conferindo"
+                      ? "Conferindo o site agora..."
+                      : conferencia.estado === "falhou"
+                        ? "Não deu para conferir o site agora, então o retorno não fala dele."
+                        : conferencia.verificacao === null
+                          ? "Site conferido agora: não deu para saber se abre, então o retorno não fala dele."
+                          : conferencia.verificacao.situacao === "abre"
+                            ? "Site conferido agora: está abrindo. O retorno não fala de site fora do ar."
+                            : "Site conferido agora: continua com problema, e o retorno já diz isso."}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">

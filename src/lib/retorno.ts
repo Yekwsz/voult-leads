@@ -1,5 +1,9 @@
 import type { OportunidadeId } from "./analista";
-import { dominioNaoEncontrado, siteNaoAbre } from "./motivo";
+import {
+  certificadoInvalido,
+  dominioNaoEncontrado,
+  siteNaoAbre,
+} from "./motivo";
 import { nomeCurto } from "./nome-curto";
 import type { Diagnostico } from "./tipos";
 
@@ -115,6 +119,54 @@ export function assuntoSemDossie(
   return null;
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  "TESTEI DE NOVO HOJE"
+/// ══════════════════════════════════════════════════════════════
+///
+///  Em 24/09/2026 os retornos dos 10 leads com o domínio morto foram
+///  escritos à mão, num arquivo, com uma frase que o app não sabia
+///  escrever: "Testei de novo hoje e o endereço X continua fora do ar".
+///  Ele pediu o app independente de arquivo, então agora o modal confere o
+///  site na hora em que o retorno é aberto (`/api/reconferir`) e a frase
+///  sai daqui, só com o que a conferência de agora mostrou.
+export type SituacaoSite = "dominio" | "nao_abre" | "certificado" | "abre";
+export type VerificacaoSite = { situacao: SituacaoSite; host: string | null };
+
+/// Proteção contra robô não entra: o programa não sabe se o site abre, e
+/// então não diz nada.
+export function situacaoDoSite(d: Diagnostico): SituacaoSite | null {
+  if (dominioNaoEncontrado(d)) return "dominio";
+  if (certificadoInvalido(d)) return "certificado";
+  if (siteNaoAbre(d)) return "nao_abre";
+  return d.alcancavel ? "abre" : null;
+}
+
+/// "Continua" só quando a primeira mensagem já falava do site fora do ar;
+/// senão o problema é notícia nova e o verbo é "está".
+function fraseDaConferencia(
+  v: VerificacaoSite | null | undefined,
+  continua: boolean,
+): string | null {
+  if (!v) return null;
+  switch (v.situacao) {
+    case "dominio":
+      return `Testei de novo hoje e o endereço ${v.host ?? "do site"} ${continua ? "continua" : "está"} fora do ar: o navegador diz que o servidor não foi encontrado.`;
+    case "nao_abre":
+      return `Testei de novo hoje e o site ${continua ? "continua sem abrir" : "não abriu"}.`;
+    case "certificado":
+      return `Testei de novo hoje e o navegador ${continua ? "continua mostrando" : "mostra"} um aviso de segurança no lugar do site.`;
+    default:
+      return null;
+  }
+}
+
+const FALAVA_DO_SITE_FORA = new Set([
+  "Site fora do ar",
+  "Endereço do site não encontrado",
+  "Site do Google que saiu do ar",
+  "Aviso de segurança ao abrir o site",
+]);
+
 export type DadosDoRetorno = {
   numero: 1 | 2;
   nomeNegocio: string;
@@ -124,6 +176,11 @@ export type DadosDoRetorno = {
   /// antes de 21/09/2026 não têm, e o assunto fica genérico.
   oportunidade?: OportunidadeId | null;
   tituloOportunidade?: string | null;
+  /// Dias desde o último toque. Até uma semana é "esses dias"; mais que
+  /// isso, "há um tempo" (em 24/09 havia retornos de 18 dias).
+  diasDesdeContato?: number | null;
+  /// O site conferido agora, na abertura do retorno.
+  verificacao?: VerificacaoSite | null;
   agora?: Date;
 };
 
@@ -139,9 +196,19 @@ export function mensagemDeRetorno(d: DadosDoRetorno): string {
 
   if (d.numero === 1) {
     const oferta = ofertaValida(d.agora ?? new Date());
+    const quando =
+      d.diasDesdeContato != null && d.diasDesdeContato > 7
+        ? "há um tempo"
+        : "esses dias";
+    const conferido = fraseDaConferencia(
+      d.verificacao,
+      FALAVA_DO_SITE_FORA.has(d.tituloOportunidade ?? ""),
+    );
     return [
       `Oi, tudo bem? Aqui é o ${quem}${daVoult}.`,
-      `Te mandei uma mensagem esses dias sobre ${primeiro} e acho que ela se perdeu por aí.`,
+      conferido
+        ? `Te mandei uma mensagem ${quando} sobre ${primeiro}. ${conferido}`
+        : `Te mandei uma mensagem ${quando} sobre ${primeiro} e acho que ela se perdeu por aí.`,
       oferta
         ? `Estou com uma condição especial esse mês: ${oferta}. Se quiser, te mando uma prévia de como ficaria, sem compromisso.`
         : "Se quiser, te mando uma prévia de como ficaria, sem compromisso. E se não for o momento, sem problema também.",
