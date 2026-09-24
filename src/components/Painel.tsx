@@ -759,8 +759,14 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     //  tempo vai primeiro. É a ordem em que um vendedor de verdade
     //  trabalharia a fila.
     if (soParaRetornar) {
+      // Em 24/09/2026 eram 187 retornos, e os 10 com o site quebrado (o
+      // retorno mais forte que existe) ficavam perdidos no meio. Eles vêm
+      // primeiro; dentro de cada grupo, quem espera há mais tempo.
       return [...filtrados].sort(
-        (a, b) => diasDesdeContato(b) - diasDesdeContato(a),
+        (a, b) =>
+          Number(siteQuebrado(b.negocio, b.diagnostico)) -
+            Number(siteQuebrado(a.negocio, a.diagnostico)) ||
+          diasDesdeContato(b) - diasDesdeContato(a),
       );
     }
 
@@ -789,6 +795,16 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   ///  arquivo preparado à mão dizendo por quem começar. Os dois montes que
   ///  mais rendem ficam no topo da lista, contados e clicáveis: quem espera
   ///  retorno, e quem tem o site quebrado e ainda não recebeu nada.
+  const retornosQuebrados = useMemo(
+    () =>
+      leads.filter(
+        (l) =>
+          !l.foraDoPerfil &&
+          precisaRetorno(l) &&
+          siteQuebrado(l.negocio, l.diagnostico),
+      ).length,
+    [leads],
+  );
   const quebradosSemMensagem = useMemo(
     () =>
       leads.filter(
@@ -1149,6 +1165,23 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
               {(aguardandoRetorno > 0 || quebradosSemMensagem > 0) && (
                 <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
                   <span className="text-ink-2">Para hoje:</span>
+                  {retornosQuebrados > 0 && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setSoParaRetornar(true);
+                          setSoSiteQuebrado(true);
+                        }}
+                        className="font-medium text-accent-lit underline underline-offset-2 transition hover:text-off"
+                      >
+                        {retornosQuebrados}{" "}
+                        {retornosQuebrados === 1
+                          ? "retorno com o site quebrado"
+                          : "retornos com o site quebrado"}
+                      </button>
+                      <span className="text-ink-3">·</span>
+                    </>
+                  )}
                   {aguardandoRetorno > 0 && (
                     <button
                       onClick={() => {
