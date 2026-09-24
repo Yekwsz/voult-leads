@@ -8,7 +8,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 - Código: `Downloads/voult-leads`, Next.js 16, Supabase `ljmiqflibkdzgxknjoth`, Vercel `voult-leads` na região `gru1` (deploy manual: `npx vercel deploy --prod --yes`; o GitHub NÃO publica sozinho).
 - Node fora do PATH: prefixar `export PATH="/c/Program Files/nodejs:$PATH"` no Bash.
-- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 64 testes em `testes/`.
+- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 68 testes em `testes/`.
 - A IA de mensagem roda na Groq gratuita: `gpt-oss-120b` com 8.000 tokens/minuto, dividido com o chatbot. Troca sozinha para `qwen/qwen3.8-27b` e `openai/gpt-oss-20b` quando a cota estoura (429). Lista trocável por `GROQ_MODELOS_RESERVA`.
 - Teste local da IA: `scratchpad/testar-ia-nova.mjs` e `scratchpad/testar-reconferir.mjs` usam `.teste-build` e a chave de `Downloads/API KEY GROQ.txt` (nunca imprimir a chave).
 - O classificador de automação desta sessão bloqueia o `vercel deploy`. Commit e push funcionam.
@@ -37,10 +37,15 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - 42 categorias reais sem tradução chegavam à IA em inglês ("Ramo: Water sports"); categoria genérica ("yes") cede ao nome ("Humana Odontologia" era "Comércio"), e sem pista o ramo fica vazio;
    - a leitura do dossiê repete a medição antes de chamar o site de lento (Marco Polo Surf: mais de 3 s na primeira leitura, 0,25 s em todas as seguintes);
    - o fechamento da oportunidade mais comum varia por negócio (4 de 8 mensagens tinham a mesma frase).
+8. **App independente de arquivo** (`8e229a7` e `dd302c8`, pedido dele em 24/09: "quero que o voult leads seja 100% independente"):
+   - o retorno sem dossiê usa o diagnóstico ("o site de vocês, que não estava abrindo");
+   - ao abrir um retorno, o modal chama `/api/reconferir`, que testa o site agora e grava o resultado. Se continua fora do ar, o retorno diz "Testei de novo hoje e o endereço X continua fora do ar"; se voltou, não fala disso;
+   - "esses dias" até 7 dias do último toque, "há um tempo" depois;
+   - a primeira mensagem de WhatsApp e e-mail da VOULT fecha com a linha do portfólio (nunca no Instagram).
 
 ## EM ANDAMENTO
 
-- Publicar os commits `762c903` até `da03b10`: `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes` (bloqueado para o agente nesta sessão).
+- Publicar os commits `762c903` até `dd302c8`: `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes` (bloqueado para o agente nesta sessão).
 
 ## PRÓXIMA TAREFA
 
@@ -69,7 +74,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 64 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
+- 68 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.
