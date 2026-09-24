@@ -45,7 +45,8 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## EM ANDAMENTO
 
-- Publicar os commits `762c903` até `dd302c8`: `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes` (bloqueado para o agente nesta sessão).
+- Nada pendente de publicação: ele publicou em 24/09 à tarde (`voult-leads.vercel.app`, commit `cd9c38b`). Conferido em produção: a rota nova `/api/reconferir` responde 401 sem login, e home e `/entrar` respondem 200.
+- Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
 
 ## PRÓXIMA TAREFA
 
