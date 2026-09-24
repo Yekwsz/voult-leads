@@ -6,6 +6,7 @@ import type {
   Lead,
   Negocio,
 } from "./tipos";
+import { certificadoInvalido, siteNaoAbre } from "./motivo";
 import { classificarTelefone, normalizarTelefone } from "./whatsapp";
 
 /// Monta os canais existentes para um negócio. A chave só aparece quando o
@@ -160,7 +161,9 @@ export function pontuar(lead: Lead): number {
   //    não tem site      deduzido da ausência do dado
   const d = lead.diagnostico;
   if (d && lead.negocio.site) {
-    if (!d.alcancavel) pontos += 6;
+    if (siteNaoAbre(d) || certificadoInvalido(d)) pontos += 6;
+    // Leitura barrada por proteção contra robô não prova nada: sem ponto.
+    else if (!d.alcancavel) pontos += 0;
     else if ((d.tempoCarregamentoMs ?? 0) > 5000) pontos += 5;
     else if (d.temViewport === false) pontos += 4;
   }

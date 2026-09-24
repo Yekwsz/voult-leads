@@ -3,6 +3,7 @@ import { z } from "zod";
 import { diagnosticarSite } from "@/lib/diagnostico";
 import { verificarLimite } from "@/lib/limite-taxa";
 import { diagnosticoParaEntrada, paraDiagnostico } from "@/lib/mapear";
+import { ERRO_DOMINIO } from "@/lib/motivo";
 import type { LinhaDiagnostico } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
@@ -38,6 +39,26 @@ export type ItemDiagnostico = {
 /// Trinta dias é o prazo do brief. Site de negócio local muda pouco, e
 /// medição de duas semanas atrás continua servindo de gancho de venda.
 const VALIDADE_DIAS = 30;
+
+/// ═══════════════════════════════════════════════════════════════
+///  FALHA GUARDADA VALE UM DIA, NÃO TRINTA
+/// ═══════════════════════════════════════════════════════════════
+///
+///  Em 24/09/2026 a Banana Verde, que abre em 2,2 s, estourou o prazo
+///  duas vezes em umas cinquenta leituras: a rede sumiu por alguns
+///  segundos. Guardada por 30 dias, uma trava dessas vira "site fora do
+///  ar" no card e na mensagem durante um mês. Das 17 falhas guardadas
+///  naquele dia, uma (oirs.com.br) já abria normalmente.
+///
+///  Site que abriu continua valendo 30 dias. Falha vale um dia e depois é
+///  medida de novo. Domínio que não existe é resposta do DNS, não da
+///  rede, e vale os 30 dias.
+const VALIDADE_FALHA_MS = 24 * 60 * 60 * 1000;
+
+function aindaVale(d: LinhaDiagnostico): boolean {
+  if (d.alcancavel || d.erro === ERRO_DOMINIO) return true;
+  return Date.now() - Date.parse(d.rodado_em) < VALIDADE_FALHA_MS;
+}
 
 /// Busca no cache global o que já foi medido e ainda vale, devolvido no
 /// mesmo formato que `diagnosticarSite` produz.
@@ -89,7 +110,7 @@ async function lerDiagnosticosRecentes(
 
     for (const d of (diagnosticos ?? []) as unknown as LinhaDiagnostico[]) {
       const negocio = porNegocio.get(d.negocio_id);
-      if (!negocio) continue;
+      if (!negocio || !aindaVale(d)) continue;
 
       guardados.set(negocio.place_id, {
         diagnostico: paraDiagnostico(d, negocio.place_id),

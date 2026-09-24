@@ -1,6 +1,11 @@
 import { montarDossie, type Dossie } from "./analista";
-import { perfilDoSite, sinaisDeRedeNoSite } from "./diagnostico";
-import type { PerfilSite } from "./diagnostico";
+import {
+  diagnosticarSite,
+  perfilDoSite,
+  sinaisDeRedeNoSite,
+} from "./diagnostico";
+import type { PerfilSite, ResultadoDiagnostico } from "./diagnostico";
+import { siteNaoAbre } from "./motivo";
 import {
   chaveDaGroq,
   escreverMensagem,
@@ -53,7 +58,14 @@ export type Abordagem = {
   revisao: Revisao | null;
   /// O que foi realmente lido do site, para o dossiê e para a tela.
   perfil: PerfilSite | null;
+  /// Quando o site foi reaberto antes de escrever, o resultado novo, para
+  /// a rota gravar no lugar do diagnóstico velho.
+  diagnosticoNovo: ResultadoDiagnostico | null;
 };
+
+/// Quanto o site tem para responder quando é reaberto antes da mensagem. A
+/// rota tem 60 segundos, e a escrita e a revisão precisam da maior parte.
+const RECONFERIR_MS = 8_000;
 
 const PROIBIDAS =
   /\b(prezado|prezada|alavancar|impulsionar|presen[cç]a digital robusta|como posso ajudar|espero que esteja bem|gostaria de me apresentar|solu[cç][aã]o inovadora|potencializar)\b/i;
@@ -301,13 +313,34 @@ export async function gerarAbordagem(
   observacao?: string | null,
 ): Promise<Abordagem> {
   const inicio = Date.now();
-  // Site que nem abriu no diagnóstico não vale mais 5 segundos de espera.
+
+  // ═══════════════════════════════════════════════════════════
+  //  "NÃO ABRIU" É CONFERIDO NA HORA DE ESCREVER
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  O diagnóstico guardado vale 30 dias. Um site que não abriu naquele
+  //  dia pode ter voltado, e a mensagem diria ao dono uma coisa que ele
+  //  desmente abrindo o próprio site: o "tá mal informado" de novo. Antes
+  //  de afirmar, o site é aberto outra vez. O mesmo vale para o lead que
+  //  ainda não tinha diagnóstico nenhum.
+  let diagnosticoNovo: ResultadoDiagnostico | null = null;
+  if (negocio.site && (!diagnostico || !diagnostico.alcancavel)) {
+    diagnosticoNovo = await diagnosticarSite(
+      negocio.placeId,
+      negocio.site,
+      RECONFERIR_MS,
+    ).catch(() => null);
+  }
+  const diag = diagnosticoNovo?.diagnostico ?? diagnostico;
+
+  // Site que não abriu agora não vale mais 5 segundos de espera. O que só
+  // barrou o programa ainda pode deixar ler a página, então tenta.
   const perfil =
-    negocio.site && !(diagnostico && !diagnostico.alcancavel)
+    negocio.site && !siteNaoAbre(diag)
       ? await perfilDoSite(negocio.site)
       : null;
 
-  const dossie = montarDossie(negocio, diagnostico, {
+  const dossie = montarDossie(negocio, diag, {
     perfil,
     observacao,
     redePeloSite: sinaisDeRedeNoSite(perfil),
@@ -327,7 +360,7 @@ export async function gerarAbordagem(
 
     const nova = await escreverMensagem(
       negocio,
-      diagnostico,
+      diag,
       canal,
       remetente,
       { perfil, observacao, dossie },
@@ -354,5 +387,5 @@ export async function gerarAbordagem(
     correcao = falhas.join("; ");
   }
 
-  return { dossie, texto, revisao, perfil };
+  return { dossie, texto, revisao, perfil, diagnosticoNovo };
 }

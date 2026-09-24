@@ -1,6 +1,12 @@
 import type { Dossie } from "./analista";
 import type { PerfilSite } from "./diagnostico";
-import { MOTIVO_FRASE, detectarMotivo, dominioNaoEncontrado } from "./motivo";
+import {
+  MOTIVO_FRASE,
+  certificadoInvalido,
+  detectarMotivo,
+  dominioNaoEncontrado,
+  leituraBarrada,
+} from "./motivo";
 import { nomeCurto } from "./nome-curto";
 import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
@@ -346,6 +352,12 @@ export function fatosDoNegocio(
         fatos.push(
           "Medido: ao abrir o endereço do site, o navegador avisa que o servidor não foi encontrado. Não afirme o motivo.",
         );
+      } else if (certificadoInvalido(diagnostico)) {
+        fatos.push(
+          "Medido: ao abrir o site, o navegador mostra um aviso de que a conexão não é segura, no lugar da página.",
+        );
+      } else if (leituraBarrada(diagnostico)) {
+        // O programa foi barrado por proteção contra robô: nada a afirmar.
       } else if (!diagnostico.alcancavel) {
         fatos.push("Medido: o site não abriu quando foi testado.");
       } else if (diagnostico.tempoCarregamentoMs !== null) {

@@ -9,8 +9,11 @@ import { avaliarIcp } from "./icp";
 import {
   LENTO_MS,
   MOTIVO_FRASE,
+  certificadoInvalido,
   detectarMotivo,
   dominioNaoEncontrado,
+  leituraBarrada,
+  siteNaoAbre,
 } from "./motivo";
 import { dorDoLead } from "./nichos";
 import { segmentoEmPortugues } from "./segmentos";
@@ -224,6 +227,14 @@ function montarEvidencias(
         fato: `Ao abrir o endereço do site${endereco ? ` (${endereco.host})` : ""}, o navegador avisa que o servidor não foi encontrado`,
         fonte: "medicao",
       });
+    } else if (certificadoInvalido(diagnostico)) {
+      ev.push({
+        fato: "Ao abrir o site, o navegador mostra um aviso de que a conexão não é segura, no lugar da página",
+        fonte: "medicao",
+      });
+    } else if (leituraBarrada(diagnostico)) {
+      // O programa foi barrado (proteção contra robô, certificado que só o
+      // programa recusa). Isso não prova nada sobre o site.
     } else if (!diagnostico.alcancavel) {
       ev.push({ fato: "O site não abriu quando foi testado", fonte: "medicao" });
     } else {
@@ -466,7 +477,26 @@ function escolherOportunidade(
           "Comece avisando, com gentileza, que você tentou abrir o site e o navegador disse que o servidor não foi encontrado. Não afirme o motivo; no máximo diga que isso costuma acontecer quando o registro do endereço ou a hospedagem não é renovada.",
         cta: "Se quiser, posso ver o que aconteceu com o endereço e te dizer como resolver, sem compromisso.",
       });
-    } else if (diagnostico && !diagnostico.alcancavel && endereco?.tipo !== "google_desativado") {
+    } else if (certificadoInvalido(diagnostico) && endereco?.tipo !== "google_desativado") {
+      candidatas.push({
+        id: "site_com_problema",
+        titulo: "Aviso de segurança ao abrir o site",
+        solucao:
+          "Colocar um certificado de segurança válido, para o site abrir direto e aparecer como seguro",
+        porque:
+          "Ao abrir o site, o navegador mostra um aviso de que a conexão não é segura, no lugar da página.",
+        argumento: variante(
+          [
+            "Quem toca no link vê um alerta de segurança antes de ver o trabalho de vocês.",
+            "Com o certificado certo, o site abre direto, sem o alerta, e aparece como seguro no navegador.",
+          ],
+          semente,
+        ),
+        entrada:
+          "Comece avisando, com gentileza, que ao abrir o site apareceu um aviso de segurança do navegador no lugar da página.",
+        cta: "Se quiser, te explico rapidinho o que é e como eu resolveria.",
+      });
+    } else if (siteNaoAbre(diagnostico) && endereco?.tipo !== "google_desativado") {
       candidatas.push({
         id: "site_com_problema",
         titulo: "Site fora do ar",
@@ -505,27 +535,64 @@ function escolherOportunidade(
       });
     }
 
-    if (
-      motivo === "site_lento" ||
-      motivo === "site_sem_mobile" ||
-      motivo === "site_sem_https"
-    ) {
+    // Um texto para cada problema medido. Até 24/09/2026 os três dividiam
+    // o mesmo, e a mensagem do site "não seguro" fechava com "onde está
+    // travando", que não era o problema.
+    if (motivo === "site_lento") {
       candidatas.push({
         id: "site_com_problema",
-        titulo: "Site que trava a experiência de quem chega",
-        solucao:
-          "Refazer o site para abrir rápido, funcionar bem no celular e aparecer como seguro",
+        titulo: "Site lento para abrir",
+        solucao: "Refazer o site para abrir rápido, principalmente no celular",
         porque: `Foi medido: ${MOTIVO_FRASE[motivo]}.`,
         argumento: variante(
           [
-            "Uma página que abre rápido e funciona bem no celular facilita para quem está procurando o serviço naquela hora.",
-            "Quem abre o site pelo celular vê tudo em poucos segundos, sem precisar dar zoom nem esperar.",
+            "Uma página que abre rápido facilita para quem está procurando o serviço naquela hora.",
+            "Quem abre o site pelo celular vê tudo em poucos segundos, sem ficar esperando a página carregar.",
           ],
           semente,
         ),
         entrada:
-          "Comece pelo que foi medido, com o número, sem criticar o negócio.",
+          "Comece pelo que foi medido, com o número de segundos, sem criticar o negócio.",
         cta: "Se fizer sentido, posso te mostrar em poucos minutos onde está travando e como eu resolveria.",
+      });
+    } else if (motivo === "site_sem_mobile") {
+      candidatas.push({
+        id: "site_com_problema",
+        titulo: "Site que não se ajusta ao celular",
+        solucao: "Refazer o site para funcionar bem na tela do celular",
+        porque: `Foi medido: ${MOTIVO_FRASE[motivo]}.`,
+        argumento: variante(
+          [
+            "Quem abre o site pelo celular lê tudo sem precisar dar zoom nem arrastar a tela para o lado.",
+            "Com o site ajustado ao celular, quem chega pelo Google entende o que vocês fazem sem esforço.",
+          ],
+          semente,
+        ),
+        entrada:
+          "Comece dizendo que abriu o site pelo celular e ele não se ajustou à tela, sem criticar o negócio.",
+        cta: "Se fizer sentido, posso te mostrar como eu deixaria o site de vocês no celular.",
+      });
+    } else if (
+      motivo === "site_sem_https" &&
+      // O certificado inválido já tem oportunidade própria, logo acima.
+      !certificadoInvalido(diagnostico)
+    ) {
+      candidatas.push({
+        id: "site_com_problema",
+        titulo: "Site que aparece como não seguro",
+        solucao:
+          "Colocar o site no endereço seguro (https), para o navegador parar de mostrar \"não seguro\"",
+        porque: `Foi medido: ${MOTIVO_FRASE[motivo]}.`,
+        argumento: variante(
+          [
+            "Quem abre o site vê o cadeado de site seguro, e não o aviso de \"não seguro\" do lado do endereço.",
+            "Com o site no endereço seguro, o navegador para de mostrar o aviso de \"não seguro\" para quem visita.",
+          ],
+          semente,
+        ),
+        entrada:
+          "Comece dizendo que, ao abrir o site, o navegador mostrou \"não seguro\" ao lado do endereço, sem criticar o negócio.",
+        cta: "Se fizer sentido, posso te mostrar em poucos minutos o que eu ajustaria para o site aparecer como seguro.",
       });
     }
 
@@ -700,7 +767,9 @@ export function montarDossie(
   for (const r of icp.rebaixar) alertas.push(r);
   if (negocio.site && !extras.perfil && endereco?.tipo !== "google_desativado") {
     alertas.push(
-      "O site não pôde ser lido (fora do ar ou carrega tudo por script): sem base para reconhecer o trabalho",
+      leituraBarrada(diagnostico)
+        ? "O site barrou a leitura automática (proteção contra robô): o programa não sabe se ele está bom ou ruim, então a mensagem não fala do site"
+        : "O site não pôde ser lido (fora do ar ou carrega tudo por script): sem base para reconhecer o trabalho",
     );
   }
 
@@ -747,7 +816,8 @@ export function montarDossie(
     urgencia:
       principal.titulo === "Site fora do ar" ||
       principal.titulo === "Site do Google que saiu do ar" ||
-      principal.titulo === "Endereço do site não encontrado"
+      principal.titulo === "Endereço do site não encontrado" ||
+      principal.titulo === "Aviso de segurança ao abrir o site"
         ? 3
         : 1,
   };
@@ -795,7 +865,8 @@ export function montarDossie(
     instagram: negocio.instagram,
     presencaSite: !negocio.site
       ? "nenhum"
-      : (diagnostico && !diagnostico.alcancavel) ||
+      : siteNaoAbre(diagnostico) ||
+          certificadoInvalido(diagnostico) ||
           endereco?.tipo === "google_desativado"
         ? "nao_abre"
         : extras.perfil

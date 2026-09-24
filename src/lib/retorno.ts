@@ -62,7 +62,13 @@ function assunto(
                 primeiro: "o endereço do site de vocês, que não está abrindo",
                 ultimo: "colocar o site de volta no ar",
               }
-            : { primeiro: "o site de vocês", ultimo: "melhorar o site" };
+            : titulo === "Aviso de segurança ao abrir o site"
+              ? {
+                  primeiro:
+                    "o aviso de segurança que aparece ao abrir o site de vocês",
+                  ultimo: "resolver o aviso do site",
+                }
+              : { primeiro: "o site de vocês", ultimo: "melhorar o site" };
     case "site_parado":
       return {
         primeiro: "a atualização do site de vocês",

@@ -4,7 +4,11 @@ import { gerarAbordagem } from "@/lib/abordagem";
 import { porQueDaMensagem } from "@/lib/analista";
 import { IaSemChave } from "@/lib/escrever-mensagem";
 import { verificarLimite } from "@/lib/limite-taxa";
-import { paraDiagnostico, paraNegocio } from "@/lib/mapear";
+import {
+  diagnosticoParaEntrada,
+  paraDiagnostico,
+  paraNegocio,
+} from "@/lib/mapear";
 import type { LinhaDiagnostico, LinhaNegocio } from "@/lib/mapear";
 import { exigirSessao } from "@/lib/proteger-rota";
 import { clienteServidor } from "@/lib/supabase/servidor";
@@ -207,6 +211,25 @@ export async function POST(request: Request) {
       { nome: remetente || "Pietro", empresa: empresa || "VOULT" },
       observacao || null,
     );
+    // O site foi reaberto para esta mensagem: o resultado novo substitui o
+    // velho também no card e na próxima vez. O registro só acrescenta um
+    // diagnóstico e só preenche contato que veio com valor, então não
+    // apaga nada. Se falhar, a mensagem segue.
+    if (r.diagnosticoNovo) {
+      const d = r.diagnosticoNovo;
+      const { error: erroDiag } = await supabase.rpc("registrar_diagnosticos", {
+        entradas: [
+          diagnosticoParaEntrada(
+            d.diagnostico,
+            d.instagram,
+            d.email,
+            d.telefone,
+            d.telefoneOrigem,
+          ),
+        ],
+      });
+      if (erroDiag) console.warn("Diagnóstico novo não salvo:", erroDiag.message);
+    }
     if (!r.texto) {
       return NextResponse.json(
         { erro: "A IA não conseguiu escrever agora. A mensagem usa o modelo." },

@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comTempoConfirmado, montarDossie } from "../.teste-build/analista.js";
+import { detectarMotivo } from "../.teste-build/motivo.js";
 
 const negocio = (extra = {}) => ({
   placeId: "x",
@@ -171,14 +172,14 @@ test("lentidão só vira argumento quando a leitura de agora confirma", () => {
   const rapido = montarDossie(negocio(), diagOk({ tempoCarregamentoMs: 3400 }), {
     perfil: perfil({ tempoMs: 1300 }),
   });
-  assert.notEqual(rapido.oportunidade.titulo, "Site que trava a experiência de quem chega");
+  assert.notEqual(rapido.oportunidade.titulo, "Site lento para abrir");
   assert.ok(!rapido.evidencias.some((e) => /segundos para carregar/.test(e.fato)));
 
   // As duas leituras lentas: é lento, e o número dito é o menor.
   const lento = montarDossie(negocio(), diagOk({ tempoCarregamentoMs: 5200 }), {
     perfil: perfil({ tempoMs: 4100 }),
   });
-  assert.equal(lento.oportunidade.titulo, "Site que trava a experiência de quem chega");
+  assert.equal(lento.oportunidade.titulo, "Site lento para abrir");
   assert.ok(lento.evidencias.some((e) => /4,1 segundos/.test(e.fato)));
 });
 
@@ -187,4 +188,35 @@ test("tempo confirmado: o menor dos dois, e nada muda sem a segunda leitura", ()
   assert.equal(comTempoConfirmado(guardado, perfil({ tempoMs: 1300 })).tempoCarregamentoMs, 1300);
   assert.equal(comTempoConfirmado(guardado, null).tempoCarregamentoMs, 3400);
   assert.equal(comTempoConfirmado(null, perfil({ tempoMs: 1300 })), null);
+});
+
+test("certificado inválido: aviso de segurança, não 'fora do ar'", () => {
+  const diag = diagOk({ alcancavel: false, tempoCarregamentoMs: 300, erro: "Certificado de segurança inválido" });
+  const d = montarDossie(negocio(), diag);
+  assert.equal(d.oportunidade.titulo, "Aviso de segurança ao abrir o site");
+  assert.equal(d.criterios.urgencia, 3);
+  assert.equal(d.presencaSite, "nao_abre");
+  assert.ok(!d.secundarias.includes("Site que aparece como não seguro"));
+  assert.equal(detectarMotivo(negocio(), diag), "site_sem_https");
+});
+
+test("leitura barrada por proteção contra robô não vira afirmação nenhuma", () => {
+  const diag = diagOk({ alcancavel: false, tempoCarregamentoMs: 400, erro: "Bloqueado para leitura automática" });
+  const d = montarDossie(negocio(), diag);
+  assert.notEqual(d.oportunidade.titulo, "Site fora do ar");
+  assert.equal(d.presencaSite, "nao_lido");
+  assert.ok(!d.evidencias.some((e) => e.fonte === "medicao"), "nada medido para afirmar");
+  assert.ok(d.alertas.some((a) => /proteção contra robô/.test(a)));
+  assert.equal(detectarMotivo(negocio(), diag), "sem_problema_claro");
+  // Com a página lida por outro caminho, o dossiê segue pelo que foi lido.
+  const lido = montarDossie(negocio(), diag, { perfil: perfil() });
+  assert.equal(lido.presencaSite, "lido");
+});
+
+test("cada problema medido tem o seu texto", () => {
+  const semHttps = montarDossie(negocio(), diagOk({ temHttps: false }), { perfil: perfil({ tempoMs: 900 }) });
+  assert.equal(semHttps.oportunidade.titulo, "Site que aparece como não seguro");
+  assert.doesNotMatch(semHttps.oportunidade.cta, /travando/);
+  const semCelular = montarDossie(negocio(), diagOk({ temViewport: false }), { perfil: perfil({ tempoMs: 900 }) });
+  assert.equal(semCelular.oportunidade.titulo, "Site que não se ajusta ao celular");
 });

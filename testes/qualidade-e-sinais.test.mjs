@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { selecionar } from "../.teste-build/qualidade.js";
-import { decodificarHtml, enderecoAlternativo, lerSinais } from "../.teste-build/diagnostico.js";
+import { barradoPorProtecao, comoHttp, decodificarHtml, enderecoAlternativo, lerSinais } from "../.teste-build/diagnostico.js";
 
 test("página em ISO-8859-1 é lida com acento certo", () => {
   const bytes = Buffer.from('<meta charset="iso-8859-1"><title>Clínica Odontológica</title>', "latin1");
@@ -116,4 +116,21 @@ test("com e sem www: a outra forma do endereço", () => {
   assert.equal(enderecoAlternativo("http://192.168.0.1"), null);
   assert.equal(enderecoAlternativo("www.com"), null);
   assert.equal(enderecoAlternativo("não é endereço"), null);
+});
+
+test("proteção contra robô não é site fora do ar", () => {
+  const resp = (status, headers = {}) => ({ status, headers: new Headers(headers) });
+  assert.equal(barradoPorProtecao(resp(403), "<title>Just a moment...</title><script src='/cdn-cgi/challenge-platform/x.js'>"), true);
+  assert.equal(barradoPorProtecao(resp(503), "<title>Attention Required! | Cloudflare</title>"), true);
+  assert.equal(barradoPorProtecao(resp(403, { "cf-mitigated": "challenge" }), ""), true);
+  assert.equal(barradoPorProtecao(resp(429), ""), true);
+  // 403 de hospedagem abandonada é problema de verdade, para qualquer um.
+  assert.equal(barradoPorProtecao(resp(403), "<h1>403 Forbidden</h1><hr>nginx"), false);
+  assert.equal(barradoPorProtecao(resp(404), "Just a moment"), false);
+});
+
+test("certificado inválido: o mesmo endereço pelo http", () => {
+  assert.equal(comoHttp("https://www.escritorio.com.br/contato"), "http://www.escritorio.com.br/contato");
+  assert.equal(comoHttp("www.escritorio.com.br"), "http://www.escritorio.com.br/");
+  assert.equal(comoHttp("http://www.escritorio.com.br/"), null);
 });

@@ -55,11 +55,55 @@ export const LENTO_MS = 3000;
 /// navegador junto com a tela.
 export const ERRO_DOMINIO = "Domínio não encontrado";
 
+/// O certificado do https é inválido de um jeito que a pessoa também vê:
+/// o navegador mostra "Sua conexão não é particular" no lugar do site.
+export const ERRO_CERTIFICADO = "Certificado de segurança inválido";
+
+/// O programa foi barrado, mas uma pessoa provavelmente abre o site sem
+/// problema: proteção contra robô (Cloudflare, "visitas demais") ou
+/// certificado sem a cadeia completa, que o Chrome completa sozinho.
+export const ERRO_BLOQUEIO = "Bloqueado para leitura automática";
+export const ERRO_CADEIA = "Certificado incompleto";
+
 export function dominioNaoEncontrado(
   diagnostico: Diagnostico | null | undefined,
 ): boolean {
   return Boolean(
     diagnostico && !diagnostico.alcancavel && diagnostico.erro === ERRO_DOMINIO,
+  );
+}
+
+export function certificadoInvalido(
+  diagnostico: Diagnostico | null | undefined,
+): boolean {
+  return Boolean(
+    diagnostico &&
+      !diagnostico.alcancavel &&
+      diagnostico.erro === ERRO_CERTIFICADO,
+  );
+}
+
+/// Quando o programa não consegue ler, isso não prova nada: nem que o site
+/// está no ar, nem que não está. Nenhuma frase para o lead sai daqui.
+export function leituraBarrada(
+  diagnostico: Diagnostico | null | undefined,
+): boolean {
+  return Boolean(
+    diagnostico &&
+      !diagnostico.alcancavel &&
+      (diagnostico.erro === ERRO_BLOQUEIO || diagnostico.erro === ERRO_CADEIA),
+  );
+}
+
+/// "O site não abre" só quando é isso que uma pessoa também veria.
+export function siteNaoAbre(
+  diagnostico: Diagnostico | null | undefined,
+): boolean {
+  return Boolean(
+    diagnostico &&
+      !diagnostico.alcancavel &&
+      !leituraBarrada(diagnostico) &&
+      !certificadoInvalido(diagnostico),
   );
 }
 
@@ -70,6 +114,10 @@ export function detectarMotivo(
 ): Motivo {
   if (!negocio.site) return "sem_site";
   if (!diagnostico) return "sem_problema_claro";
+  if (leituraBarrada(diagnostico)) return "sem_problema_claro";
+  // O aviso "Sua conexão não é particular" é o "não seguro" mais visível
+  // que existe, e não é o mesmo que o site não abrir.
+  if (certificadoInvalido(diagnostico)) return "site_sem_https";
   if (!diagnostico.alcancavel) return "site_fora_do_ar";
   if (
     diagnostico.tempoCarregamentoMs !== null &&

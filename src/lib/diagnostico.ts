@@ -2,7 +2,13 @@ import { lookup } from "node:dns/promises";
 import { extrairEmail } from "./email";
 import { extrairTelefoneComOrigem } from "./whatsapp";
 import { extrairInstagram } from "./instagram";
-import { ERRO_DOMINIO, LENTO_MS } from "./motivo";
+import {
+  ERRO_BLOQUEIO,
+  ERRO_CADEIA,
+  ERRO_CERTIFICADO,
+  ERRO_DOMINIO,
+  LENTO_MS,
+} from "./motivo";
 import type { Diagnostico, OrigemTelefone } from "./tipos";
 
 const TIMEOUT_MS = 12_000;
@@ -71,11 +77,13 @@ async function hostEhPublico(hostname: string): Promise<boolean> {
     );
   } catch (e) {
     // ENOTFOUND é a resposta definitiva do DNS: o nome não existe. Falha
-    // temporária de DNS (EAI_AGAIN) continua sendo só "não respondeu".
+    // temporária de DNS (EAI_AGAIN, servidor de nomes mudo) é outra coisa,
+    // e até 24/09/2026 saía como "Destino não é um endereço público", que
+    // é o rótulo de outra proteção.
     if ((e as NodeJS.ErrnoException)?.code === "ENOTFOUND") {
       throw new DominioInexistente();
     }
-    return false;
+    throw new Error("DNS não respondeu");
   }
 }
 
@@ -186,6 +194,129 @@ async function buscarSeguindoRedirects(
   throw new Error("Redirecionamentos demais");
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  CERTIFICADO: O QUE A PESSOA VÊ E O QUE SÓ O PROGRAMA VÊ
+/// ══════════════════════════════════════════════════════════════
+///
+///  O escritoriolottici.com.br saía como "não respondeu": o certificado
+///  dele é de outro endereço. Isso uma pessoa também vê, como a tela "Sua
+///  conexão não é particular". Já o certificado sem a cadeia completa
+///  quebra o programa, mas o Chrome completa a cadeia sozinho e abre o
+///  site normalmente: dizer ao dono que o site não abre seria mentira.
+const TLS_VISIVEL = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+]);
+const TLS_CADEIA = new Set([
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+]);
+
+function codigoDoErro(e: unknown): string | undefined {
+  const causa = (e as { cause?: { code?: unknown } } | null)?.cause;
+  return typeof causa?.code === "string" ? causa.code : undefined;
+}
+
+function erroDeCertificado(e: unknown): "visivel" | "cadeia" | null {
+  const codigo = codigoDoErro(e);
+  if (!codigo) return null;
+  if (TLS_VISIVEL.has(codigo)) return "visivel";
+  if (TLS_CADEIA.has(codigo)) return "cadeia";
+  return null;
+}
+
+/// Falha que se repete igual em qualquer tentativa: não vale abrir outra
+/// conexão para ela.
+function falhaDefinitiva(e: unknown): boolean {
+  if (e instanceof DominioInexistente) return true;
+  if (erroDeCertificado(e)) return true;
+  const m = e instanceof Error ? e.message : "";
+  return m.includes("público") || m.includes("Redirecionamento");
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  A CONEXÃO QUE TRAVA
+/// ══════════════════════════════════════════════════════════════
+///
+///  24/09/2026: a Banana Verde, que abre em 2,2 s (medido cinco vezes
+///  seguidas), estourou 8 s numa leitura. Em 21/09 já tinha acontecido o
+///  mesmo. É a conexão que trava, não o site. Uma trava dessas virava "site
+///  fora do ar" guardado por 30 dias, e a mensagem para o lead mais quente
+///  dele diria que o site não abre.
+///
+///  Esperar mais não resolve conexão travada; outra conexão resolve. Se a
+///  primeira não respondeu em 4 s, uma segunda é aberta em paralelo, e vale
+///  a que chegar primeiro, com o tempo DELA (o da página, sem a trava). Site
+///  morto de verdade falha nas duas dentro do mesmo prazo de antes, então o
+///  caso ruim não fica mais lento; site lento de verdade continua lento,
+///  porque a primeira segue correndo e chega antes da segunda.
+const SEGUNDA_CONEXAO_MS = 4_000;
+
+type Chegada = { resposta: Response; urlFinal: URL; inicio: number };
+
+function buscarComReserva(url: URL, geral: AbortSignal): Promise<Chegada> {
+  const controles: AbortController[] = [];
+
+  return new Promise<Chegada>((resolve, reject) => {
+    let terminou = false;
+    let abertas = 0;
+    let falhas = 0;
+
+    const encerrar = () => {
+      terminou = true;
+      clearTimeout(reserva);
+    };
+
+    const abrir = () => {
+      if (terminou || abertas >= 2 || geral.aborted) return;
+      abertas++;
+      const controle = new AbortController();
+      controles.push(controle);
+      geral.addEventListener("abort", () => controle.abort(), { once: true });
+      const inicio = Date.now();
+
+      buscarSeguindoRedirects(url, controle.signal).then(
+        ({ resposta, urlFinal }) => {
+          if (terminou) {
+            controle.abort();
+            return;
+          }
+          encerrar();
+          for (const outro of controles) if (outro !== controle) outro.abort();
+          resolve({ resposta, urlFinal, inicio });
+        },
+        (e) => {
+          falhas++;
+          if (terminou) return;
+          if (falhaDefinitiva(e)) {
+            encerrar();
+            for (const outro of controles) outro.abort();
+            reject(e);
+            return;
+          }
+          // Falhou rápido e ainda cabe outra: não espera o relógio.
+          if (abertas < 2 && !geral.aborted) {
+            clearTimeout(reserva);
+            abrir();
+            return;
+          }
+          if (falhas >= abertas) {
+            encerrar();
+            reject(e);
+          }
+        },
+      );
+    };
+
+    const reserva = setTimeout(abrir, SEGUNDA_CONEXAO_MS);
+    abrir();
+  });
+}
+
 /// O diagnóstico devolve o @ junto porque já tem o HTML na mão — baixar o
 /// site duas vezes para o mesmo lead seria desperdício e mais uma
 /// requisição na porta de alguém.
@@ -221,16 +352,59 @@ export function enderecoAlternativo(site: string): string | null {
   return url.href;
 }
 
+/// O mesmo endereço pelo http, para quando o certificado do https falha.
+export function comoHttp(site: string): string | null {
+  const url = normalizarUrl(site);
+  if (!url || url.protocol !== "https:") return null;
+  url.protocol = "http:";
+  return url.href;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  PROTEÇÃO CONTRA ROBÔ NÃO É SITE FORA DO AR
+/// ══════════════════════════════════════════════════════════════
+///
+///  Site atrás de Cloudflare (a Banana Verde é um) pode responder ao
+///  programa com a página "Just a moment..." e o código 403 ou 503, e abrir
+///  normalmente para uma pessoa. O mesmo vale para o 429 de "visitas
+///  demais". Nesses casos o programa não sabe se o site está bom ou ruim, e
+///  não pode dizer nenhum dos dois.
+export function barradoPorProtecao(
+  resposta: { status: number; headers: Headers },
+  html: string,
+): boolean {
+  if (resposta.status === 429) return true;
+  if (resposta.headers.get("cf-mitigated")) return true;
+  if (resposta.status !== 403 && resposta.status !== 503) return false;
+  return /challenge-platform|cf-chl-|cf_chl_|just a moment|attention required|captcha|access denied|ddos-guard|sucuri/i.test(
+    html,
+  );
+}
+
 export async function diagnosticarSite(
   placeId: string,
   site: string,
+  limiteMs: number = TIMEOUT_MS,
 ): Promise<ResultadoDiagnostico> {
-  const primeiro = await diagnosticarEndereco(placeId, site);
+  const primeiro = await diagnosticarEndereco(placeId, site, limiteMs);
+
+  // Certificado que a pessoa também vê como erro: se o site abre pelo
+  // http, é isso que ela encontra, com "Não seguro" na barra. O certificado
+  // sem a cadeia completa fica de fora, porque no Chrome o https abre bem.
+  if (primeiro.diagnostico.erro === ERRO_CERTIFICADO) {
+    const semTls = comoHttp(site);
+    if (semTls) {
+      const pelaHttp = await diagnosticarEndereco(placeId, semTls, limiteMs);
+      if (pelaHttp.diagnostico.alcancavel) return pelaHttp;
+    }
+    return primeiro;
+  }
+
   if (primeiro.diagnostico.erro !== ERRO_DOMINIO) return primeiro;
 
   const alternativo = enderecoAlternativo(site);
   if (!alternativo) return primeiro;
-  const segundo = await diagnosticarEndereco(placeId, alternativo);
+  const segundo = await diagnosticarEndereco(placeId, alternativo, limiteMs);
   // A outra forma existe: o domínio está vivo, e o que vale é o que ela
   // mostrou, mesmo que seja erro de servidor.
   return segundo.diagnostico.erro === ERRO_DOMINIO ? primeiro : segundo;
@@ -268,6 +442,7 @@ async function medirDeNovo(url: URL, sinal: AbortSignal): Promise<number | null>
 async function diagnosticarEndereco(
   placeId: string,
   site: string,
+  limiteMs: number,
 ): Promise<ResultadoDiagnostico> {
   const base: Diagnostico = {
     placeId,
@@ -292,16 +467,14 @@ async function diagnosticarEndereco(
     };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), limiteMs);
   const inicio = Date.now();
 
   try {
-    const { resposta, urlFinal } = await buscarSeguindoRedirects(
-      url,
-      controller.signal,
-    );
+    const chegada = await buscarComReserva(url, controller.signal);
+    const { resposta, urlFinal } = chegada;
     const html = await lerLimitado(resposta);
-    let tempo = Date.now() - inicio;
+    let tempo = Date.now() - chegada.inicio;
     if (resposta.ok && tempo > LENTO_MS) {
       const outra = await medirDeNovo(url, controller.signal);
       if (outra !== null) tempo = Math.min(tempo, outra);
@@ -320,7 +493,11 @@ async function diagnosticarEndereco(
             html,
           ),
         temWhatsapp: /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(html),
-        erro: resposta.ok ? undefined : `HTTP ${resposta.status}`,
+        erro: resposta.ok
+          ? undefined
+          : barradoPorProtecao(resposta, html)
+            ? ERRO_BLOQUEIO
+            : `HTTP ${resposta.status}`,
       },
       instagram: resposta.ok ? extrairInstagram(html) : null,
       email: resposta.ok ? extrairEmail(html) : null,
@@ -331,13 +508,17 @@ async function diagnosticarEndereco(
     };
   } catch (e) {
     let motivo = "Não respondeu";
+    const certificado = erroDeCertificado(e);
     if (e instanceof DominioInexistente) {
       motivo = e.message;
+    } else if (certificado) {
+      motivo = certificado === "visivel" ? ERRO_CERTIFICADO : ERRO_CADEIA;
     } else if (e instanceof Error) {
       if (e.name === "AbortError") motivo = "Tempo esgotado";
       else if (
         e.message.includes("público") ||
-        e.message.includes("Redirecionamento")
+        e.message.includes("Redirecionamento") ||
+        e.message.includes("DNS")
       ) {
         motivo = e.message;
       }
@@ -722,14 +903,17 @@ async function lerOfertas(
 ///  Duas de 5s perdem no máximo o soluço.
 export async function perfilDoSite(site: string): Promise<PerfilSite | null> {
   let endereco = site;
+  let trocou = false;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     const achado = await lerPerfilUmaVez(endereco, 5_000);
-    if (achado === "sem_dominio") {
-      // Repetir um nome que não existe não adianta; a forma com ou sem
-      // "www." pode existir (ver `enderecoAlternativo`).
-      const alternativo = enderecoAlternativo(site);
-      if (!alternativo || endereco === alternativo) return null;
-      endereco = alternativo;
+    if (achado === "sem_dominio" || achado === "sem_tls") {
+      // Repetir não adianta. A forma com ou sem "www." (ver
+      // `enderecoAlternativo`) ou o http, no certificado inválido, pode abrir.
+      const outro =
+        achado === "sem_dominio" ? enderecoAlternativo(site) : comoHttp(site);
+      if (!outro || trocou) return null;
+      endereco = outro;
+      trocou = true;
       continue;
     }
     if (achado !== undefined) return achado;
@@ -739,12 +923,12 @@ export async function perfilDoSite(site: string): Promise<PerfilSite | null> {
 
 /// Devolve o perfil, `null` quando o site respondeu mas não tem o que ler
 /// (não adianta tentar de novo), `"sem_dominio"` quando o endereço não
-/// existe, ou `undefined` quando a conexão falhou e vale uma segunda
-/// tentativa.
+/// existe, `"sem_tls"` quando o certificado é inválido, ou `undefined`
+/// quando a conexão falhou e vale uma segunda tentativa.
 async function lerPerfilUmaVez(
   site: string,
   limiteMs: number,
-): Promise<PerfilSite | null | undefined | "sem_dominio"> {
+): Promise<PerfilSite | null | undefined | "sem_dominio" | "sem_tls"> {
   const url = normalizarUrl(site);
   if (!url) return null;
 
@@ -825,6 +1009,7 @@ async function lerPerfilUmaVez(
     return temAlgo ? perfil : null;
   } catch (e) {
     if (e instanceof DominioInexistente) return "sem_dominio";
+    if (erroDeCertificado(e) === "visivel") return "sem_tls";
     // Conexão que caiu, DNS que não respondeu, tempo esgotado: pode ser
     // um soluço, então vale tentar de novo.
     return undefined;

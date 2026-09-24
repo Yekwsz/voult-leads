@@ -128,3 +128,16 @@ test("retorno de quem tinha o endereço do site sem abrir", () => {
   assert.match(texto, /o endereço do site de vocês, que não está abrindo/);
   assert.doesNotMatch(texto, /[—–]/, "sem travessão");
 });
+
+test("retorno de quem tinha o aviso de segurança no site", () => {
+  const texto = mensagemDeRetorno({
+    numero: 1,
+    nomeNegocio: "Escritório Teste",
+    remetente: "Pietro",
+    empresa: "VOULT",
+    oportunidade: "site_com_problema",
+    tituloOportunidade: "Aviso de segurança ao abrir o site",
+    agora: new Date("2026-09-24T12:00:00-03:00"),
+  });
+  assert.match(texto, /o aviso de segurança que aparece ao abrir o site de vocês/);
+});
