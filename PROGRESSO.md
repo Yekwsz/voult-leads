@@ -42,14 +42,14 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - ao abrir um retorno, o modal chama `/api/reconferir`, que testa o site agora e grava o resultado. Se continua fora do ar, o retorno diz "Testei de novo hoje e o endereço X continua fora do ar"; se voltou, não fala disso;
    - "esses dias" até 7 dias do último toque, "há um tempo" depois;
    - a primeira mensagem de WhatsApp e e-mail da VOULT fecha com a linha do portfólio (nunca no Instagram).
-9. **O app diz por onde começar** (`666f4de`, `9fd7303`, **falta publicar**):
+9. **O app diz por onde começar** (`666f4de`, `9fd7303`, publicado em 24/09):
    - o card mostra o gancho na ordem do analista ("Endereço do site não existe", "Site do Google desativado", "Site em endereço gratuito"...) e esconde o tempo de site que não abre;
    - linha "Para hoje" no topo da lista: retornos esperando e sites quebrados sem mensagem, clicáveis;
    - filtro "site quebrado" (`siteQuebrado` em `src/lib/gancho.ts`).
 
 ## EM ANDAMENTO
 
-- Publicado por ele em 24/09 à tarde até `cd9c38b`. **Falta publicar `666f4de` e `9fd7303`** (card com gancho e "Para hoje"): `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes`.
+- Nada pendente: ele publicou tudo em 24/09 (último deploy com `43eea56`, card com gancho e "Para hoje" incluídos). Conferido em produção: home e `/entrar` 200, `/api/reconferir` 401 sem login.
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
 
 ## PRÓXIMA TAREFA
