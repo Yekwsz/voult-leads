@@ -160,6 +160,18 @@ export type Lead = {
   foraDoPerfil?: string | null;
 };
 
+/// Quantas mensagens saíram de cada tipo de abordagem, e quantas pessoas
+/// responderam. "sem_analise" são as mensagens de antes do analista, que
+/// servem de comparação.
+export type DesempenhoAbordagem = {
+  tipo: string;
+  enviadas: number;
+  /// Qualquer resposta marcada: respondeu, em negociação, fechou, disse não.
+  respostas: number;
+  /// Em negociação ou fechou.
+  interessados: number;
+};
+
 export type RegistroHistorico = {
   id: string;
   placeId: string;

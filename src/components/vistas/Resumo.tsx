@@ -2,7 +2,25 @@
 
 import { useMemo } from "react";
 import { AtSign, Mail, MessageCircle, Send, Users } from "lucide-react";
-import type { Lead, RegistroHistorico } from "@/lib/tipos";
+import type {
+  DesempenhoAbordagem,
+  Lead,
+  RegistroHistorico,
+} from "@/lib/tipos";
+
+/// O nome de cada tipo de abordagem, do jeito que ele fala.
+const TIPO_LABEL: Record<string, string> = {
+  sem_site: "Sem site",
+  instagram_sem_site: "Só Instagram, sem site",
+  sem_dominio: "Site sem endereço próprio",
+  site_com_problema: "Site com problema",
+  site_parado: "Site parado ou em construção",
+  atendimento: "Contato pelo WhatsApp no site",
+  google_fraco: "Como aparece no Google",
+  site_a_apresentar: "Apresentação do que oferecem",
+  sem_evidencia: "Sem evidência",
+  sem_analise: "Mensagem antiga, sem análise",
+};
 
 /// ══════════════════════════════════════════════════════════════
 ///  O RESUMO PRECISA MOSTRAR, NÃO SÓ CONTAR
@@ -23,11 +41,14 @@ import type { Lead, RegistroHistorico } from "@/lib/tipos";
 type Props = {
   leads: Lead[];
   historico: RegistroHistorico[];
+  /// Calculado no servidor, na abertura do painel.
+  desempenho: DesempenhoAbordagem[];
 };
 
 const DIAS = 14;
 
-export function Resumo({ leads, historico }: Props) {
+export function Resumo({ leads, historico, desempenho }: Props) {
+  const totalRespostas = desempenho.reduce((s, d) => s + d.respostas, 0);
   const total = leads.length;
 
   const comWhats = leads.filter((l) => l.canais.whatsapp).length;
@@ -231,6 +252,58 @@ export function Resumo({ leads, historico }: Props) {
           ))}
         </div>
       </div>
+
+      {/* ═══════════════════════════════════════════════════════
+          QUAL ABORDAGEM FAZ RESPONDER
+          ═══════════════════════════════════════════════════════
+
+          Pedido dele em 21/09/2026: saber o que funciona em vez de
+          adivinhar. A tabela só diz a verdade se as respostas forem
+          marcadas, e até 23/09 nenhuma tinha sido: por isso o aviso
+          fica visível enquanto não houver nenhuma. */}
+      {desempenho.length > 0 && (
+        <div className="painel px-6 py-6">
+          <h2 className="text-label text-ink-3 uppercase">
+            Resposta por tipo de abordagem
+          </h2>
+          <p className="mt-2 text-sm text-ink-2">
+            {totalRespostas === 0
+              ? "Nenhuma resposta marcada ainda. Quando alguém responder, marque \"Respondeu\" ou \"Disse que não\" no lead: é isso que mostra qual abordagem funciona."
+              : "Cada lead contatado conta uma vez, pela última mensagem escrita para ele. Atualiza ao recarregar a página."}
+          </p>
+          <table className="mt-5 w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-ink-3">
+                <th className="pb-2 font-normal">Abordagem</th>
+                <th className="pb-2 text-right font-normal">Enviadas</th>
+                <th className="pb-2 text-right font-normal">Responderam</th>
+                <th className="pb-2 text-right font-normal">Taxa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {desempenho.map((d) => (
+                <tr key={d.tipo} className="border-t border-white/[0.06]">
+                  <td className="py-2 text-ink-2">{TIPO_LABEL[d.tipo] ?? d.tipo}</td>
+                  <td className="tabular py-2 text-right">{d.enviadas}</td>
+                  <td className="tabular py-2 text-right">
+                    {d.respostas}
+                    {d.interessados > 0 && (
+                      <span className="ml-1 text-xs text-accent-lit">
+                        ({d.interessados} com interesse)
+                      </span>
+                    )}
+                  </td>
+                  <td className="tabular py-2 text-right text-ink-3">
+                    {d.enviadas > 0
+                      ? `${Math.round((d.respostas / d.enviadas) * 100)}%`
+                      : "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

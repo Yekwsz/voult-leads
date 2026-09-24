@@ -981,7 +981,11 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
               </div>
 
               <div className="mt-16">
-                <Resumo leads={leads} historico={historico} />
+                <Resumo
+                  leads={leads}
+                  historico={historico}
+                  desempenho={inicial.desempenho}
+                />
               </div>
 
               <div className="mt-8 grid gap-4 sm:grid-cols-2">

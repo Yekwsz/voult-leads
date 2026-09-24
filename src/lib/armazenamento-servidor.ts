@@ -16,6 +16,7 @@ import { clienteServidor } from "./supabase/servidor";
 import type {
   Busca,
   Config,
+  DesempenhoAbordagem,
   Diagnostico,
   Lead,
   RegistroHistorico,
@@ -40,7 +41,49 @@ export type EstadoInicial = {
   historico: RegistroHistorico[];
   config: Config;
   busca: Busca;
+  desempenho: DesempenhoAbordagem[];
 };
+
+const RESPONDEU = new Set(["respondeu", "em_negociacao", "fechou", "perdeu"]);
+const INTERESSADO = new Set(["em_negociacao", "fechou"]);
+
+/// ══════════════════════════════════════════════════════════════
+///  QUAL ABORDAGEM FAZ A PESSOA RESPONDER
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido dele em 21/09/2026: medir a taxa de resposta por tipo de
+///  oportunidade, para saber o que funciona em vez de adivinhar. Cada
+///  lead contatado conta uma vez, pela mensagem mais recente escrita para
+///  ele; quem foi contatado antes do analista existir entra como "sem
+///  análise", que é a base de comparação: o modelo antigo.
+function medirDesempenho(
+  leads: Lead[],
+  negocioDoLead: Map<string, string>,
+  tipoPorNegocio: Map<string, string>,
+): DesempenhoAbordagem[] {
+  const porTipo = new Map<string, DesempenhoAbordagem>();
+  for (const lead of leads) {
+    const estados = Object.values(lead.canais);
+    const contatado = estados.some(
+      (c) => c.status !== "nao_contatado" && c.status !== "numero_vazio",
+    );
+    if (!contatado || !lead.id) continue;
+
+    const negocioId = negocioDoLead.get(lead.id);
+    const tipo = (negocioId && tipoPorNegocio.get(negocioId)) || "sem_analise";
+    const linha = porTipo.get(tipo) ?? {
+      tipo,
+      enviadas: 0,
+      respostas: 0,
+      interessados: 0,
+    };
+    linha.enviadas += 1;
+    if (estados.some((c) => RESPONDEU.has(c.status))) linha.respostas += 1;
+    if (estados.some((c) => INTERESSADO.has(c.status))) linha.interessados += 1;
+    porTipo.set(tipo, linha);
+  }
+  return [...porTipo.values()].sort((a, b) => b.enviadas - a.enviadas);
+}
 
 const CAMPOS_PERFIL = `
   nome, whatsapp_proprio, instagram_username, canal_preferido,
@@ -65,7 +108,7 @@ export async function carregarPainel(
 ): Promise<EstadoInicial> {
   const supabase = await clienteServidor();
 
-  const [perfil, leads, prospeccoes] = await Promise.all([
+  const [perfil, leads, prospeccoes, dossies] = await Promise.all([
     supabase
       .from("perfis")
       .select(CAMPOS_PERFIL)
@@ -84,9 +127,28 @@ export async function carregarPainel(
       .eq("usuario_id", usuarioId)
       .order("em", { ascending: false })
       .limit(500),
+    // Só o tipo de cada mensagem, sem o texto: é para a tabela de
+    // desempenho, e o dossiê inteiro pesaria na primeira carga.
+    supabase
+      .from("dossies")
+      .select("negocio_id, oportunidade, criado_em")
+      .order("criado_em", { ascending: false })
+      .limit(2000),
   ]);
 
   const linhasLead = (leads.data ?? []) as unknown as LinhaLead[];
+
+  // A mensagem mais recente de cada negócio decide o tipo dele.
+  const tipoPorNegocio = new Map<string, string>();
+  for (const d of (dossies.data ?? []) as {
+    negocio_id: string;
+    oportunidade: string;
+  }[]) {
+    if (!tipoPorNegocio.has(d.negocio_id)) {
+      tipoPorNegocio.set(d.negocio_id, d.oportunidade);
+    }
+  }
+  const negocioDoLead = new Map(linhasLead.map((l) => [l.id, l.negocio_id]));
 
   // O diagnóstico não é do lead, é do negócio: dois usuários que encontram
   // a mesma empresa leem a mesma medição, feita uma vez só.
@@ -170,5 +232,6 @@ export async function carregarPainel(
     ),
     config: paraConfig(linhaPerfil),
     busca: paraBusca(linhaPerfil),
+    desempenho: medirDesempenho(montados, negocioDoLead, tipoPorNegocio),
   };
 }

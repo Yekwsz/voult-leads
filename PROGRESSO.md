@@ -38,10 +38,16 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## PRÓXIMA TAREFA
 
-Bloco 4, busca:
-- usar `sinaisDeRedeNoSite` e o endereço do site dentro da busca, para a rede sair antes de chegar à lista;
-- avaliar fonte gratuita nova com telefone (Foursquare OS Places, licença Apache 2.0) para passar do teto do OpenStreetMap;
-- velocidade.
+**Fonte nova de leads: Overture Maps Places** (a maior alavanca de volume que existe de graça).
+- O que é: base aberta de ~60 milhões de lugares da Overture Maps Foundation (Meta, Microsoft, Amazon), com telefone, site, redes sociais, categoria e `confidence`. Boa parte dos telefones vem de páginas de empresas no Facebook, ou seja, publicados pela própria empresa. Licença CDLA Permissive 2.0 (uso comercial permitido). Atualização mensal.
+- Acesso público, sem conta: `s3://overturemaps-us-west-2/release/2026-09-23.0/theme=places/type=place/*.parquet` (16 arquivos de ~700 MB; conferido em 24/09). Lista de releases: `https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/?list-type=2&prefix=release/&delimiter=/`.
+- Plano:
+  1. Medir com DuckDB (já instalado em `scratchpad/overture/node_modules/@duckdb/node-api`): lugares com telefone em Curitiba, Canoas e POA, filtrando pelo `bbox` (a leitura só baixa os grupos de linhas daquela área). Conferir `DESCRIBE` do esquema (campos `names.primary`, `categories.primary` ou `taxonomy`, `phones`, `websites`, `socials`, `addresses`, `confidence`, `operating_status`).
+  2. Se o volume compensar (a hipótese é 10x o OpenStreetMap), montar ETL por estado (RS, SC, PR primeiro): `confidence >= 0.7`, aberto, com telefone brasileiro válido, categorias dos nichos do catálogo. Gravar numa tabela `lugares_abertos` no Supabase (ou arquivo por estado), com `fonte = 'overture'`.
+  3. Na busca (`/api/buscar`), consultar essa tabela como mais uma fonte, antes do Overpass, passando pelo mesmo `selecionar` (ICP, telefone compartilhado, dedup).
+- Bloqueio desta sessão: o verificador de segurança da automação passou a recusar a execução do DuckDB (e o deploy). Rodar numa sessão nova ou fora do modo automático.
+
+Depois, na busca: usar `sinaisDeRedeNoSite` para tirar rede antes da lista; velocidade.
 
 Depois: ocultar da lista os leads antigos que o ICP de hoje descartaria (sem apagar nada), métricas por tipo de oportunidade, análise em lote.
 
