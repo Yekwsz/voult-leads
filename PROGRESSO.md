@@ -2,13 +2,13 @@
 
 Registro para continuar o trabalho entre sessões. Quem retomar: leia isto primeiro, valide o estado (`git log`, `npm test`, `npx tsc --noEmit`, deploy atual com `list_deployments`) e siga de **PRÓXIMA TAREFA**.
 
-Última atualização: 24/09/2026, manhã (sessão autônoma).
+Última atualização: 24/09/2026, noite (execução contínua, Fase 2).
 
 ## CONTEXTO
 
 - Código: `Downloads/voult-leads`, Next.js 16, Supabase `ljmiqflibkdzgxknjoth`, Vercel `voult-leads` na região `gru1` (deploy manual: `npx vercel deploy --prod --yes`; o GitHub NÃO publica sozinho).
 - Node fora do PATH: prefixar `export PATH="/c/Program Files/nodejs:$PATH"` no Bash.
-- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 70 testes em `testes/`.
+- Testes: `npm test` (runner nativo do Node, sem dependência; compila `src/lib` para `.teste-build/`). 80 testes em `testes/`.
 - A IA de mensagem roda na Groq gratuita: `gpt-oss-120b` com 8.000 tokens/minuto, dividido com o chatbot. Troca sozinha para `qwen/qwen3.8-27b` e `openai/gpt-oss-20b` quando a cota estoura (429). Lista trocável por `GROQ_MODELOS_RESERVA`.
 - Teste local da IA: `scratchpad/testar-ia-nova.mjs` e `scratchpad/testar-reconferir.mjs` usam `.teste-build` e a chave de `Downloads/API KEY GROQ.txt` (nunca imprimir a chave).
 - O classificador de automação desta sessão bloqueia o `vercel deploy`. Commit e push funcionam.
@@ -46,11 +46,19 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - o card mostra o gancho na ordem do analista ("Endereço do site não existe", "Site do Google desativado", "Site em endereço gratuito"...) e esconde o tempo de site que não abre;
    - linha "Para hoje" no topo da lista: retornos esperando e sites quebrados sem mensagem, clicáveis;
    - filtro "site quebrado" (`siteQuebrado` em `src/lib/gancho.ts`).
+10. **Revisão e fila, noite de 24/09** (`75784da` e `11530ac`, NÃO publicados): a revisão reprova "autoridade" e o site fora do ar tratado como hipótese; a fila de retorno começa pelos sites quebrados, com link próprio no "Para hoje".
+11. **O limite do WhatsApp e o retorno por e-mail** (NÃO publicado), da pesquisa da Fase 2 das operações (`Obsidian/01 Projetos/Operacoes`):
+   - Fato: em 17/10/2025 o WhatsApp anunciou limite mensal de mensagens para quem não responde (TechCrunch); o número não é público. Medido no banco em 24/09: 231 conversas e 232 mensagens sem resposta em 25 dias.
+   - `semRespostaNoWhatsapp` conta conversas e mensagens sem resposta em 30 dias; o "Para hoje" mostra a linha, em cor de aviso a partir de `AVISO_WHATSAPP_SEM_RESPOSTA` (100), pedindo para conferir o contador no próprio WhatsApp.
+   - `retornoPeloEmail`: quem espera retorno no WhatsApp e tem e-mail nunca usado (70 no banco, 60 já com 3 dias). Atalho "podem ir por e-mail" no "Para hoje" (Belkins 2026: trocar de canal depois de sequência sem resposta).
+   - `diasDesdeContato` mudou: resposta em qualquer canal tira o lead da fila de todos, e o toque mais recente em qualquer canal conta. Sem isso, o e-mail de ontem não impedia o retorno de hoje pelo WhatsApp.
+   - 9 testes novos em `testes/limite-whatsapp.test.mjs`.
 
 ## EM ANDAMENTO
 
-- Nada pendente: ele publicou tudo em 24/09 (último deploy com `43eea56`, card com gancho e "Para hoje" incluídos). Conferido em produção: home e `/entrar` 200, `/api/reconferir` 401 sem login.
+- **Falta ele publicar:** `75784da`, `11530ac` e o commit do limite do WhatsApp. `cd Downloads\voult-leads; npx.cmd vercel deploy --prod --yes`. O último deploy é o `43eea56`.
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
+- Tela do limite não conferida no navegador: o painel fica atrás do login. Conferir depois do deploy.
 
 ## PRÓXIMA TAREFA
 
@@ -79,7 +87,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 70 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno e fila.
-- `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09.
+- 80 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp e fila entre canais.
+- `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09, à noite.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.

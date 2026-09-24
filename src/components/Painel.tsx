@@ -27,11 +27,15 @@ import {
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
 import {
+  AVISO_WHATSAPP_SEM_RESPOSTA,
   DIAS_PARA_RETORNAR,
+  JANELA_LIMITE_WHATSAPP_DIAS,
   diasDesdeContato,
   montarCanais,
   ordenarPorPotencial,
   precisaRetorno,
+  retornoPeloEmail,
+  semRespostaNoWhatsapp,
 } from "@/lib/canais";
 import { siteQuebrado } from "@/lib/gancho";
 import { paraCSV } from "@/lib/importacao";
@@ -137,6 +141,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const [soParaRetornar, setSoParaRetornar] = useState(false);
   /// Só os leads com o site quebrado (ver `siteQuebrado` em gancho.ts).
   const [soSiteQuebrado, setSoSiteQuebrado] = useState(false);
+  /// Só quem espera retorno no WhatsApp e tem e-mail nunca usado (ver
+  /// `retornoPeloEmail` em canais.ts).
+  const [soRetornoPorEmail, setSoRetornoPorEmail] = useState(false);
   /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
   /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
   /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
@@ -724,6 +731,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       }
       if (soSemSite && lead.negocio.site) return false;
       if (soParaRetornar && !precisaRetorno(lead)) return false;
+      if (soRetornoPorEmail && !retornoPeloEmail(lead)) return false;
       if (soSiteQuebrado && !siteQuebrado(lead.negocio, lead.diagnostico)) {
         return false;
       }
@@ -738,7 +746,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       //
       //  Quando a fila de retorno está ligada, ela manda: é justamente
       //  esse o pedido.
-      if (escondeTratados && !soParaRetornar) {
+      if (escondeTratados && !soParaRetornar && !soRetornoPorEmail) {
         const algum = Object.values(lead.canais).some(
           (c) => c.status !== "nao_contatado",
         );
@@ -758,7 +766,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     //  O que importa aqui é outra coisa: quem está esperando há mais
     //  tempo vai primeiro. É a ordem em que um vendedor de verdade
     //  trabalharia a fila.
-    if (soParaRetornar) {
+    if (soParaRetornar || soRetornoPorEmail) {
       // Em 24/09/2026 eram 187 retornos, e os 10 com o site quebrado (o
       // retorno mais forte que existe) ficavam perdidos no meio. Eles vêm
       // primeiro; dentro de cada grupo, quem espera há mais tempo.
@@ -782,6 +790,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     filtroTexto,
     soSemSite,
     soParaRetornar,
+    soRetornoPorEmail,
     soSiteQuebrado,
     escondeTratados,
     mostrarForaDoPerfil,
@@ -824,6 +833,17 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     () => leads.filter((l) => !l.foraDoPerfil && precisaRetorno(l)).length,
     [leads],
   );
+  /// Dos que esperam retorno, quantos podem receber por e-mail. Trocar de
+  /// canal alivia o limite do WhatsApp; ver `retornoPeloEmail`.
+  const retornosPorEmail = useMemo(
+    () => leads.filter((l) => !l.foraDoPerfil && retornoPeloEmail(l)).length,
+    [leads],
+  );
+  /// Quanto do limite mensal do WhatsApp já foi gasto com quem não
+  /// respondeu. Conta todo mundo: para o WhatsApp não existe "fora do
+  /// perfil". Ver `semRespostaNoWhatsapp`.
+  const whatsSemResposta = useMemo(() => semRespostaNoWhatsapp(leads), [leads]);
+  const whatsNoAviso = whatsSemResposta.mensagens >= AVISO_WHATSAPP_SEM_RESPOSTA;
   const quantosForaDoPerfil = useMemo(
     () => leads.filter((l) => l.foraDoPerfil).length,
     [leads],
@@ -1116,7 +1136,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                     marcando zero vira paisagem e para de ser lido. */}
                 {aguardandoRetorno > 0 && (
                   <button
-                    onClick={() => setSoParaRetornar((v) => !v)}
+                    onClick={() => {
+                      setSoParaRetornar((v) => !v);
+                      setSoRetornoPorEmail(false);
+                    }}
                     className={`rounded-btn border px-3 py-1.5 text-sm transition ${
                       soParaRetornar
                         ? "border-accent bg-accent/12"
@@ -1161,16 +1184,23 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                 )}
               </div>
 
-              {/* Para hoje: ver o comentário de `quebradosSemMensagem`. */}
-              {(aguardandoRetorno > 0 || quebradosSemMensagem > 0) && (
+              {/* Para hoje: ver o comentário de `quebradosSemMensagem`. A
+                  linha do WhatsApp aparece mesmo sem retorno esperando:
+                  ver `semRespostaNoWhatsapp`. */}
+              {(aguardandoRetorno > 0 ||
+                quebradosSemMensagem > 0 ||
+                whatsSemResposta.mensagens > 0) && (
                 <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
-                  <span className="text-ink-2">Para hoje:</span>
+                  {(aguardandoRetorno > 0 || quebradosSemMensagem > 0) && (
+                    <span className="text-ink-2">Para hoje:</span>
+                  )}
                   {retornosQuebrados > 0 && (
                     <>
                       <button
                         onClick={() => {
                           setSoParaRetornar(true);
                           setSoSiteQuebrado(true);
+                          setSoRetornoPorEmail(false);
                         }}
                         className="font-medium text-accent-lit underline underline-offset-2 transition hover:text-off"
                       >
@@ -1187,12 +1217,30 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                       onClick={() => {
                         setSoParaRetornar(true);
                         setSoSiteQuebrado(false);
+                        setSoRetornoPorEmail(false);
                       }}
                       className="text-accent-lit underline underline-offset-2 transition hover:text-off"
                     >
                       {aguardandoRetorno}{" "}
                       {aguardandoRetorno === 1 ? "retorno esperando" : "retornos esperando"}
                     </button>
+                  )}
+                  {retornosPorEmail > 0 && (
+                    <>
+                      <span className="text-ink-3">·</span>
+                      <button
+                        onClick={() => {
+                          setSoRetornoPorEmail(true);
+                          setSoParaRetornar(false);
+                          setSoSiteQuebrado(false);
+                        }}
+                        className="text-accent-lit underline underline-offset-2 transition hover:text-off"
+                        title="Esperam retorno no WhatsApp e têm um e-mail que nunca recebeu nada. Trocar de canal chega em quem ignorou o WhatsApp, e o e-mail não pesa no limite dele. No card, use o botão de e-mail."
+                      >
+                        {retornosPorEmail}{" "}
+                        {retornosPorEmail === 1 ? "pode ir por e-mail" : "podem ir por e-mail"}
+                      </button>
+                    </>
                   )}
                   {aguardandoRetorno > 0 && quebradosSemMensagem > 0 && (
                     <span className="text-ink-3">·</span>
@@ -1202,6 +1250,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                       onClick={() => {
                         setSoSiteQuebrado(true);
                         setSoParaRetornar(false);
+                        setSoRetornoPorEmail(false);
                         setEscondeTratados(true);
                       }}
                       className="text-accent-lit underline underline-offset-2 transition hover:text-off"
@@ -1210,16 +1259,31 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                       mensagem
                     </button>
                   )}
-                  {(soParaRetornar || soSiteQuebrado) && (
+                  {(soParaRetornar || soSiteQuebrado || soRetornoPorEmail) && (
                     <button
                       onClick={() => {
                         setSoParaRetornar(false);
                         setSoSiteQuebrado(false);
+                        setSoRetornoPorEmail(false);
                       }}
                       className="ml-auto text-xs text-ink-3 transition hover:text-off"
                     >
                       Ver todos
                     </button>
+                  )}
+                  {whatsSemResposta.mensagens > 0 && (
+                    <p
+                      className={`w-full text-xs ${whatsNoAviso ? "text-warn" : "text-ink-3"}`}
+                      title="Desde outubro de 2025 o WhatsApp limita por mês as mensagens para quem não responde. O número não é público; perto dele, o WhatsApp mostra um contador no topo da conversa. Quem respondeu sai desta conta quando é marcado aqui."
+                    >
+                      WhatsApp, últimos {JANELA_LIMITE_WHATSAPP_DIAS} dias:{" "}
+                      {whatsSemResposta.conversas}{" "}
+                      {whatsSemResposta.conversas === 1 ? "conversa" : "conversas"} sem
+                      resposta, com {whatsSemResposta.mensagens}{" "}
+                      {whatsSemResposta.mensagens === 1 ? "mensagem" : "mensagens"}.
+                      {whatsNoAviso &&
+                        " O WhatsApp limita isso por mês. Confira se ele mostra um contador ao abrir conversa com número novo, marque quem respondeu e mande por e-mail os retornos que puder."}
+                    </p>
                   )}
                 </div>
               )}

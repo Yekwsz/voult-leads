@@ -5,6 +5,7 @@ import type {
   EstadoCanal,
   Lead,
   Negocio,
+  StatusCanal,
 } from "./tipos";
 import { classificarEnderecoSite } from "./endereco-site";
 import { certificadoInvalido, siteNaoAbre } from "./motivo";
@@ -262,17 +263,29 @@ export function precisaRetorno(lead: Lead, agora = Date.now()): boolean {
   return diasDesdeContato(lead, agora) >= DIAS_PARA_RETORNAR;
 }
 
+/// Resposta em qualquer canal encerra a fila de todos. Quem respondeu no
+/// e-mail e recebe retorno no WhatsApp lê insistência, não atenção.
+const TEVE_RESPOSTA: ReadonlySet<StatusCanal> = new Set([
+  "respondeu",
+  "em_negociacao",
+  "fechou",
+  "perdeu",
+]);
+
 /// Há quantos dias foi o último toque (primeira mensagem ou retorno) no
 /// canal que está esperando resposta há mais tempo. Devolve -1 quando não
 /// há nenhum esperando, ou quando os retornos já acabaram: assim uma
 /// comparação só resolve as duas perguntas, e `-1` nunca passa do limite.
 export function diasDesdeContato(lead: Lead, agora = Date.now()): number {
-  let maisAntigo = -1;
+  const canais = Object.values(lead.canais);
+  if (canais.some((c) => TEVE_RESPOSTA.has(c.status))) return -1;
 
-  for (const canal of Object.values(lead.canais)) {
+  let maisAntigo = -1;
+  let maisRecente = -Infinity;
+
+  for (const canal of canais) {
     if (canal.status !== "contato_iniciado") continue;
     if (!canal.contatadoEm) continue;
-    if ((canal.retornos ?? 0) >= MAX_RETORNOS) continue;
 
     const ultimoToque = canal.ultimoRetornoEm ?? canal.contatadoEm;
     const quando = Date.parse(ultimoToque);
@@ -280,11 +293,25 @@ export function diasDesdeContato(lead: Lead, agora = Date.now()): number {
     // topo da fila. Sem data confiável, ele simplesmente não entra.
     if (Number.isNaN(quando)) continue;
 
+    // O toque mais recente vale mesmo no canal que já esgotou os retornos.
+    if (quando > maisRecente) maisRecente = quando;
+    if ((canal.retornos ?? 0) >= MAX_RETORNOS) continue;
+
     const dias = Math.floor((agora - quando) / UM_DIA_MS);
     if (dias > maisAntigo) maisAntigo = dias;
   }
 
-  return maisAntigo;
+  if (maisAntigo < 0) return -1;
+
+  // ═══════════════════════════════════════════════════════════
+  //  UM TOQUE RECENTE EM OUTRO CANAL JÁ É O RETORNO
+  // ═══════════════════════════════════════════════════════════
+  //
+  //  O e-mail mandado ontem para quem ignorou o WhatsApp é a segunda
+  //  tentativa. Sem isto, o mesmo lead continuava na fila do WhatsApp e
+  //  recebia duas mensagens em dois canais na mesma semana. A conta volta
+  //  a correr do toque mais recente, em qualquer canal.
+  return Math.min(maisAntigo, Math.floor((agora - maisRecente) / UM_DIA_MS));
 }
 
 /// Qual retorno seria o próximo neste canal: 1 ou 2. Null quando já
@@ -294,6 +321,82 @@ export function proximoRetorno(estado: EstadoCanal | undefined): 1 | 2 | null {
   const feitos = estado.retornos ?? 0;
   if (feitos >= MAX_RETORNOS) return null;
   return feitos === 0 ? 1 : 2;
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O RETORNO PODE IR POR OUTRO CANAL
+/// ══════════════════════════════════════════════════════════════
+///
+///  Medido no banco em 24/09/2026: dos leads esperando retorno no
+///  WhatsApp, 70 tinham um e-mail publicado que nunca recebeu nada. O
+///  estudo de follow-up da Belkins de 2026 (7,5 milhões de e-mails de
+///  2025) recomenda trocar de canal quando a sequência não teve resposta,
+///  em vez de insistir no mesmo. E cada retorno que sai por e-mail é uma
+///  mensagem a menos na conta do WhatsApp (ver `semRespostaNoWhatsapp`).
+///
+///  Mandado o e-mail, o WhatsApp sai da fila por 3 dias sozinho: o toque
+///  novo conta em `diasDesdeContato`.
+export function retornoPeloEmail(lead: Lead, agora = Date.now()): boolean {
+  const { whatsapp, email } = lead.canais;
+  if (!whatsapp || !email) return false;
+  if (email.status !== "nao_contatado") return false;
+  if (proximoRetorno(whatsapp) === null) return false;
+  return precisaRetorno(lead, agora);
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  O LIMITE DO WHATSAPP PARA QUEM NÃO RESPONDE
+/// ══════════════════════════════════════════════════════════════
+///
+///  Em 17/10/2025 o WhatsApp anunciou um limite mensal para mensagens
+///  mandadas a quem não responde, valendo para pessoas e empresas
+///  (TechCrunch). O número não é público e muda por país e por grupo de
+///  teste; perto dele, o próprio WhatsApp mostra um contador. Um guia de
+///  set/2026 (Invent) cita "102 de 150 iniciadas" como exemplo e diz que
+///  prospecção fria pelo aplicativo esbarra nele.
+///
+///  Medido em 24/09/2026: 232 mensagens sem resposta em 25 dias, com 187
+///  retornos por mandar, e cada retorno sem resposta entra na mesma conta.
+///  O app não sabe o limite da conta dele, mas sabe quanto já foi gasto.
+///
+///  Conta só quem continua em "contato iniciado". Quem respondeu, até com
+///  um não, sai da conta, e é por isso que marcar a resposta importa. Os
+///  retornos contam pela data do último: com dois, o primeiro pode ter
+///  saído antes da janela e a conta sobra em um. Melhor sobrar que faltar.
+export const JANELA_LIMITE_WHATSAPP_DIAS = 30;
+
+/// A partir daqui o painel pede para ele olhar o contador no próprio
+/// WhatsApp. Não é o limite, que não é público: é o ponto em que vale
+/// conferir, abaixo do exemplo de 150 que foi publicado.
+export const AVISO_WHATSAPP_SEM_RESPOSTA = 100;
+
+export function semRespostaNoWhatsapp(
+  leads: Lead[],
+  agora = Date.now(),
+): { conversas: number; mensagens: number } {
+  const inicio = agora - JANELA_LIMITE_WHATSAPP_DIAS * UM_DIA_MS;
+  let conversas = 0;
+  let mensagens = 0;
+
+  for (const lead of leads) {
+    const w = lead.canais.whatsapp;
+    if (!w || w.status !== "contato_iniciado") continue;
+
+    let destaConversa = 0;
+    const primeira = Date.parse(w.contatadoEm ?? "");
+    if (!Number.isNaN(primeira) && primeira >= inicio) destaConversa += 1;
+    const ultimoRetorno = Date.parse(w.ultimoRetornoEm ?? "");
+    if (!Number.isNaN(ultimoRetorno) && ultimoRetorno >= inicio) {
+      destaConversa += w.retornos ?? 0;
+    }
+
+    if (destaConversa > 0) {
+      conversas += 1;
+      mensagens += destaConversa;
+    }
+  }
+
+  return { conversas, mensagens };
 }
 
 export function ordenarPorPotencial(leads: Lead[]): Lead[] {
