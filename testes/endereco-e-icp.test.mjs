@@ -101,3 +101,10 @@ test("o ramo que vai para o lead: traduzido, e pelo nome quando a categoria é g
   assert.equal(ramoDoNegocio({ nome: "Marcelo A Neto", categoria: "company" }), "");
   assert.equal(ramoDoNegocio({ nome: "Qualquer", categoria: "dentist" }), "Odontologia");
 });
+
+test("categoria genérica com o ramo no nome não é rebaixada", () => {
+  const humana = avaliarIcp(negocio("Humana Odontologia", null, "yes"));
+  assert.ok(!humana.rebaixar.includes("ramo não identificado"));
+  const semPista = avaliarIcp(negocio("Marcelo A Neto Serviços", null, "company"));
+  assert.ok(semPista.rebaixar.includes("ramo não identificado"));
+});

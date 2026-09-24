@@ -2,6 +2,7 @@ import { ETIQUETAS_QUE_PAGAM } from "./classificar";
 import { classificarEnderecoSite } from "./endereco-site";
 import { segmentoDoLead } from "./nichos";
 import { nomeDeRede } from "./redes";
+import { ramoDoNegocio } from "./segmentos";
 import { telefoneConfirmado } from "./tipos";
 import type { Negocio } from "./tipos";
 
@@ -259,7 +260,9 @@ export function avaliarIcp(negocio: Negocio): Veredicto {
     rebaixar.push("ramo de ticket baixo");
     ajuste -= 15;
   }
-  if (CATEGORIA_FRACA.has(categoria)) {
+  // "Humana Odontologia" chega com a categoria "yes", mas o nome diz o
+  // ramo. Só rebaixa quando nem o nome diz (ver `ramoDoNegocio`).
+  if (CATEGORIA_FRACA.has(categoria) && !ramoDoNegocio(negocio)) {
     rebaixar.push("ramo não identificado");
     ajuste -= 5;
   }

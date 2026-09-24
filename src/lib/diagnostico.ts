@@ -945,7 +945,16 @@ async function lerPerfilUmaVez(
 
     const bruto = await lerLimitado(resposta);
     if (!bruto) return null;
-    const tempoMs = Date.now() - inicio;
+    // Mesma regra do diagnóstico ("UMA MEDIÇÃO SÓ NÃO PROVA LENTIDÃO"). Em
+    // 24/09/2026 a Marco Polo Surf levou mais de 3 s nesta leitura e 0,25 s
+    // em todas as seguintes: servidor que dorme e acorda na primeira visita.
+    // O dono confere com o servidor acordado, então só vale o que continua
+    // lento na leitura seguinte.
+    let tempoMs = Date.now() - inicio;
+    if (tempoMs > LENTO_MS) {
+      const outra = await medirDeNovo(url, controller.signal);
+      if (outra !== null) tempoMs = Math.min(tempoMs, outra);
+    }
 
     // Script, estilo e comentário carregam texto que não é conteúdo.
     const html = semCodigo(bruto);
