@@ -1,5 +1,7 @@
 import type { OportunidadeId } from "./analista";
+import { dominioNaoEncontrado, siteNaoAbre } from "./motivo";
 import { nomeCurto } from "./nome-curto";
+import type { Diagnostico } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  A SEGUNDA MENSAGEM, PARA QUEM NÃO RESPONDEU
@@ -87,6 +89,30 @@ function assunto(
     default:
       return { primeiro: "o site de vocês", ultimo: "um site novo" };
   }
+}
+
+/// ══════════════════════════════════════════════════════════════
+///  SEM DOSSIÊ, O ASSUNTO SAI DO DIAGNÓSTICO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Quem foi abordado antes de 21/09/2026 não tem dossiê, e o retorno
+///  falava só de "o site de vocês". Em 24/09/2026, 10 desses leads tinham
+///  o site fora do ar (domínio morto, quase todos). O modelo antigo da
+///  primeira mensagem dizia justamente "o site de vocês não está abrindo",
+///  então o retorno pode voltar a esse assunto sem inventar nada. Fora
+///  desses dois casos (sem site, site que não abre), fica o genérico.
+export function assuntoSemDossie(
+  site: string | null,
+  diagnostico: Diagnostico | null | undefined,
+): { oportunidade: OportunidadeId; titulo: string } | null {
+  if (!site) return { oportunidade: "sem_site", titulo: "Primeiro site do negócio" };
+  if (dominioNaoEncontrado(diagnostico)) {
+    return { oportunidade: "site_com_problema", titulo: "Endereço do site não encontrado" };
+  }
+  if (siteNaoAbre(diagnostico)) {
+    return { oportunidade: "site_com_problema", titulo: "Site fora do ar" };
+  }
+  return null;
 }
 
 export type DadosDoRetorno = {

@@ -1,7 +1,7 @@
 // O retorno para quem não respondeu, e a fila que decide quem recebe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mensagemDeRetorno } from "../.teste-build/retorno.js";
+import { assuntoSemDossie, mensagemDeRetorno } from "../.teste-build/retorno.js";
 import { diasDesdeContato, precisaRetorno, proximoRetorno } from "../.teste-build/canais.js";
 
 const DIA = 86_400_000;
@@ -158,4 +158,23 @@ test("ordem da lista: o endereço do site já pesa antes do diagnóstico", async
     pontuar(comSite("https://clinicateste.negocio.site/", medido)),
     pontuar(comSite("https://clinicateste.com.br", medido)),
   );
+});
+
+test("retorno sem dossiê: o assunto sai do diagnóstico, e só quando é seguro", () => {
+  const morto = { alcancavel: false, erro: "Domínio não encontrado" };
+  const velho = { alcancavel: false, erro: "Destino não é um endereço público" };
+  const barrado = { alcancavel: false, erro: "Bloqueado para leitura automática" };
+  const ok = { alcancavel: true };
+  assert.deepEqual(assuntoSemDossie("https://x.com.br", morto), { oportunidade: "site_com_problema", titulo: "Endereço do site não encontrado" });
+  assert.equal(assuntoSemDossie("https://x.com.br", velho).titulo, "Site fora do ar");
+  assert.equal(assuntoSemDossie(null, null).oportunidade, "sem_site");
+  // Proteção contra robô e site que abre: nada a afirmar, fica o genérico.
+  assert.equal(assuntoSemDossie("https://x.com.br", barrado), null);
+  assert.equal(assuntoSemDossie("https://x.com.br", ok), null);
+  const texto = mensagemDeRetorno({
+    numero: 1, nomeNegocio: "Pugg Food & Beer", remetente: "Pietro", empresa: "VOULT",
+    ...(() => { const a = assuntoSemDossie("https://www.pugghotdog.com.br/", velho); return { oportunidade: a.oportunidade, tituloOportunidade: a.titulo }; })(),
+    agora: new Date("2026-09-24T12:00:00-03:00"),
+  });
+  assert.match(texto, /o site de vocês, que não estava abrindo/);
 });

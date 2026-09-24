@@ -12,7 +12,7 @@ import {
   renderizarMensagem,
 } from "@/lib/mensagem";
 import { MOTIVO_LABEL, detectarMotivo } from "@/lib/motivo";
-import { mensagemDeRetorno } from "@/lib/retorno";
+import { assuntoSemDossie, mensagemDeRetorno } from "@/lib/retorno";
 import type { OportunidadeId } from "@/lib/analista";
 import { CANAL_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
@@ -136,16 +136,20 @@ export function ModalContato({
     [remetente, empresa, profissao, servico, nomeResponsavel],
   );
 
-  const [texto, setTexto] = useState(() =>
-    numeroRetorno
-      ? mensagemDeRetorno({
-          numero: numeroRetorno,
-          nomeNegocio: lead.negocio.nome,
-          remetente,
-          empresa: empresa || "",
-        })
-      : renderizarMensagem(lead, sugerido, contexto),
-  );
+  const [texto, setTexto] = useState(() => {
+    if (!numeroRetorno) return renderizarMensagem(lead, sugerido, contexto);
+    // Sem dossiê (abordados antes de 21/09), o assunto sai do diagnóstico.
+    // Com dossiê, o efeito abaixo troca pelo assunto do que foi enviado.
+    const semDossie = assuntoSemDossie(lead.negocio.site, lead.diagnostico);
+    return mensagemDeRetorno({
+      numero: numeroRetorno,
+      nomeNegocio: lead.negocio.nome,
+      remetente,
+      empresa: empresa || "",
+      oportunidade: semDossie?.oportunidade ?? null,
+      tituloOportunidade: semDossie?.titulo ?? null,
+    });
+  });
   const [assunto, setAssunto] = useState(() =>
     numeroRetorno
       ? "Sobre a mensagem que te mandei"
