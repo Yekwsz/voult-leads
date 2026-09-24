@@ -121,3 +121,15 @@ test("gancho do card: o que a mensagem vai usar, na ordem do analista", async ()
   assert.equal(ganchoDoLead(n(null), null).texto, "Não tem site");
   assert.equal(ganchoDoLead(n("https://x.com.br"), d({})).forte, false);
 });
+
+test("site quebrado: o que o dono abre e vê quebrado, e só isso", async () => {
+  const { siteQuebrado } = await import("../.teste-build/gancho.js");
+  const n = (site) => ({ placeId: "x", nome: "Teste", endereco: "", cidade: "Porto Alegre", uf: "RS", telefone: null, telefoneOrigem: null, site, instagram: null, email: null, nota: null, totalAvaliacoes: null, categoria: "dentist" });
+  const d = (extra) => ({ placeId: "x", alcancavel: true, tempoCarregamentoMs: 900, temViewport: true, temWhatsapp: true, temTitle: true, temMetaDescription: true, temHttps: true, rodadoEm: "", ...extra });
+  assert.equal(siteQuebrado(n("https://x.com.br"), d({ alcancavel: false, erro: "Domínio não encontrado" })), true);
+  assert.equal(siteQuebrado(n("https://x.negocio.site/"), null), true);
+  assert.equal(siteQuebrado(n("https://x.com.br"), d({ alcancavel: false, erro: "Certificado de segurança inválido" })), true);
+  assert.equal(siteQuebrado(n("https://x.com.br"), d({ alcancavel: false, erro: "Bloqueado para leitura automática" })), false);
+  assert.equal(siteQuebrado(n("https://x.wixsite.com/site"), d({})), false, "gratuito funciona, só não é dele");
+  assert.equal(siteQuebrado(n(null), null), false);
+});

@@ -24,6 +24,25 @@ import type { Diagnostico, Negocio } from "./tipos";
 ///  cor de destaque.
 export type Gancho = { texto: string; forte: boolean };
 
+/// O site que o dono abre e vê quebrado: o gancho mais forte que existe,
+/// porque é verificável na hora e ele quase nunca sabe. É a fila "Para
+/// hoje" do painel. Endereço gratuito e página em plataforma não entram:
+/// o site funciona, só não é dele.
+export function siteQuebrado(
+  negocio: Negocio,
+  diagnostico: Diagnostico | null,
+): boolean {
+  if (!negocio.site) return false;
+  if (classificarEnderecoSite(negocio.site)?.tipo === "google_desativado") {
+    return true;
+  }
+  return (
+    dominioNaoEncontrado(diagnostico) ||
+    certificadoInvalido(diagnostico) ||
+    siteNaoAbre(diagnostico)
+  );
+}
+
 export function ganchoDoLead(
   negocio: Negocio,
   diagnostico: Diagnostico | null,

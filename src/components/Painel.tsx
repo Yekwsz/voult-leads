@@ -33,6 +33,7 @@ import {
   ordenarPorPotencial,
   precisaRetorno,
 } from "@/lib/canais";
+import { siteQuebrado } from "@/lib/gancho";
 import { paraCSV } from "@/lib/importacao";
 import { segmentoEmPortugues } from "@/lib/segmentos";
 import { DUR, EASE_GLASS } from "@/lib/utils";
@@ -134,6 +135,8 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const [soSemSite, setSoSemSite] = useState(false);
   /// A fila de retorno: quem foi abordado, não respondeu, e já faz dias.
   const [soParaRetornar, setSoParaRetornar] = useState(false);
+  /// Só os leads com o site quebrado (ver `siteQuebrado` em gancho.ts).
+  const [soSiteQuebrado, setSoSiteQuebrado] = useState(false);
   /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
   /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
   /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
@@ -721,6 +724,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
       }
       if (soSemSite && lead.negocio.site) return false;
       if (soParaRetornar && !precisaRetorno(lead)) return false;
+      if (soSiteQuebrado && !siteQuebrado(lead.negocio, lead.diagnostico)) {
+        return false;
+      }
       // ═══════════════════════════════════════════════════════
       //  OS DOIS BOTÕES SE CANCELAVAM
       // ═══════════════════════════════════════════════════════
@@ -770,9 +776,29 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     filtroTexto,
     soSemSite,
     soParaRetornar,
+    soSiteQuebrado,
     escondeTratados,
     mostrarForaDoPerfil,
   ]);
+
+  /// ═══════════════════════════════════════════════════════════
+  ///  PARA HOJE
+  /// ═══════════════════════════════════════════════════════════
+  ///
+  ///  Pedido dele em 24/09/2026: o VOULT Leads 100% independente, sem
+  ///  arquivo preparado à mão dizendo por quem começar. Os dois montes que
+  ///  mais rendem ficam no topo da lista, contados e clicáveis: quem espera
+  ///  retorno, e quem tem o site quebrado e ainda não recebeu nada.
+  const quebradosSemMensagem = useMemo(
+    () =>
+      leads.filter(
+        (l) =>
+          !l.foraDoPerfil &&
+          siteQuebrado(l.negocio, l.diagnostico) &&
+          Object.values(l.canais).every((c) => c.status === "nao_contatado"),
+      ).length,
+    [leads],
+  );
 
   /// Quantos estão esperando retorno hoje. Fica no botão, porque um botão
   /// que diz "Para retornar (18)" é um pedido de trabalho; um que só diz
@@ -1118,6 +1144,52 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                   </button>
                 )}
               </div>
+
+              {/* Para hoje: ver o comentário de `quebradosSemMensagem`. */}
+              {(aguardandoRetorno > 0 || quebradosSemMensagem > 0) && (
+                <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
+                  <span className="text-ink-2">Para hoje:</span>
+                  {aguardandoRetorno > 0 && (
+                    <button
+                      onClick={() => {
+                        setSoParaRetornar(true);
+                        setSoSiteQuebrado(false);
+                      }}
+                      className="text-accent-lit underline underline-offset-2 transition hover:text-off"
+                    >
+                      {aguardandoRetorno}{" "}
+                      {aguardandoRetorno === 1 ? "retorno esperando" : "retornos esperando"}
+                    </button>
+                  )}
+                  {aguardandoRetorno > 0 && quebradosSemMensagem > 0 && (
+                    <span className="text-ink-3">·</span>
+                  )}
+                  {quebradosSemMensagem > 0 && (
+                    <button
+                      onClick={() => {
+                        setSoSiteQuebrado(true);
+                        setSoParaRetornar(false);
+                        setEscondeTratados(true);
+                      }}
+                      className="text-accent-lit underline underline-offset-2 transition hover:text-off"
+                    >
+                      {quebradosSemMensagem} com o site quebrado, ainda sem
+                      mensagem
+                    </button>
+                  )}
+                  {(soParaRetornar || soSiteQuebrado) && (
+                    <button
+                      onClick={() => {
+                        setSoParaRetornar(false);
+                        setSoSiteQuebrado(false);
+                      }}
+                      className="ml-auto text-xs text-ink-3 transition hover:text-off"
+                    >
+                      Ver todos
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* ═══════════════════════════════════════════════════════
                   OS FILTROS DA LISTA
