@@ -243,14 +243,39 @@ function palavrasDoNome(nome: string): string[] {
     .filter(Boolean);
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  MARCA DE CARRO NÃO É SEMPRE CONCESSIONÁRIA
+/// ══════════════════════════════════════════════════════════════
+///
+///  "GM Wash Estética Automotiva", em Florianópolis, saía como "rede ou
+///  marca conhecida": GM ali são as iniciais do dono de um lava-jato. O
+///  mesmo pegaria "BMW Mecânica Especializada" e "Oficina VW", que são
+///  oficinas independentes, de dono, e bons leads. Montadora no nome só é
+///  concessionária (rede) quando o nome não diz serviço independente.
+const MARCAS_DE_CARRO = new Set([
+  "chevrolet", "volkswagen", "fiatautomoveis", "toyota", "hyundai",
+  "renault", "nissan", "hondaautomoveis", "mitsubishi", "peugeot",
+  "citroen", "mercedesbenz", "volvocar",
+  "gm", "vw", "bmw", "audi", "kia", "jac", "byd", "caoa", "jeep", "ford",
+  "iveco", "scania",
+]);
+
+const SERVICO_INDEPENDENTE =
+  /\b(wash|lava|lavagem|lavacao|estetica|polimento|detail|detailing|funilaria|pintura|oficina|mecanica|autocenter|auto center|centro automotivo|pecas|eletrica|insulfilm|vidros?|pneus?|borracharia|guincho|reboque|especializad[ao]s?)\b/;
+
 /// O nome carrega marca de rede conhecida.
 export function nomeDeRede(nome: string | null | undefined): boolean {
   if (!nome) return false;
 
-  const colado = normalizarNome(nome);
-  if (MARCAS.some((m) => colado.includes(m))) return true;
+  const palavras = palavrasDoNome(nome);
+  const independente = SERVICO_INDEPENDENTE.test(palavras.join(" "));
+  const conta = (marca: string) =>
+    !(independente && MARCAS_DE_CARRO.has(marca));
 
-  return palavrasDoNome(nome).some((p) => MARCAS_CURTAS.has(p));
+  const colado = normalizarNome(nome);
+  if (MARCAS.some((m) => colado.includes(m) && conta(m))) return true;
+
+  return palavras.some((p) => MARCAS_CURTAS.has(p) && conta(p));
 }
 
 /// ══════════════════════════════════════════════════════════════

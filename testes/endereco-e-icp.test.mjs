@@ -72,3 +72,18 @@ test("ICP não descarta negócio comum que usa 'centro' ou 'escola' no nome", ()
   assert.equal(avaliarIcp(negocio("Hoftalon Hospital dos Olhos", "https://hoftalon.com.br/", "doctors")).descartar, null);
   assert.equal(avaliarIcp(negocio("Banana Verde - Produtos Ecológicos", "https://bananaverde.eco.br/", "general")).descartar, null);
 });
+
+test("marca de carro no nome: concessionária sai, serviço independente fica", async () => {
+  const { nomeDeRede } = await import("../.teste-build/redes.js");
+  // As iniciais do dono de um lava-jato não são a General Motors.
+  assert.equal(nomeDeRede("GM Wash Estética Automotiva"), false);
+  assert.equal(nomeDeRede("BMW Mecânica Especializada"), false);
+  assert.equal(nomeDeRede("Oficina VW do Zé"), false);
+  assert.equal(nomeDeRede("Funilaria e Pintura Toyota Sul"), false);
+  // Concessionária continua sendo rede.
+  assert.equal(nomeDeRede("Chevrolet Sinoscar"), true);
+  assert.equal(nomeDeRede("Kia Motors Canoas"), true);
+  assert.equal(nomeDeRede("GM Veículos Porto Alegre"), true);
+  // Rede que não é de carro não muda com palavra de serviço.
+  assert.equal(nomeDeRede("Subway Lavagem"), true);
+});
