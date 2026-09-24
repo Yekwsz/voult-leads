@@ -689,7 +689,17 @@ function escolherOportunidade(
         entrada: ofertas.length
           ? "Comece por um ou dois dos serviços ou produtos que o site lista, ditos com as suas palavras."
           : "Comece pelo que o negócio faz, citando algo específico do site com as suas palavras.",
-        cta: "Se fizer sentido para vocês, posso mostrar uma ideia de como eu imagino o site, sem compromisso.",
+        // É a oportunidade mais comum: no controle de 24/09/2026, 4 de 8
+        // mensagens fechavam com a mesma frase. Texto igual para muitos
+        // números é o que o WhatsApp trata como disparo em massa.
+        cta: variante(
+          [
+            "Se fizer sentido para vocês, posso mostrar uma ideia de como eu imagino o site, sem compromisso.",
+            "Se quiserem, eu monto uma prévia de como ficaria e mando por aqui, sem compromisso.",
+            "Posso te mandar uma ideia visual de como eu organizaria isso? Sem compromisso nenhum.",
+          ],
+          semente,
+        ),
       });
     }
   }
