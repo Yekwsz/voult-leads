@@ -8,6 +8,7 @@ import { nomeCurto } from "@/lib/nome-curto";
 import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
 import { formatarTelefone, linkWhatsapp } from "@/lib/whatsapp";
+import { PreviaSite } from "./PreviaSite";
 
 /// ══════════════════════════════════════════════════════════════
 ///  O MODAL DE QUEM JÁ RESPONDEU
@@ -50,6 +51,7 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
   const [vezes, setVezes] = useState("");
   const [ideia, setIdeia] = useState("");
   const [copiado, setCopiado] = useState<string | null>(null);
+  const [mostrarPrevia, setMostrarPrevia] = useState(false);
 
   const passos = useMemo(
     () =>
@@ -65,11 +67,16 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
     [lead, preco, ticket, vezes, ideia],
   );
 
+  // Com a prévia aberta, o Esc fecha só a prévia.
   useEffect(() => {
-    const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (mostrarPrevia) setMostrarPrevia(false);
+      else onFechar();
+    };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [onFechar]);
+  }, [onFechar, mostrarPrevia]);
 
   const estado = lead.canais[canal];
   const whats = lead.canais.whatsapp;
@@ -151,6 +158,7 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
   const objecoes = passos.filter((p) => p.grupo === "objecao");
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onFechar}
@@ -182,6 +190,13 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
             ordem que costuma funcionar: entender, mostrar a prévia e só depois
             falar de preço. Use o passo da vez, ajuste se precisar e mande.
           </p>
+
+          <button
+            onClick={() => setMostrarPrevia(true)}
+            className="mb-6 rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+          >
+            Ver a prévia do site
+          </button>
 
           <div className="mb-6 grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-ink-3">
@@ -259,5 +274,10 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
         </footer>
       </div>
     </div>
+    {/* Fora do fundo do modal: um clique na prévia não pode fechar a conversa. */}
+    {mostrarPrevia && (
+      <PreviaSite lead={lead} empresa={empresa} onFechar={() => setMostrarPrevia(false)} />
+    )}
+    </>
   );
 }

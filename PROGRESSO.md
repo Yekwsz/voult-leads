@@ -59,6 +59,12 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - O preço usa a oferta que já existia (`OFERTA_ATUAL`, agora com `percentual` e `ofertaVigente`): até 31/10, R$ 4.500 viram R$ 3.600. Com o ticket e a frequência que o dono informar, entra a conta de quantos clientes pagam o site, sem prometer resultado.
    - É o que foi escrito à mão para a Banana Verde em 25/09, virado função (regra do app independente de arquivo). Os textos seguem o sistema de vendas do Obsidian (doc 06, seção 4).
    - 12 testes novos em `testes/conversa.test.mjs`. Sem mudança no banco.
+13. **Prévia do site em 1 clique** (25/09/2026, madrugada, NÃO publicado):
+   - No modal da conversa, "Ver a prévia do site" abre uma página no formato de celular com o nome curto, o ramo e a cidade ("Odontologia em Canoas"), o telefone, o endereço e as seções que o site teria. Cores e seções por família de ramo (consultório, beleza, comida, loja, serviço), em `src/lib/previa.ts`.
+   - Só entra o que é verdade sobre o lead: as seções descrevem o que o site teria (cardápio, agendamento, como chegar), nunca um serviço que o negócio talvez não faça. A nota do Google só aparece se ele digitar a que viu (a busca por mapa aberto não traz nota).
+   - O botão de WhatsApp da prévia é desenho, sem link: gravar a tela nunca abre conversa com o próprio lead.
+   - É a versão rápida da repaginada da Banana Verde (feita à mão em 23/09), para gravar 20 segundos e mandar no passo "Mandar a prévia". Conferida no navegador local com um lead de exemplo.
+   - 8 testes novos em `testes/previa.test.mjs` (100 no total).
 
 ## EM ANDAMENTO
 
@@ -93,7 +99,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 92 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais e a conversa com quem respondeu.
+- 100 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais, a conversa com quem respondeu e a prévia do site.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09, à noite.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.
