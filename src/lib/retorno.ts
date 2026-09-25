@@ -25,16 +25,23 @@ import type { Diagnostico } from "./tipos";
 /// A oferta do mês, que entra no primeiro retorno enquanto vale. Depois
 /// da data, a linha some sozinha: oferta vencida em mensagem é mentira.
 /// Para trocar a oferta, é aqui.
-export const OFERTA_ATUAL: { texto: string; ate: string } | null = {
+export const OFERTA_ATUAL: { texto: string; ate: string; percentual: number } | null = {
   texto: "quem fechar até o dia 31 de outubro tem 20% de desconto no site",
   ate: "2026-10-31",
+  /// O mesmo desconto em número, para o passo do preço da conversa
+  /// (`src/lib/conversa.ts`) fazer a conta sem repetir a regra.
+  percentual: 20,
 };
 
-function ofertaValida(agora: Date): string | null {
+/// A oferta, enquanto vale. Vale até o fim do dia, no horário de Brasília.
+export function ofertaVigente(agora: Date = new Date()) {
   if (!OFERTA_ATUAL) return null;
-  // Vale até o fim do dia, no horário de Brasília.
   const fim = new Date(`${OFERTA_ATUAL.ate}T23:59:59-03:00`);
-  return agora <= fim ? OFERTA_ATUAL.texto : null;
+  return agora <= fim ? OFERTA_ATUAL : null;
+}
+
+function ofertaValida(agora: Date): string | null {
+  return ofertaVigente(agora)?.texto ?? null;
 }
 
 /// Do que a primeira mensagem falava, dito em poucas palavras.

@@ -53,6 +53,12 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - `retornoPeloEmail`: quem espera retorno no WhatsApp e tem e-mail nunca usado (70 no banco, 60 já com 3 dias). Atalho "podem ir por e-mail" no "Para hoje" (Belkins 2026: trocar de canal depois de sequência sem resposta).
    - `diasDesdeContato` mudou: resposta em qualquer canal tira o lead da fila de todos, e o toque mais recente em qualquer canal conta. Sem isso, o e-mail de ontem não impedia o retorno de hoje pelo WhatsApp.
    - 9 testes novos em `testes/limite-whatsapp.test.mjs`.
+12. **A conversa com quem respondeu** (25/09/2026, madrugada, NÃO publicado):
+   - Antes: clicar em "WhatsApp · Respondeu" abria o modal de primeiro contato, e a IA escrevia uma apresentação de novo para quem já estava conversando.
+   - Agora, quem está em "Respondeu" ou "Em negociação" abre o `ModalConversa`: 5 passos (perguntas, oferecer a prévia, mandar a prévia, retorno depois da prévia, preço com a conta do retorno) e 4 objeções (caro, Instagram, vou pensar, um conhecido faz), com o texto pronto para copiar ou abrir no WhatsApp. Nada é enviado sozinho.
+   - O preço usa a oferta que já existia (`OFERTA_ATUAL`, agora com `percentual` e `ofertaVigente`): até 31/10, R$ 4.500 viram R$ 3.600. Com o ticket e a frequência que o dono informar, entra a conta de quantos clientes pagam o site, sem prometer resultado.
+   - É o que foi escrito à mão para a Banana Verde em 25/09, virado função (regra do app independente de arquivo). Os textos seguem o sistema de vendas do Obsidian (doc 06, seção 4).
+   - 12 testes novos em `testes/conversa.test.mjs`. Sem mudança no banco.
 
 ## EM ANDAMENTO
 
@@ -87,7 +93,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 80 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp e fila entre canais.
+- 92 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais e a conversa com quem respondeu.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09, à noite.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.

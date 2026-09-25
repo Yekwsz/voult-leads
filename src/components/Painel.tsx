@@ -8,6 +8,8 @@ import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
 import { SobreposicaoCarregando } from "./Carregando";
 import { ModalContato } from "./ModalContato";
+import { ModalConversa } from "./ModalConversa";
+import { emConversa } from "@/lib/conversa";
 import { ModalImportar } from "./ModalImportar";
 import { VoultMark } from "./VoultMark";
 import { Canais } from "./vistas/Canais";
@@ -1440,7 +1442,22 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         />
       )}
 
-      {prospectando && (
+      {/* Quem já respondeu abre a conversa até o fechamento, e não uma
+          mensagem de primeiro contato de novo (25/09/2026). */}
+      {prospectando && emConversa(prospectando.lead.canais[prospectando.canal]?.status) && (
+        <ModalConversa
+          lead={prospectando.lead}
+          canal={prospectando.canal}
+          empresa={config.empresa}
+          onFechar={() => setProspectando(null)}
+          onMarcarStatus={(canal, status) => {
+            marcarCanal(prospectando.lead.negocio.placeId, canal, status);
+            setProspectando(null);
+          }}
+        />
+      )}
+
+      {prospectando && !emConversa(prospectando.lead.canais[prospectando.canal]?.status) && (
         <ModalContato
           lead={prospectando.lead}
           canal={prospectando.canal}
