@@ -9,9 +9,8 @@ import type { Lead } from "@/lib/tipos";
 /// ══════════════════════════════════════════════════════════════
 ///
 ///  Abre por cima da conversa (ver `ModalConversa`). "Imprimir ou salvar em
-///  PDF" usa a impressão do navegador, e o CSS de impressão deixa só a
-///  folha da proposta. O resumo vai para o WhatsApp copiado; nada é enviado
-///  daqui.
+///  PDF" imprime só a folha da proposta (ver `imprimirFolha`). O resumo vai
+///  para o WhatsApp copiado; nada é enviado daqui.
 
 type Props = {
   lead: Lead;
@@ -25,12 +24,47 @@ function paraNumero(valor: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-const IMPRESSAO = `
-@media print {
-  body * { visibility: hidden !important; }
-  #proposta-voult, #proposta-voult * { visibility: visible !important; }
-  #proposta-voult { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none !important; }
-}`;
+/**
+ * A impressão sai de um iframe só com a folha e os estilos da página. Imprimir
+ * a tela inteira escondendo o resto cortava a folha (ela mora num painel fixo
+ * com rolagem) e ainda deixava páginas em branco do app que fica atrás. O
+ * título do iframe vira o nome sugerido do PDF.
+ */
+function imprimirFolha(titulo: string) {
+  const folha = document.getElementById("proposta-voult");
+  if (!folha) return;
+  const iframe = document.createElement("iframe");
+  Object.assign(iframe.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument;
+  const janela = iframe.contentWindow;
+  if (!doc || !janela) {
+    iframe.remove();
+    return;
+  }
+  const estilos = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((n) => n.outerHTML).join("");
+  const seguro = titulo.replace(/[<>&"]/g, "");
+  doc.open();
+  doc.write(
+    // A classe do <html> carrega a fonte do app (next/font).
+    `<!doctype html><html lang="pt-BR" class="${document.documentElement.className}"><head><meta charset="utf-8"><title>${seguro}</title>${estilos}` +
+      `<style>@page { margin: 14mm; } html, body { background: #fff; margin: 0; } ` +
+      `#proposta-voult { box-shadow: none !important; max-width: none !important; border-radius: 0 !important; padding: 0 !important; }</style>` +
+      `</head><body>${folha.outerHTML}</body></html>`,
+  );
+  doc.close();
+  let feito = false;
+  const imprimir = () => {
+    if (feito) return;
+    feito = true;
+    janela.focus();
+    janela.print();
+    setTimeout(() => iframe.remove(), 1000);
+  };
+  iframe.onload = imprimir;
+  // Se o onload já tiver passado (estilos em cache), imprime do mesmo jeito.
+  setTimeout(imprimir, 600);
+}
 
 export function PropostaDoc({ lead, remetente, empresa, onFechar }: Props) {
   const [tipo, setTipo] = useState<TipoSite>("institucional");
@@ -82,7 +116,6 @@ export function PropostaDoc({ lead, remetente, empresa, onFechar }: Props) {
       className="fixed inset-0 z-[60] flex flex-col items-center gap-4 overflow-y-auto bg-black/85 p-4 backdrop-blur-sm sm:flex-row sm:items-start sm:justify-center sm:gap-8 sm:p-8"
       onClick={onFechar}
     >
-      <style>{IMPRESSAO}</style>
       <div className="w-full max-w-xs shrink-0 text-sm text-ink-2 sm:sticky sm:top-8" onClick={(e) => e.stopPropagation()}>
         <p className="text-label text-accent uppercase">Proposta por escrito</p>
         <label className="mt-4 block text-xs text-ink-3">
@@ -114,7 +147,7 @@ export function PropostaDoc({ lead, remetente, empresa, onFechar }: Props) {
         </label>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
-            onClick={() => window.print()}
+            onClick={() => imprimirFolha(p.titulo)}
             className="rounded-btn bg-accent-cta px-3 py-1.5 text-xs font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
           >
             Imprimir ou salvar em PDF
