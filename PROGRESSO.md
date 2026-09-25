@@ -65,6 +65,12 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - O botão de WhatsApp da prévia é desenho, sem link: gravar a tela nunca abre conversa com o próprio lead.
    - É a versão rápida da repaginada da Banana Verde (feita à mão em 23/09), para gravar 20 segundos e mandar no passo "Mandar a prévia". Conferida no navegador local com um lead de exemplo.
    - 8 testes novos em `testes/previa.test.mjs` (100 no total).
+14. **Proposta por escrito no dia do sim** (25/09/2026, madrugada, NÃO publicado):
+   - No modal da conversa, "Montar a proposta" abre uma folha pronta para salvar em PDF (impressão do navegador, que deixa só a folha) e copia um resumo para o WhatsApp.
+   - Tipos e preços da tabela de 22/08/2026 (landing R$ 2.200, institucional R$ 4.500, com sistema R$ 7.500, loja R$ 12.000); saúde entra nos R$ 6.000 de setor regulado. O preço é editável. A oferta de 20% até 31/10 entra sozinha e some depois.
+   - Texto só com o que ele já aprovou: prazos que o atendimento da VOULT diz, as garantias do doc 06 (menos de 2,5 s no celular, três rodadas de revisão), domínio e código no nome do cliente, 60 dias de suporte, manutenção opcional.
+   - Inconsistência para ele decidir: a tabela diz manutenção com contrato de 12 meses e o chatbot diz "sem fidelidade". A proposta não fala de prazo de contrato.
+   - 7 testes novos em `testes/proposta.test.mjs` (107 no total).
 
 ## EM ANDAMENTO
 
@@ -99,7 +105,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 100 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais, a conversa com quem respondeu e a prévia do site.
+- 107 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais, a conversa com quem respondeu, a prévia do site e a proposta.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09, à noite.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.

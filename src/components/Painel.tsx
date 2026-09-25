@@ -1448,6 +1448,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         <ModalConversa
           lead={prospectando.lead}
           canal={prospectando.canal}
+          remetente={config.remetente}
           empresa={config.empresa}
           onFechar={() => setProspectando(null)}
           onMarcarStatus={(canal, status) => {

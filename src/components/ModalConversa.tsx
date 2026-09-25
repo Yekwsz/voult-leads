@@ -9,6 +9,7 @@ import { CANAL_LABEL, STATUS_LABEL } from "@/lib/tipos";
 import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
 import { formatarTelefone, linkWhatsapp } from "@/lib/whatsapp";
 import { PreviaSite } from "./PreviaSite";
+import { PropostaDoc } from "./PropostaDoc";
 
 /// ══════════════════════════════════════════════════════════════
 ///  O MODAL DE QUEM JÁ RESPONDEU
@@ -23,6 +24,8 @@ import { PreviaSite } from "./PreviaSite";
 type Props = {
   lead: Lead;
   canal: CanalId;
+  /// Quem assina a proposta.
+  remetente: string;
   empresa?: string;
   onFechar: () => void;
   onMarcarStatus: (canal: CanalId, status: StatusCanal) => void;
@@ -44,7 +47,7 @@ const PROXIMOS: { status: StatusCanal; rotulo: string }[] = [
   { status: "perdeu", rotulo: "Perdeu" },
 ];
 
-export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }: Props) {
+export function ModalConversa({ lead, canal, remetente, empresa, onFechar, onMarcarStatus }: Props) {
   const ehVoult = (empresa ?? "").trim().toUpperCase() === "VOULT";
   const [preco, setPreco] = useState(ehVoult ? String(PRECO_VOULT) : "");
   const [ticket, setTicket] = useState("");
@@ -52,6 +55,7 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
   const [ideia, setIdeia] = useState("");
   const [copiado, setCopiado] = useState<string | null>(null);
   const [mostrarPrevia, setMostrarPrevia] = useState(false);
+  const [mostrarProposta, setMostrarProposta] = useState(false);
 
   const passos = useMemo(
     () =>
@@ -67,16 +71,17 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
     [lead, preco, ticket, vezes, ideia],
   );
 
-  // Com a prévia aberta, o Esc fecha só a prévia.
+  // Com a prévia ou a proposta aberta, o Esc fecha só ela.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (mostrarPrevia) setMostrarPrevia(false);
+      if (mostrarProposta) setMostrarProposta(false);
+      else if (mostrarPrevia) setMostrarPrevia(false);
       else onFechar();
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [onFechar, mostrarPrevia]);
+  }, [onFechar, mostrarPrevia, mostrarProposta]);
 
   const estado = lead.canais[canal];
   const whats = lead.canais.whatsapp;
@@ -191,12 +196,20 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
             falar de preço. Use o passo da vez, ajuste se precisar e mande.
           </p>
 
-          <button
-            onClick={() => setMostrarPrevia(true)}
-            className="mb-6 rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
-          >
-            Ver a prévia do site
-          </button>
+          <div className="mb-6 flex flex-wrap gap-2">
+            <button
+              onClick={() => setMostrarPrevia(true)}
+              className="rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+            >
+              Ver a prévia do site
+            </button>
+            <button
+              onClick={() => setMostrarProposta(true)}
+              className="rounded-btn border border-white/15 px-4 py-2 text-sm text-off transition hover:border-white/30"
+            >
+              Montar a proposta
+            </button>
+          </div>
 
           <div className="mb-6 grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-ink-3">
@@ -277,6 +290,9 @@ export function ModalConversa({ lead, canal, empresa, onFechar, onMarcarStatus }
     {/* Fora do fundo do modal: um clique na prévia não pode fechar a conversa. */}
     {mostrarPrevia && (
       <PreviaSite lead={lead} empresa={empresa} onFechar={() => setMostrarPrevia(false)} />
+    )}
+    {mostrarProposta && (
+      <PropostaDoc lead={lead} remetente={remetente} empresa={empresa} onFechar={() => setMostrarProposta(false)} />
     )}
     </>
   );
