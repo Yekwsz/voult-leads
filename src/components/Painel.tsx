@@ -1371,6 +1371,9 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
                             "numero_vazio",
                           )
                         }
+                        onMarcarStatus={(canal, status) =>
+                          marcarCanal(lead.negocio.placeId, canal, status)
+                        }
                       />
                     ))}
                   </div>

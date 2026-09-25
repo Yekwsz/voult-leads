@@ -9,7 +9,7 @@ import {
   STATUS_LABEL,
   telefoneConfirmado,
 } from "@/lib/tipos";
-import type { CanalId, Lead } from "@/lib/tipos";
+import type { CanalId, Lead, StatusCanal } from "@/lib/tipos";
 import {
   classificarTelefone,
   formatarTelefone,
@@ -21,9 +21,12 @@ type Props = {
   onProspectar: (canal: CanalId) => void;
   /// Abriu o WhatsApp e o número não tinha nome, foto nem descrição.
   onNumeroVazio?: () => void;
+  /// Marcar a resposta direto no card, sem abrir o retorno. Em 24/09/2026
+  /// havia umas 10 respostas reais e nenhuma marcada no app.
+  onMarcarStatus?: (canal: CanalId, status: StatusCanal) => void;
 };
 
-export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
+export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: Props) {
   const gancho = ganchoDoLead(lead.negocio, lead.diagnostico);
   const canais = canaisDisponiveis(lead);
   const tempo = lead.diagnostico?.tempoCarregamentoMs;
@@ -180,6 +183,32 @@ export function CardLead({ lead, onProspectar, onNumeroVazio }: Props) {
           })}
         </div>
       )}
+
+      {/* Quem está esperando resposta ganha a pergunta no próprio card. */}
+      {onMarcarStatus &&
+        canais.some((canal) => lead.canais[canal]?.status === "contato_iniciado") && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-ink-3">
+            <span>Respondeu?</span>
+            {canais
+              .filter((canal) => lead.canais[canal]?.status === "contato_iniciado")
+              .map((canal) => (
+                <span key={canal} className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => onMarcarStatus(canal, "respondeu")}
+                    className="rounded-btn border border-white/15 px-2.5 py-1 text-off transition hover:border-white/30"
+                  >
+                    {CANAL_LABEL[canal]}: respondeu
+                  </button>
+                  <button
+                    onClick={() => onMarcarStatus(canal, "perdeu")}
+                    className="rounded-btn px-2 py-1 text-ink-3 underline underline-offset-2 transition hover:text-off"
+                  >
+                    não quis
+                  </button>
+                </span>
+              ))}
+          </div>
+        )}
     </article>
   );
 }

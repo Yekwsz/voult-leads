@@ -71,6 +71,8 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - Texto só com o que ele já aprovou: prazos que o atendimento da VOULT diz, as garantias do doc 06 (menos de 2,5 s no celular, três rodadas de revisão), domínio e código no nome do cliente, 60 dias de suporte, manutenção opcional.
    - Inconsistência para ele decidir: a tabela diz manutenção com contrato de 12 meses e o chatbot diz "sem fidelidade". A proposta não fala de prazo de contrato.
    - 7 testes novos em `testes/proposta.test.mjs` (107 no total).
+   - A impressão sai de um iframe só com a folha (`8fe75e9`): imprimir a tela escondendo o resto cortava a folha e deixava páginas em branco.
+15. **"Respondeu?" no próprio card** (25/09/2026, madrugada, NÃO publicado): quem está esperando resposta ganha "WhatsApp: respondeu · não quis" no card, sem abrir o retorno. Mesmo `marcarCanal` do botão do modal. Em 24/09 havia umas 10 respostas reais e nenhuma marcada, e a conversa nova só abre para quem está marcado.
 
 ## EM ANDAMENTO
 
