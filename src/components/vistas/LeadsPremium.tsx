@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { linkWhatsPremium, partesDaMensagem } from "@/lib/premium";
+import { linkWhatsPremium, partesDaMensagem, roteiroDeResposta } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 
 /// ══════════════════════════════════════════════════════════════
@@ -100,8 +100,8 @@ export function LeadsPremium() {
       </div>
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
         Negócios bem avaliados no Google, sem site próprio, que você ainda não contatou. Cada um tem o motivo da escolha,
-        a mensagem própria e o vídeo da demo do site, salvo em {PASTA_VIDEOS} com o nome do comércio. Mande em 3 passos:
-        abra o WhatsApp com a mensagem, anexe o vídeo e mande o fechamento.
+        a mensagem própria e o vídeo da demo do site, salvo em {PASTA_VIDEOS} com o nome do comércio. Toque em Iniciar
+        contato, envie a mensagem e o vídeo, e use o roteiro de cada cartão quando responderem.
       </p>
 
       {erro && <p className="mb-6 text-sm text-red-300">{erro}</p>}
@@ -148,7 +148,7 @@ export function LeadsPremium() {
 
               <ol className="flex flex-col gap-3 text-sm">
                 <li className="flex flex-col gap-2">
-                  <span className="text-ink-3">1. A mensagem (abre o seu WhatsApp já escrita)</span>
+                  <span className="text-ink-3">1. Toque em Iniciar contato: o seu WhatsApp abre com esta mensagem escrita</span>
                   <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">{antes}</p>
                   <a
                     href={linkWhatsPremium(l.whatsapp, antes)}
@@ -157,11 +157,11 @@ export function LeadsPremium() {
                     onClick={() => l.status === "novo" && mudarStatus(l, "enviado")}
                     className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
                   >
-                    Abrir WhatsApp com a mensagem
+                    Iniciar contato
                   </a>
                 </li>
                 <li className="text-ink-3">
-                  2. Anexe o vídeo na mesma conversa:{" "}
+                  2. Envie a mensagem e, logo depois, o vídeo:{" "}
                   <span className="text-ink-2">
                     {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
                   </span>
@@ -179,6 +179,27 @@ export function LeadsPremium() {
                   </li>
                 )}
               </ol>
+
+              <details className="rounded-card border border-white/10 p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-ink-2">Se responderem: o que mandar</summary>
+                <div className="mt-3 flex flex-col gap-4">
+                  {roteiroDeResposta({ nome: l.nome, nicho: l.nicho }).map((r) => {
+                    const chave = `${l.id}-${r.situacao}`;
+                    return (
+                      <div key={chave} className="flex flex-col gap-2">
+                        <span className="text-accent-lit">{r.situacao}</span>
+                        <p className="whitespace-pre-line leading-relaxed text-ink-2">{r.texto}</p>
+                        <button
+                          onClick={() => copiar(r.texto, chave)}
+                          className="self-start rounded-btn border border-white/15 px-3 py-1.5 transition hover:border-white/30"
+                        >
+                          {copiado === chave ? "Copiado" : "Copiar resposta"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
             </article>
           );
         })}
