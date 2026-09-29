@@ -16,6 +16,7 @@ import { Canais } from "./vistas/Canais";
 import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
 import { Historico } from "./vistas/Historico";
+import { LeadsPremium } from "./vistas/LeadsPremium";
 import { Resumo } from "./vistas/Resumo";
 import {
   gravarLeadsImportados,
@@ -60,6 +61,7 @@ const VISTAS = [
   "dashboard",
   "gerar",
   "leads",
+  "premium",
   "historico",
   "canais",
   "config",
@@ -70,6 +72,7 @@ const VISTA_LABEL: Record<Vista, string> = {
   dashboard: "Dashboard",
   gerar: "Gerar lista",
   leads: "Leads",
+  premium: "Leads Premium",
   historico: "Histórico",
   canais: "Canais",
   config: "Configurações",
@@ -1398,6 +1401,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             </section>
           )}
 
+          {vista === "premium" && <LeadsPremium />}
           {vista === "historico" && <Historico registros={historico} />}
 
           {vista === "canais" && (
