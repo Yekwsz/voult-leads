@@ -58,14 +58,29 @@ export type OrdemPremium = "chegada" | "alfabetica";
 /// vídeo certo na pasta, que também fica em ordem de nome.
 export function filtrarPremium<T extends { status: string; nome: string }>(
   lista: T[],
-  opcoes: { aba: AbaPremium; ocultarContatados: boolean; ordem: OrdemPremium },
+  opcoes: {
+    aba: AbaPremium;
+    ocultarContatados: boolean;
+    ordem: OrdemPremium;
+    busca?: string;
+  },
 ) {
+  // Busca pelo nome sem diferenciar acento nem maiúscula: "clinica" acha "Clínica".
+  const semAcento = (t: string) =>
+    t
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  const termo = semAcento((opcoes.busca ?? "").trim());
+  const naBusca = termo
+    ? lista.filter((l) => semAcento(l.nome).includes(termo))
+    : lista;
   const naAba =
     opcoes.aba === "retomar"
-      ? lista.filter((l) => l.status === "enviado")
+      ? naBusca.filter((l) => l.status === "enviado")
       : opcoes.ocultarContatados
-        ? lista.filter((l) => l.status === "novo")
-        : ordenarPremium(lista);
+        ? naBusca.filter((l) => l.status === "novo")
+        : ordenarPremium(naBusca);
   if (opcoes.ordem === "alfabetica")
     return [...naAba].sort((a, b) =>
       a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),

@@ -89,3 +89,18 @@ test("retomada oferece a demonstração personalizada", async () => {
   assert.ok(mensagemDeRetomada({ nome: "X" }).includes("demonstração personalizada"));
   assert.ok(mensagemDeRetomada({ nome: "X", solo: true }).includes("você tiver em mente"));
 });
+
+test("busca pelo nome ignora acento e maiúscula", async () => {
+  const { filtrarPremium } = await import("../.teste-build/premium.js");
+  const lista = [
+    { nome: "Clínica Devita", status: "novo" },
+    { nome: "CEO Odontologia", status: "novo" },
+    { nome: "Vargas Odontologia", status: "enviado" },
+  ];
+  const r = filtrarPremium(lista, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica", busca: "clinica" });
+  assert.deepEqual(r.map((l) => l.nome), ["Clínica Devita"]);
+  const todos = filtrarPremium(lista, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica", busca: "  " });
+  assert.equal(todos.length, 3);
+  const ret = filtrarPremium(lista, { aba: "retomar", ocultarContatados: true, ordem: "chegada", busca: "VARGAS" });
+  assert.deepEqual(ret.map((l) => l.nome), ["Vargas Odontologia"]);
+});

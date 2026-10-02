@@ -74,7 +74,8 @@ export function LeadsPremium() {
   const [copiado, setCopiado] = useState("");
   const [aba, setAba] = useState<AbaPremium>("contatar");
   const [ocultarContatados, setOcultarContatados] = useState(true);
-  const [ordem, setOrdem] = useState<OrdemPremium>("chegada");
+  const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
+  const [busca, setBusca] = useState("");
 
   // Preferências da tela ficam só neste navegador (conveniência, não dado);
   // são lidas junto com a lista, no retorno do Supabase, e gravadas só quando
@@ -109,7 +110,7 @@ export function LeadsPremium() {
               localStorage.getItem("leads-premium-vista") ?? "{}",
             );
             if (salvo.ocultarContatados === false) setOcultarContatados(false);
-            if (salvo.ordem === "alfabetica") setOrdem("alfabetica");
+            if (salvo.ordem === "chegada") setOrdem("chegada");
           } catch {}
           setLista((data ?? []) as LeadPremium[]);
         }
@@ -228,6 +229,14 @@ export function LeadsPremium() {
             Ocultar já contatados
           </label>
         )}
+        <input
+          type="search"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar pelo nome"
+          aria-label="Buscar lead pelo nome"
+          className="rounded-btn border border-white/15 bg-transparent px-3 py-1 text-ink-2 placeholder:text-ink-3"
+        />
         <label className="flex items-center gap-2 text-ink-3">
           Ordem
           <select
@@ -259,200 +268,199 @@ export function LeadsPremium() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {filtrarPremium(lista ?? [], { aba, ocultarContatados, ordem }).map(
-          (l) => {
-            const { antes, depois } = partesDaMensagem(l.mensagem);
-            const novo = l.status === "novo";
-            const retomada = mensagemDeRetomada({
-              nome: l.nome,
-              elogio: l.elogio_retomada,
-              solo: l.solo,
-              artigo: l.artigo,
-            });
-            return (
-              <article key={l.id} className="painel flex flex-col gap-5 p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-medium">{l.nome}</h3>
-                    <p className="mt-1 text-sm text-ink-3">
-                      {l.nicho} · {l.endereco}
-                    </p>
-                  </div>
-                  <select
-                    value={l.status}
-                    onChange={(e) => mudarStatus(l, e.target.value as Status)}
-                    className="rounded-btn border border-white/15 bg-transparent px-3 py-1.5 text-sm"
-                    aria-label={`Status de ${l.nome}`}
-                  >
-                    {(Object.keys(STATUS) as Status[]).map((s) => (
-                      <option key={s} value={s} className="bg-neutral-900">
-                        {STATUS[s]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                  <span className="text-accent-lit">
-                    ★{" "}
-                    {Number(l.nota ?? 0)
-                      .toFixed(1)
-                      .replace(".", ",")}{" "}
-                    · {l.avaliacoes} avaliações no Google
-                  </span>
-                  <span className="text-ink-3">
-                    Hoje o site é: {l.link_atual}
-                  </span>
-                  <span className="tabular text-ink-3">{l.telefone}</span>
-                </div>
-
-                <p className="text-sm leading-relaxed text-ink-2">
-                  {l.observacao}
-                </p>
-
-                {!novo && aba === "contatar" && (
-                  <p className="text-sm text-ink-3">
-                    Já contatado{l.enviado_em ? ` em ${dia(l.enviado_em)}` : ""}
-                    . A mensagem de retomada fica na aba Retomar.
+        {filtrarPremium(lista ?? [], {
+          aba,
+          ocultarContatados,
+          ordem,
+          busca,
+        }).map((l) => {
+          const { antes, depois } = partesDaMensagem(l.mensagem);
+          const novo = l.status === "novo";
+          const retomada = mensagemDeRetomada({
+            nome: l.nome,
+            elogio: l.elogio_retomada,
+            solo: l.solo,
+            artigo: l.artigo,
+          });
+          return (
+            <article key={l.id} className="painel flex flex-col gap-5 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-medium">{l.nome}</h3>
+                  <p className="mt-1 text-sm text-ink-3">
+                    {l.nicho} · {l.endereco}
                   </p>
-                )}
+                </div>
+                <select
+                  value={l.status}
+                  onChange={(e) => mudarStatus(l, e.target.value as Status)}
+                  className="rounded-btn border border-white/15 bg-transparent px-3 py-1.5 text-sm"
+                  aria-label={`Status de ${l.nome}`}
+                >
+                  {(Object.keys(STATUS) as Status[]).map((s) => (
+                    <option key={s} value={s} className="bg-neutral-900">
+                      {STATUS[s]}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                {aba === "retomar" && (
-                  <div className="flex flex-col gap-2 text-sm">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                <span className="text-accent-lit">
+                  ★{" "}
+                  {Number(l.nota ?? 0)
+                    .toFixed(1)
+                    .replace(".", ",")}{" "}
+                  · {l.avaliacoes} avaliações no Google
+                </span>
+                <span className="text-ink-3">
+                  Hoje o site é: {l.link_atual}
+                </span>
+                <span className="tabular text-ink-3">{l.telefone}</span>
+              </div>
+
+              <p className="text-sm leading-relaxed text-ink-2">
+                {l.observacao}
+              </p>
+
+              {!novo && aba === "contatar" && (
+                <p className="text-sm text-ink-3">
+                  Já contatado{l.enviado_em ? ` em ${dia(l.enviado_em)}` : ""}.
+                  A mensagem de retomada fica na aba Retomar.
+                </p>
+              )}
+
+              {aba === "retomar" && (
+                <div className="flex flex-col gap-2 text-sm">
+                  <span className="text-ink-3">
+                    Retomar: o seu WhatsApp abre com esta mensagem escrita
+                    {l.retomado_em && (
+                      <span className="text-accent-lit">
+                        {" "}
+                        · retomado em {dia(l.retomado_em)}
+                      </span>
+                    )}
+                  </span>
+                  <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                    {retomada}
+                  </p>
+                  <a
+                    href={linkWhatsPremium(l.whatsapp, retomada)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => marcarRetomada(l)}
+                    className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
+                  >
+                    {l.retomado_em ? "Retomar de novo" : "Retomar"}
+                  </a>
+                  <span className="text-ink-3">
+                    Se responderem, mande o vídeo:{" "}
+                    <span className="text-ink-2">
+                      {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {novo && (
+                <ol className="flex flex-col gap-3 text-sm">
+                  <li className="flex flex-col gap-2">
                     <span className="text-ink-3">
-                      Retomar: o seu WhatsApp abre com esta mensagem escrita
-                      {l.retomado_em && (
-                        <span className="text-accent-lit">
-                          {" "}
-                          · retomado em {dia(l.retomado_em)}
-                        </span>
-                      )}
+                      1. Toque em Iniciar contato: o seu WhatsApp abre com esta
+                      mensagem escrita
                     </span>
                     <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                      {retomada}
+                      {antes}
                     </p>
                     <a
-                      href={linkWhatsPremium(l.whatsapp, retomada)}
+                      href={linkWhatsPremium(l.whatsapp, antes)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => marcarRetomada(l)}
+                      onClick={() =>
+                        l.status === "novo" && mudarStatus(l, "enviado")
+                      }
                       className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
                     >
-                      {l.retomado_em ? "Retomar de novo" : "Retomar"}
+                      Iniciar contato
                     </a>
-                    <span className="text-ink-3">
-                      Se responderem, mande o vídeo:{" "}
-                      <span className="text-ink-2">
-                        {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
-                      </span>
-                    </span>
-                  </div>
-                )}
-
-                {novo && (
-                  <ol className="flex flex-col gap-3 text-sm">
+                  </li>
+                  {l.mensagem_video ? (
                     <li className="flex flex-col gap-2">
                       <span className="text-ink-3">
-                        1. Toque em Iniciar contato: o seu WhatsApp abre com
-                        esta mensagem escrita
-                      </span>
-                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                        {antes}
-                      </p>
-                      <a
-                        href={linkWhatsPremium(l.whatsapp, antes)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() =>
-                          l.status === "novo" && mudarStatus(l, "enviado")
-                        }
-                        className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                      >
-                        Iniciar contato
-                      </a>
-                    </li>
-                    {l.mensagem_video ? (
-                      <li className="flex flex-col gap-2">
-                        <span className="text-ink-3">
-                          2. Quando disserem que sim, mande o vídeo (
-                          <span className="text-ink-2">
-                            {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
-                          </span>
-                          ) com este texto
-                        </span>
-                        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                          {l.mensagem_video}
-                        </p>
-                        <button
-                          onClick={() =>
-                            copiar(l.mensagem_video ?? "", l.id + "-video")
-                          }
-                          className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
-                        >
-                          {copiado === l.id + "-video"
-                            ? "Copiado"
-                            : "Copiar o texto do vídeo"}
-                        </button>
-                      </li>
-                    ) : (
-                      <li className="text-ink-3">
-                        2. Envie a mensagem e, logo depois, o vídeo:{" "}
+                        2. Quando disserem que sim, mande o vídeo (
                         <span className="text-ink-2">
                           {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
                         </span>
-                      </li>
-                    )}
-                    {depois && (
-                      <li className="flex flex-col gap-2">
-                        <span className="text-ink-3">3. O fechamento</span>
-                        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                          {depois}
-                        </p>
-                        <button
-                          onClick={() => copiar(depois, l.id)}
-                          className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
-                        >
-                          {copiado === l.id ? "Copiado" : "Copiar o fechamento"}
-                        </button>
-                      </li>
-                    )}
-                  </ol>
-                )}
+                        ) com este texto
+                      </span>
+                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                        {l.mensagem_video}
+                      </p>
+                      <button
+                        onClick={() =>
+                          copiar(l.mensagem_video ?? "", l.id + "-video")
+                        }
+                        className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
+                      >
+                        {copiado === l.id + "-video"
+                          ? "Copiado"
+                          : "Copiar o texto do vídeo"}
+                      </button>
+                    </li>
+                  ) : (
+                    <li className="text-ink-3">
+                      2. Envie a mensagem e, logo depois, o vídeo:{" "}
+                      <span className="text-ink-2">
+                        {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
+                      </span>
+                    </li>
+                  )}
+                  {depois && (
+                    <li className="flex flex-col gap-2">
+                      <span className="text-ink-3">3. O fechamento</span>
+                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                        {depois}
+                      </p>
+                      <button
+                        onClick={() => copiar(depois, l.id)}
+                        className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
+                      >
+                        {copiado === l.id ? "Copiado" : "Copiar o fechamento"}
+                      </button>
+                    </li>
+                  )}
+                </ol>
+              )}
 
-                <details className="rounded-card border border-white/10 p-3 text-sm">
-                  <summary className="cursor-pointer font-medium text-ink-2">
-                    Se responderem: o que mandar
-                  </summary>
-                  <div className="mt-3 flex flex-col gap-4">
-                    {roteiroDeResposta({ nome: l.nome, nicho: l.nicho }).map(
-                      (r) => {
-                        const chave = `${l.id}-${r.situacao}`;
-                        return (
-                          <div key={chave} className="flex flex-col gap-2">
-                            <span className="text-accent-lit">
-                              {r.situacao}
-                            </span>
-                            <p className="whitespace-pre-line leading-relaxed text-ink-2">
-                              {r.texto}
-                            </p>
-                            <button
-                              onClick={() => copiar(r.texto, chave)}
-                              className="self-start rounded-btn border border-white/15 px-3 py-1.5 transition hover:border-white/30"
-                            >
-                              {copiado === chave
-                                ? "Copiado"
-                                : "Copiar resposta"}
-                            </button>
-                          </div>
-                        );
-                      },
-                    )}
-                  </div>
-                </details>
-              </article>
-            );
-          },
-        )}
+              <details className="rounded-card border border-white/10 p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-ink-2">
+                  Se responderem: o que mandar
+                </summary>
+                <div className="mt-3 flex flex-col gap-4">
+                  {roteiroDeResposta({ nome: l.nome, nicho: l.nicho }).map(
+                    (r) => {
+                      const chave = `${l.id}-${r.situacao}`;
+                      return (
+                        <div key={chave} className="flex flex-col gap-2">
+                          <span className="text-accent-lit">{r.situacao}</span>
+                          <p className="whitespace-pre-line leading-relaxed text-ink-2">
+                            {r.texto}
+                          </p>
+                          <button
+                            onClick={() => copiar(r.texto, chave)}
+                            className="self-start rounded-btn border border-white/15 px-3 py-1.5 transition hover:border-white/30"
+                          >
+                            {copiado === chave ? "Copiado" : "Copiar resposta"}
+                          </button>
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              </details>
+            </article>
+          );
+        })}
       </div>
     </section>
   );
