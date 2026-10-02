@@ -407,12 +407,20 @@ export function LeadsPremium() {
                           : "Copiar o texto do vídeo"}
                       </button>
                     </li>
-                  ) : (
+                  ) : l.video_url ? (
                     <li className="text-ink-3">
                       2. Envie a mensagem e, logo depois, o vídeo:{" "}
                       <span className="text-ink-2">
-                        {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
+                        {PASTA_VIDEOS}\{l.video_url}
                       </span>
+                    </li>
+                  ) : (
+                    // Sem vídeo ainda (lote 4 em diante): a mensagem oferece
+                    // montar a demo, e ela só é feita para quem disser que sim.
+                    <li className="text-ink-3">
+                      2. A mensagem pergunta se pode montar a demonstração.
+                      Quando disserem que sim, peça o vídeo de{" "}
+                      <span className="text-ink-2">{l.nome}</span> ao agente.
                     </li>
                   )}
                   {depois && (
