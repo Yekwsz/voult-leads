@@ -41,3 +41,36 @@ test("o roteiro leva o nome do lugar, não tem travessão e cobre as respostas c
   assert.ok(r.some((x) => x.texto.includes("Clínica Teste")));
   for (const x of r) assert.ok(!/[–—]/.test(x.texto), `travessão em: ${x.situacao}`);
 });
+
+test("retomada traz o nome, o elogio real e pede para reenviar o vídeo", async () => {
+  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  const m = mensagemDeRetomada({ nome: "Orlete Donato Clinic", elogio: "A Orlete Donato tem 490 avaliações, todas somando 5,0." });
+  assert.ok(m.includes("Orlete Donato Clinic"));
+  assert.ok(m.includes("490 avaliações, todas somando 5,0. Com uma presença"), "elogio sem ponto duplicado");
+  assert.ok(m.includes("vocês"));
+  assert.ok(/vídeo/.test(m));
+  assert.ok(!/[–—]/.test(m), "sem travessão");
+});
+
+test("retomada para profissional sozinha usa você, e funciona sem elogio", async () => {
+  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  const solo = mensagemDeRetomada({ nome: "Bruna Oliveira Estética Facial", elogio: "Você tem 68 avaliações", solo: true });
+  assert.ok(solo.includes("para você uns dias atrás"));
+  assert.ok(solo.includes("o seu trabalho"));
+  const sem = mensagemDeRetomada({ nome: "Clínica X" });
+  assert.ok(sem.includes("Clínica X") && !sem.includes("undefined") && !sem.includes(".."));
+});
+
+test("novos ficam em cima e enviados embaixo, na ordem de chegada", async () => {
+  const { ordenarPremium } = await import("../.teste-build/premium.js");
+  const r = ordenarPremium([{ id: 1, status: "enviado" }, { id: 2, status: "novo" }, { id: 3, status: "respondeu" }, { id: 4, status: "novo" }]);
+  assert.deepEqual(r.map((x) => x.id), [2, 4, 1, 3]);
+});
+
+test("retomada usa o artigo certo: o Dr., o CEO", async () => {
+  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  const m = mensagemDeRetomada({ nome: "Dr. Haroldo Machado de Souza", artigo: "o", elogio: "O consultório tem 210 avaliações" });
+  assert.ok(m.includes("site para o Dr. Haroldo"));
+  assert.ok(m.includes("presença dessas, o Dr. Haroldo"));
+  assert.ok(!m.includes("a Dr."));
+});

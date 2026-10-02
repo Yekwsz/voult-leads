@@ -16,6 +16,29 @@ export function linkWhatsPremium(numero: string | null, texto: string) {
   return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
 }
 
+/// Retomada (pedido de 02/10): para quem já recebeu a primeira mensagem e não
+/// respondeu. Mesma estrutura para todos, variando o nome e o elogio, que é
+/// sempre um fato real do lugar (avaliações, equipe, espaço) guardado no banco.
+/// Profissional sozinha recebe "você"; clínica com equipe recebe "vocês".
+export function mensagemDeRetomada(lead: { nome: string; elogio?: string | null; solo?: boolean | null; artigo?: string | null }) {
+  // "o Dr. Haroldo", "o CEO", "a Devita": o artigo vem do banco, padrão "a".
+  const nome = `${lead.artigo === "o" ? "o" : "a"} ${lead.nome}`;
+  const voces = lead.solo ? "você" : "vocês";
+  const lugar = lead.solo ? "o seu trabalho e a forma como você atende" : "o lugar de vocês e a forma como vocês trabalham";
+  const elogio = (lead.elogio ?? "").trim().replace(/\.$/, "");
+  const abertura = `Oi, tudo bem? Aqui é o Pietro, da VOULT. Mandei uma mensagem para ${voces} uns dias atrás sobre um site para ${nome}, mas acho que ela se perdeu no meio das outras.`;
+  const meio = elogio
+    ? `${elogio}. Com uma presença dessas, ${nome} merece um site à altura. Por isso eu quis oferecer o meu trabalho: gostei muito de ${lugar}.`
+    : `Eu quis oferecer o meu trabalho porque gostei muito de ${lugar}, e um site à altura ia mostrar isso para quem ainda não conhece ${nome}.`;
+  return `${abertura}\n\n${meio}\n\nMontei uma demonstração de como ficaria o site. Posso te mandar o vídeo de novo?`;
+}
+
+/// Na aba, quem ainda não recebeu nada fica em cima (Iniciar contato) e quem
+/// já recebeu desce (Retomar), mantendo a ordem de chegada dentro de cada grupo.
+export function ordenarPremium<T extends { status: string }>(lista: T[]) {
+  return [...lista.filter((l) => l.status === "novo"), ...lista.filter((l) => l.status !== "novo")];
+}
+
 /// Saúde (dentista, implante, biomedicina, harmonização) é setor regulado:
 /// na tabela da VOULT o site institucional entra em R$ 6.000, e não R$ 4.500.
 export function ehSaude(nicho: string | null) {
