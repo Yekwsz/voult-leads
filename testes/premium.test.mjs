@@ -74,3 +74,18 @@ test("retomada usa o artigo certo: o Dr., o CEO", async () => {
   assert.ok(m.includes("presença dessas, o Dr. Haroldo"));
   assert.ok(!m.includes("a Dr."));
 });
+
+test("abas: contatar oculta contatados quando pedido; retomar só enviados", async () => {
+  const { filtrarPremium } = await import("../.teste-build/premium.js");
+  const l = [{ nome: "Vivace", status: "enviado" }, { nome: "Devita", status: "novo" }, { nome: "Carlesso", status: "respondeu" }, { nome: "Ávila", status: "novo" }];
+  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila"]);
+  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila", "Vivace", "Carlesso"]);
+  assert.deepEqual(filtrarPremium(l, { aba: "retomar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Vivace"]);
+  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica" }).map((x) => x.nome), ["Ávila", "Carlesso", "Devita", "Vivace"]);
+});
+
+test("retomada oferece a demonstração personalizada", async () => {
+  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  assert.ok(mensagemDeRetomada({ nome: "X" }).includes("demonstração personalizada"));
+  assert.ok(mensagemDeRetomada({ nome: "X", solo: true }).includes("você tiver em mente"));
+});
