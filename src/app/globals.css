@@ -56,6 +56,8 @@
   --color-accent-soft: var(--accent-soft);
 
   --color-ok: #4c9a6a;
+  /* verde vivo do sistema vidro dos posts (respondeu, subiu); redesenho de 08/10 */
+  --color-ok-vivo: #3dbe7a;
   --color-warn: #c9973f;
 
   --font-sans: var(--font-display), ui-sans-serif, system-ui, sans-serif;
@@ -634,4 +636,245 @@ html[data-movimento="reduzido"] .voult-halo {
 .barra-cresce {
   transform-origin: left;
   animation: barraCresce 900ms var(--ease-glass) 150ms both;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   REDESENHO DE 08/10/2026: "MESA DE OPERAÇÃO"
+   Direção em docs/DIRECAO-VISUAL.md. Fora de @layer de propósito:
+   regra sem camada vence a com camada, então estas substituem o
+   .painel antigo sem caçar cada uso nas abas.
+   ═══════════════════════════════════════════════════════════ */
+html,
+body {
+  background-color: #0a0b0d;
+}
+body::before {
+  /* brilho laranja da referência 1, atrás de tudo e fixo */
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -5;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 78% -8%, rgba(232, 118, 63, 0.16), transparent 70%),
+    radial-gradient(700px 600px at 0% 100%, rgba(232, 118, 63, 0.07), transparent 70%);
+}
+
+.painel {
+  position: relative;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)) , #111215;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 24px 60px -36px rgba(0, 0, 0, 0.95);
+  transition:
+    border-color 280ms var(--ease-glass),
+    transform 280ms var(--ease-glass);
+}
+.painel:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* o único painel claro: a próxima ação (referência 2) */
+.painel-claro {
+  background: linear-gradient(170deg, #fbfaf6, #ecebe5);
+  color: #14151a;
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 30px 60px -34px rgba(232, 118, 63, 0.35);
+}
+
+.lateral {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)), #0e0f12;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.topo-movel {
+  background: rgba(10, 11, 13, 0.82);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* pílula ativa da navegação: laranja aceso com brilho (referência 3) */
+.nav-pilula {
+  background: linear-gradient(180deg, #f59a64, #e8763f);
+  box-shadow:
+    0 0 0 1px rgba(245, 154, 100, 0.5),
+    0 10px 28px -8px rgba(232, 118, 63, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.botao-acao {
+  background: linear-gradient(180deg, #f59a64, #e8763f);
+  color: #160a04;
+  box-shadow:
+    0 10px 26px -10px rgba(232, 118, 63, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition:
+    transform 200ms var(--ease-glass),
+    box-shadow 200ms var(--ease-glass);
+}
+.botao-acao:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 14px 32px -10px rgba(232, 118, 63, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.botao-vidro {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--off);
+  transition: border-color 200ms, background-color 200ms;
+}
+.botao-vidro:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+}
+.pilula-info {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+.campo {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+}
+.campo:focus {
+  border-color: #e8763f;
+  box-shadow: 0 0 0 3px rgba(232, 118, 63, 0.18);
+}
+
+/* eixos do gráfico: o SVG encolhe no celular, então a letra cresce em unidades do desenho */
+@media (max-width: 640px) {
+  .eixo {
+    font-size: 20px;
+  }
+  .eixo-impar {
+    display: none;
+  }
+}
+
+/* ── marca viva: risca, encaixa e preenche uma vez; o halo respira ── */
+.marca-risca {
+  fill: none;
+  stroke: #e8763f;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: marcaRisca 1.1s var(--ease-glass) 0.15s forwards;
+}
+.marca-risca-2 {
+  animation-delay: 0.3s;
+}
+.marca-preenche {
+  fill: #e8763f;
+  opacity: 0;
+  animation: marcaPreenche 0.7s var(--ease-glass) 0.95s forwards;
+}
+.marca-preenche-2 {
+  animation-delay: 1.08s;
+}
+.marca-halo {
+  background: radial-gradient(circle, rgba(232, 118, 63, 0.45), rgba(232, 118, 63, 0.1) 45%, transparent 70%);
+  opacity: 0;
+  animation: marcaHalo 5s ease-in-out 1.4s infinite;
+}
+@keyframes marcaRisca {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes marcaPreenche {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes marcaHalo {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.08);
+  }
+}
+
+/* ── gráficos do dashboard ── */
+.grafico-linha {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: marcaRisca 1.4s var(--ease-glass) 0.2s forwards;
+}
+.grafico-area {
+  opacity: 0;
+  animation: marcaPreenche 0.9s ease 0.8s forwards;
+}
+.anel-enche {
+  animation: anelEnche 1.2s var(--ease-glass) 0.2s both;
+}
+@keyframes anelEnche {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@keyframes segmentoAcende {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
+
+/* com movimento reduzido, tudo nasce pronto */
+html[data-movimento="reduzido"] .marca-risca,
+html[data-movimento="reduzido"] .grafico-linha {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+html[data-movimento="reduzido"] .marca-preenche,
+html[data-movimento="reduzido"] .grafico-area {
+  animation: none;
+  opacity: 1;
+}
+html[data-movimento="reduzido"] .marca-halo {
+  animation: none;
+  opacity: 0.25;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marca-halo {
+    animation: none;
+    opacity: 0.25;
+  }
+}
+
+/* ── botões das abas que ainda usam as classes antigas ──
+   Em vez de caçar cada botão, o sistema novo vale para todos: laranja vira
+   a pílula acesa e os de contorno viram pílula de vidro. */
+button.rounded-btn,
+a.rounded-btn,
+button.rounded-xl {
+  border-radius: 999px;
+}
+.bg-accent-cta {
+  background-color: #e8763f;
+  background-image: linear-gradient(180deg, #f59a64, #e8763f);
+  box-shadow:
+    0 10px 26px -12px rgba(232, 118, 63, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.bg-accent-cta.text-white {
+  color: #160a04;
+}
+.bg-accent-cta:disabled {
+  box-shadow: none;
 }

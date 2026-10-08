@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { Crown, History, LayoutDashboard, Radio, Search, Settings, Users } from "lucide-react";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
@@ -11,7 +12,7 @@ import { ModalContato } from "./ModalContato";
 import { ModalConversa } from "./ModalConversa";
 import { emConversa } from "@/lib/conversa";
 import { ModalImportar } from "./ModalImportar";
-import { VoultMark } from "./VoultMark";
+import { Lateral } from "./Lateral";
 import { Canais } from "./vistas/Canais";
 import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
@@ -57,26 +58,14 @@ import type {
 } from "@/lib/tipos";
 import { melhorTelefone } from "@/lib/whatsapp";
 
-const VISTAS = [
-  "dashboard",
-  "gerar",
-  "leads",
-  "premium",
-  "historico",
-  "canais",
-  "config",
-] as const;
-type Vista = (typeof VISTAS)[number];
-
-const VISTA_LABEL: Record<Vista, string> = {
-  dashboard: "Dashboard",
-  gerar: "Gerar lista",
-  leads: "Leads",
-  premium: "Leads Premium",
-  historico: "Histórico",
-  canais: "Canais",
-  config: "Configurações",
-};
+type Vista =
+  | "dashboard"
+  | "gerar"
+  | "leads"
+  | "premium"
+  | "historico"
+  | "canais"
+  | "config";
 
 function baixarCSV(leads: Lead[]) {
   const blob = new Blob([paraCSV(leads)], { type: "text/csv;charset=utf-8" });
@@ -858,73 +847,27 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     <div className="relative min-h-full">
       <Fundo />
 
-      <header className="glass glass-d sticky top-0 z-40 border-x-0 border-t-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5 sm:px-8">
-          <span className="flex items-center gap-3">
-            <VoultMark className="h-[1.375rem] text-accent" title="VOULT" />
-            <span className="wordmark text-[0.875rem] leading-none">Voult</span>
-            {/* "Leads" na mesma tipografia do wordmark, em laranja: lê como
-                parte da marca, não como legenda solta ao lado dela. */}
-            <span className="wordmark text-[0.875rem] leading-none text-accent">
-              Leads
-            </span>
-          </span>
+      <Lateral
+        itens={[
+          { id: "dashboard", rotulo: "Dashboard", Icone: LayoutDashboard, grupo: "prospectar" },
+          { id: "gerar", rotulo: "Gerar lista", Icone: Search, grupo: "prospectar" },
+          { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar", badge: leads.length || null },
+          { id: "premium", rotulo: "Leads Premium", Icone: Crown, grupo: "prospectar" },
+          { id: "historico", rotulo: "Histórico", Icone: History, grupo: "acompanhar", badge: aguardandoRetorno || null },
+          { id: "canais", rotulo: "Canais", Icone: Radio, grupo: "acompanhar" },
+          { id: "config", rotulo: "Configurações", Icone: Settings, grupo: "conta" },
+        ]}
+        ativo={vista}
+        onIr={(v) => setVista(v as Vista)}
+        onGerar={() => setVista("gerar")}
+        onSair={sair}
+        nome={nome}
+        email={email}
+        reduzirMovimento={config.reduzirMovimento}
+      />
 
-          <nav className="-mx-1 flex flex-1 flex-wrap items-center gap-0.5">
-            {VISTAS.map((v) => (
-              <button
-                key={v}
-                onClick={() => setVista(v)}
-                className="relative rounded-btn px-3 py-1.5 text-sm transition-colors duration-200"
-              >
-                {/* A pastilha desliza entre as abas em vez de piscar em
-                    cada uma: o olho acompanha o movimento e entende que é
-                    o mesmo lugar mudando de conteúdo. */}
-                {vista === v &&
-                  (config.reduzirMovimento ? (
-                    // Sem `layoutId` a pastilha aparece direto na aba nova,
-                    // em vez de correr até ela.
-                    <span className="absolute inset-0 rounded-btn bg-white/[0.09]" />
-                  ) : (
-                    <motion.span
-                      layoutId="aba-ativa"
-                      className="absolute inset-0 rounded-btn bg-white/[0.09]"
-                      transition={{
-                        type: "spring",
-                        stiffness: 380,
-                        damping: 32,
-                      }}
-                    />
-                  ))}
-                <span
-                  className={`relative ${vista === v ? "text-off" : "text-ink-3"}`}
-                >
-                  {VISTA_LABEL[v]}
-                </span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-4">
-            {leads.length > 0 && (
-              <span className="tabular hidden text-xs text-ink-3 lg:block">
-                {leads.length} leads
-              </span>
-            )}
-            <span className="hidden max-w-[14rem] truncate text-xs text-ink-3 sm:block">
-              {nome || email}
-            </span>
-            <button
-              onClick={sair}
-              className="rounded-btn border border-white/10 px-3 py-1.5 text-xs text-ink-3 transition hover:border-white/25 hover:text-off"
-            >
-              Sair
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8">
+      <div className="lg:pl-[264px]">
+      <main className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-8 sm:py-8">
         {erro && (
           <div className="mb-6 border-l-2 border-accent bg-accent/8 px-4 py-3 text-sm">
             {erro}
@@ -988,115 +931,18 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           }}
         >
           {vista === "dashboard" && (
-            <section className="pb-8">
-              <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
-                <div>
-                  <span className="glass glass-d inline-flex items-center gap-3 rounded-full px-5 py-2.5 text-[0.8125rem] text-off/75">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="animate-pulse-dot absolute inline-flex h-full w-full rounded-full bg-accent-lit" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent-lit" />
-                    </span>
-                    {leads.length > 0
-                      ? `${leads.length} negócios na sua lista`
-                      : "Nenhum lead ainda"}
-                  </span>
-
-                  <h1 className="h-section mt-7 font-light tracking-tight">
-                    Encontrar, filtrar,
-                    <br />
-                    contatar<span className="text-accent">.</span>
-                  </h1>
-
-                  <p className="mt-6 max-w-lg text-body text-ink-2">
-                    Escolha o nicho e a região. O sistema abre o site de cada
-                    negócio, mede o que está quebrado, e monta a mensagem no
-                    canal que aquele negócio realmente tem.
-                  </p>
-
-                  <div className="mt-9 flex flex-wrap gap-3">
-                    <button
-                      onClick={() => setVista("gerar")}
-                      className="group relative overflow-hidden rounded-btn bg-accent-cta px-7 py-3.5 text-[0.9375rem] font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
-                    >
-                      <span className="sheen-sweep" />
-                      <span className="relative">Gerar lista</span>
-                    </button>
-                    <button
-                      onClick={() => setImportando(true)}
-                      className="glass glass-d rounded-btn px-7 py-3.5 text-[0.9375rem] text-off/90 transition hover:text-off"
-                    >
-                      Importar lista
-                    </button>
-                  </div>
-                </div>
-
-                {/* Painel de vidro com a marca: é o que o site usa no topo,
-                    e é o que faz a coluna direita deixar de ser vazio. */}
-                <motion.div
-                  initial={{ opacity: 0, y: 40, filter: "blur(10px)" }}
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  transition={{ duration: 1.2, delay: 0.25, ease: EASE_GLASS }}
-                  className="glass glass-d glass-fringe relative mx-auto hidden aspect-square w-full max-w-[360px] rounded-panel lg:block"
-                >
-                  <div className="absolute inset-0 grid place-items-center">
-                    <VoultMark className="h-[42%] text-accent" />
-                  </div>
-                  <span className="wordmark absolute bottom-9 left-1/2 -translate-x-1/2 text-[0.6875rem] text-off/50">
-                    Voult
-                  </span>
-                </motion.div>
-              </div>
-
-              <div className="mt-16">
-                <Resumo
-                  leads={leads}
-                  historico={historico}
-                  desempenho={inicial.desempenho}
-                />
-              </div>
-
-              <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    [
-                      "WhatsApp",
-                      config.whatsappProprio,
-                      config.whatsappProprio
-                        ? "Número configurado"
-                        : "Não configurado",
-                    ],
-                    [
-                      "Instagram",
-                      config.instagramUsername,
-                      config.instagramUsername
-                        ? `@${config.instagramUsername}`
-                        : "Não conectado",
-                    ],
-                  ] as const
-                ).map(([nome, ligado, detalhe]) => (
-                  <button
-                    key={nome}
-                    onClick={() => setVista("canais")}
-                    className="painel px-6 py-5 text-left"
-                  >
-                    <span className="text-label text-ink-3 uppercase">
-                      Canal
-                    </span>
-                    <span className="mt-2 flex items-center gap-2.5">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${ligado ? "bg-ok" : "bg-ink-3"}`}
-                      />
-                      <span className="text-[0.9375rem] font-medium">
-                        {nome}
-                      </span>
-                    </span>
-                    <span className="mt-1.5 block text-sm text-ink-3">
-                      {detalhe}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
+            <Resumo
+              leads={leads}
+              historico={historico}
+              desempenho={inicial.desempenho}
+              nome={nome}
+              reduzirMovimento={config.reduzirMovimento}
+              canaisProprios={{ whatsapp: Boolean(config.whatsappProprio), instagram: config.instagramUsername || null }}
+              onGerar={() => setVista("gerar")}
+              onImportar={() => setImportando(true)}
+              onRetornos={() => { setSoParaRetornar(true); setVista("leads"); }}
+              onCanais={() => setVista("canais")}
+            />
           )}
 
           {vista === "gerar" && (
@@ -1413,6 +1259,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           )}
         </motion.div>
       </main>
+      </div>
 
       {importando && (
         <ModalImportar

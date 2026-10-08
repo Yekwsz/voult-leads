@@ -1,5 +1,6 @@
 "use client";
 
+import { AtSign, MessageCircle, Phone, Star } from "lucide-react";
 import { canaisDisponiveis } from "@/lib/canais";
 import { ganchoDoLead } from "@/lib/gancho";
 import { segmentoEmPortugues } from "@/lib/segmentos";
@@ -42,41 +43,50 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
     // `.painel` no lugar de <GlassCard>: uma busca traz até 60 cards, e
     // 60 backdrop-filter na mesma tela derrubam o quadro. Ver o comentário
     // sobre `.painel` em globals.css.
-    <article className="painel flex flex-col p-6">
+    <article className="painel flex flex-col p-5">
       <div className="flex-1">
-        <h3 className="text-[0.9375rem] leading-snug font-medium">
-          {lead.negocio.nome}
-        </h3>
+        {/* Cabeçalho com avatar de iniciais (redesenho de 08/10/2026): o nome
+            vira o centro do card e o resto entra como etiqueta. */}
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-white/[0.12] to-white/[0.03] text-xs font-semibold text-accent-lit ring-1 ring-white/10">
+            {lead.negocio.nome.replace(/(.*?)/g, "").trim().split(/s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("")}
+          </span>
+          <div className="min-w-0">
+            <h3 className="line-clamp-2 text-[0.9375rem] leading-snug font-medium">
+              {lead.negocio.nome}
+            </h3>
+            <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3">
+              {segmentoEmPortugues(lead.negocio.categoria)} · {lead.negocio.cidade}
+              {lead.negocio.uf && `, ${lead.negocio.uf}`}
+            </p>
+          </div>
+        </div>
 
-        <p className="mt-1.5 text-sm text-ink-3">
-          {segmentoEmPortugues(lead.negocio.categoria)} · {lead.negocio.cidade}
-          {lead.negocio.uf && `, ${lead.negocio.uf}`}
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-          <span className={gancho.forte ? "text-accent-lit" : "text-ink-3"}>
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className={`rounded-full px-2.5 py-1 ${gancho.forte ? "bg-accent-lit/15 text-accent-lit" : "bg-white/[0.05] text-ink-2"}`}>
             {gancho.texto}
           </span>
           {/* O tempo só diz alguma coisa quando o site abriu: "0,1s" num
               site que não existe parecia site rápido. */}
           {tempo != null && lead.diagnostico?.alcancavel && (
-            <span className="tabular text-ink-3">
-              {(tempo / 1000).toFixed(1).replace(".", ",")}s
+            <span className="tabular rounded-full bg-white/[0.05] px-2.5 py-1 text-ink-2">
+              {(tempo / 1000).toFixed(1).replace(".", ",")} s
             </span>
           )}
           {lead.negocio.nota != null && (
-            <span className="tabular text-ink-3">
-              {lead.negocio.nota} ({lead.negocio.totalAvaliacoes})
+            <span className="tabular flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-ink-2">
+              <Star className="h-3 w-3 fill-[#F2B544] text-[#F2B544]" />
+              {lead.negocio.nota} <span className="text-ink-3">({lead.negocio.totalAvaliacoes})</span>
             </span>
           )}
         </div>
 
         {/* Só os canais que este lead realmente tem. Nada de linha vazia
             dizendo "Instagram: —", que convida a inventar o @ depois. */}
-        <dl className="mt-4 space-y-1.5 text-sm">
+        <dl className="mt-4 space-y-2 rounded-2xl border border-white/[0.06] bg-black/20 px-3.5 py-3 text-sm">
           {lead.canais.whatsapp && (
             <div className="flex flex-wrap items-center gap-2">
-              <dt className="text-ink-3">WhatsApp:</dt>
+              <dt className="text-ink-3"><MessageCircle className="h-4 w-4" strokeWidth={1.8} aria-label="WhatsApp" /></dt>
               <dd className="tabular">
                 {formatarTelefone(lead.canais.whatsapp.numero)}
               </dd>
@@ -131,7 +141,7 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
               é um telefone real, e dá para ligar. */}
           {fixo && (
             <div className="flex flex-wrap items-center gap-2">
-              <dt className="text-ink-3">Telefone fixo:</dt>
+              <dt className="text-ink-3"><Phone className="h-4 w-4" strokeWidth={1.8} aria-label="Telefone fixo" /></dt>
               <dd className="tabular">{formatarTelefone(fixo)}</dd>
               <dd className="text-xs text-ink-3">
                 Fixo não tem WhatsApp. Serve para ligar.
@@ -139,8 +149,8 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
             </div>
           )}
           {lead.canais.instagram && (
-            <div className="flex gap-2">
-              <dt className="text-ink-3">Instagram:</dt>
+            <div className="flex items-center gap-2">
+              <dt className="text-ink-3"><AtSign className="h-4 w-4" strokeWidth={1.8} aria-label="Instagram" /></dt>
               <dd>@{lead.canais.instagram.username}</dd>
             </div>
           )}
@@ -153,7 +163,7 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
       </div>
 
       {canais.length > 0 && (
-        <div className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
+        <div className="mt-4 flex flex-wrap gap-2">
           {canais.map((canal) => {
             const estado = lead.canais[canal]!;
             const tratado = estado.status !== "nao_contatado";
@@ -171,8 +181,8 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
                 onClick={() => onProspectar(canal)}
                 className={
                   tratado
-                    ? "rounded-btn border border-white/15 px-4 py-2 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
-                    : "rounded-btn bg-accent-cta px-4 py-2 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+                    ? "botao-vidro rounded-full px-4 py-2 text-sm text-ink-2"
+                    : "botao-acao rounded-full px-4 py-2 text-sm font-medium"
                 }
                 title={tratado ? rotulo : undefined}
               >
@@ -195,7 +205,7 @@ export function CardLead({ lead, onProspectar, onNumeroVazio, onMarcarStatus }: 
                 <span key={canal} className="flex items-center gap-1.5">
                   <button
                     onClick={() => onMarcarStatus(canal, "respondeu")}
-                    className="rounded-btn border border-white/15 px-2.5 py-1 text-off transition hover:border-white/30"
+                    className="rounded-full bg-ok-vivo/15 px-3 py-1 text-[#3DBE7A] transition hover:bg-ok-vivo/25"
                   >
                     {CANAL_LABEL[canal]}: respondeu
                   </button>
