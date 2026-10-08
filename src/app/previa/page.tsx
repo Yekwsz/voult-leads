@@ -5,6 +5,10 @@ import { negociosExemplo } from "@/lib/dados-exemplo";
 import { paraBusca, paraConfig } from "@/lib/mapear";
 import type { Lead, RegistroHistorico } from "@/lib/tipos";
 
+/// Dinâmica de propósito: como página estática, o build gravava o "não
+/// encontrado" com status 200. Assim a produção responde 404 de verdade.
+export const dynamic = "force-dynamic";
+
 /// Histórico fictício dos últimos dias, relativo a quando a prévia abre.
 function historicoDePrevia(leads: Lead[]): RegistroHistorico[] {
   const status: RegistroHistorico["status"][] = ["contato_iniciado", "contato_iniciado", "respondeu", "em_negociacao", "contato_iniciado", "respondeu"];
