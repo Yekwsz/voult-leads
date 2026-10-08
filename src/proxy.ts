@@ -15,6 +15,13 @@ import { NextResponse, type NextRequest } from "next/server";
 ///  renderizar. Server Components não podem escrever cookies, então sem
 ///  isto o token nunca se renovaria.
 export async function proxy(request: NextRequest) {
+  // A prévia com dados fictícios (src/app/previa) só existe em desenvolvimento.
+  // A página já chama notFound(), mas o loading.tsx faz a resposta sair com
+  // status 200 antes disso; aqui o 404 é de verdade e a página nem roda.
+  if (request.nextUrl.pathname.startsWith("/previa") && process.env.NODE_ENV !== "development") {
+    return new NextResponse(null, { status: 404 });
+  }
+
   let resposta = NextResponse.next({ request });
 
   const supabase = createServerClient(
