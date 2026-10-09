@@ -20,46 +20,18 @@ test("o link do WhatsApp usa só os dígitos e leva o texto codificado", () => {
   assert.equal(link, "https://wa.me/5551995923078?text=Oi!%20Tudo%20bem%3F");
 });
 
-test("saúde paga o preço de setor regulado; estética e massagem, o institucional", () => {
-  assert.equal(ehSaude("Clínica odontológica"), true);
-  assert.equal(ehSaude("Implantes dentários"), true);
-  assert.equal(ehSaude("Biomedicina estética"), true);
-  assert.equal(ehSaude("Harmonização facial"), true);
-  assert.equal(ehSaude("Estética corporal e massagem"), false);
-  assert.equal(ehSaude(null), false);
-  const preco = (nicho) => roteiroDeResposta({ nome: "X", nicho }).find((r) => r.situacao === "Perguntou o preço").texto;
-  assert.match(preco("Implantes dentários"), /R\$ 6\.000/);
-  assert.match(preco("Estética facial"), /R\$ 4\.500/);
-});
 
 test("o roteiro leva o nome do lugar, não tem travessão e cobre as respostas comuns", () => {
   const r = roteiroDeResposta({ nome: "Clínica Teste", nicho: "Estética facial" });
   const situacoes = r.map((x) => x.situacao);
-  for (const s of ["Perguntou o preço", "Disse que não tem interesse", "Disse que já tem Instagram", "Disse que vai pensar", "Fechou"]) {
+  for (const s of ["Perguntou o preço", "Disse que não tem interesse", "Disse que já tem Instagram", "Vão avaliar ou disse que vai pensar", "A recepção vai passar para o responsável", "Pediu para mandar por e-mail", "Fechou"]) {
     assert.ok(situacoes.includes(s), s);
   }
   assert.ok(r.some((x) => x.texto.includes("Clínica Teste")));
   for (const x of r) assert.ok(!/[–—]/.test(x.texto), `travessão em: ${x.situacao}`);
 });
 
-test("retomada traz o nome, o elogio real e pede para reenviar o vídeo", async () => {
-  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  const m = mensagemDeRetomada({ nome: "Orlete Donato Clinic", elogio: "A Orlete Donato tem 490 avaliações, todas somando 5,0." });
-  assert.ok(m.includes("Orlete Donato Clinic"));
-  assert.ok(m.includes("490 avaliações, todas somando 5,0. Com uma presença"), "elogio sem ponto duplicado");
-  assert.ok(m.includes("vocês"));
-  assert.ok(/vídeo/.test(m));
-  assert.ok(!/[–—]/.test(m), "sem travessão");
-});
 
-test("retomada para profissional sozinha usa você, e funciona sem elogio", async () => {
-  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  const solo = mensagemDeRetomada({ nome: "Bruna Oliveira Estética Facial", elogio: "Você tem 68 avaliações", solo: true });
-  assert.ok(solo.includes("para você uns dias atrás"));
-  assert.ok(solo.includes("o seu trabalho"));
-  const sem = mensagemDeRetomada({ nome: "Clínica X" });
-  assert.ok(sem.includes("Clínica X") && !sem.includes("undefined") && !sem.includes(".."));
-});
 
 test("novos ficam em cima e enviados embaixo, na ordem de chegada", async () => {
   const { ordenarPremium } = await import("../.teste-build/premium.js");
@@ -67,13 +39,6 @@ test("novos ficam em cima e enviados embaixo, na ordem de chegada", async () => 
   assert.deepEqual(r.map((x) => x.id), [2, 4, 1, 3]);
 });
 
-test("retomada usa o artigo certo: o Dr., o CEO", async () => {
-  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  const m = mensagemDeRetomada({ nome: "Dr. Haroldo Machado de Souza", artigo: "o", elogio: "O consultório tem 210 avaliações" });
-  assert.ok(m.includes("site para o Dr. Haroldo"));
-  assert.ok(m.includes("presença dessas, o Dr. Haroldo"));
-  assert.ok(!m.includes("a Dr."));
-});
 
 test("abas: contatar oculta contatados quando pedido; retomar só enviados", async () => {
   const { filtrarPremium } = await import("../.teste-build/premium.js");
@@ -81,14 +46,11 @@ test("abas: contatar oculta contatados quando pedido; retomar só enviados", asy
   assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila"]);
   assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila", "Vivace", "Carlesso"]);
   assert.deepEqual(filtrarPremium(l, { aba: "retomar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Vivace"]);
+  const funil = [{ nome: "A", status: "visto" }, { nome: "B", status: "encaminhou" }, { nome: "C", status: "reuniao" }];
+  assert.deepEqual(filtrarPremium(funil, { aba: "retomar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["A", "B"]);
   assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica" }).map((x) => x.nome), ["Ávila", "Carlesso", "Devita", "Vivace"]);
 });
 
-test("retomada oferece a demonstração personalizada", async () => {
-  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  assert.ok(mensagemDeRetomada({ nome: "X" }).includes("demonstração personalizada"));
-  assert.ok(mensagemDeRetomada({ nome: "X", solo: true }).includes("você tiver em mente"));
-});
 
 test("busca pelo nome ignora acento e maiúscula", async () => {
   const { filtrarPremium } = await import("../.teste-build/premium.js");
@@ -103,4 +65,31 @@ test("busca pelo nome ignora acento e maiúscula", async () => {
   assert.equal(todos.length, 3);
   const ret = filtrarPremium(lista, { aba: "retomar", ocultarContatados: true, ordem: "chegada", busca: "VARGAS" });
   assert.deepEqual(ret.map((l) => l.nome), ["Vargas Odontologia"]);
+});
+
+test("preço do roteiro é o atual: R$ 1.200, 7 dias, metade na entrega", () => {
+  const preco = roteiroDeResposta({ nome: "X", nicho: "Clínica odontológica" }).find((r) => r.situacao === "Perguntou o preço").texto;
+  assert.ok(preco.includes("R$ 1.200"));
+  assert.match(preco, /7 dias/);
+  assert.ok(preco.includes("R$ 120 por mês"));
+  assert.ok(!preco.includes("6.000") && !preco.includes("4.500"));
+});
+
+test("nenhuma resposta do roteiro termina em fico no aguardo", () => {
+  for (const r of roteiroDeResposta({ nome: "Clínica Teste", nicho: null })) assert.ok(!/fico no aguardo/i.test(r.texto), r.situacao);
+});
+
+test("retomadas: curtas, com pergunta, usam quem decide, e a segunda é a última", async () => {
+  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  const r1 = mensagemDeRetomada({ nome: "Degasperi", decisor: "a Dra. Fernanda" }, 1);
+  assert.ok(r1.includes("A Dra. Fernanda conseguiu ver o vídeo do site da Degasperi?"));
+  assert.ok(r1.endsWith("Posso?"));
+  assert.ok(r1.length < 260, "curta");
+  const solo = mensagemDeRetomada({ nome: "Dra. Ana", solo: true }, 1);
+  assert.ok(solo.includes("para você ver"));
+  const o = mensagemDeRetomada({ nome: "consultório da Morgana", artigo: "o" }, 1);
+  assert.ok(o.includes("do site do consultório"));
+  const r2 = mensagemDeRetomada({ nome: "Degasperi" }, 2);
+  assert.ok(/Última mensagem/.test(r2) && r2.includes("7 dias"));
+  for (const m of [r1, solo, o, r2]) assert.ok(!/[–—]/.test(m) && !m.includes("undefined"));
 });

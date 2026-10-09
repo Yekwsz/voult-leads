@@ -8,6 +8,7 @@ import {
   type AbaPremium,
   type OrdemPremium,
   partesDaMensagem,
+  PEDEM_RETORNO,
   roteiroDeResposta,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
@@ -31,8 +32,18 @@ import { clienteNavegador } from "@/lib/supabase/navegador";
 ///  do lote 3, a primeira mensagem é curta e pede licença; o texto que vai
 ///  junto com o vídeo, depois do sim, fica em mensagem_video.
 
+/// 09/10: o funil passou a separar quem não viu (enviado), quem viu e não
+/// respondeu (visto) e quem repassou para o responsável (encaminhou). Sem essa
+/// marcação não dá para saber onde a prospecção está vazando.
 type Status =
-  "novo" | "enviado" | "respondeu" | "reuniao" | "fechou" | "perdeu";
+  | "novo"
+  | "enviado"
+  | "visto"
+  | "respondeu"
+  | "encaminhou"
+  | "reuniao"
+  | "fechou"
+  | "perdeu";
 
 type LeadPremium = {
   id: string;
@@ -55,12 +66,16 @@ type LeadPremium = {
   mensagem_video: string | null;
   retomado_em: string | null;
   artigo: string | null;
+  decisor: string | null;
+  retomadas: number;
 };
 
 const STATUS: Record<Status, string> = {
   novo: "Novo",
-  enviado: "Enviado",
+  enviado: "Enviado, não viu",
+  visto: "Viu, não respondeu",
   respondeu: "Respondeu",
+  encaminhou: "Encaminhou ao responsável",
   reuniao: "Reunião marcada",
   fechou: "Fechou",
   perdeu: "Não quis",
@@ -96,7 +111,7 @@ export function LeadsPremium() {
     clienteNavegador()
       .from("leads_premium")
       .select(
-        "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo",
+        "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas",
       )
       .order("criado_em", { ascending: true })
       .then(({ data, error }) => {
@@ -138,12 +153,15 @@ export function LeadsPremium() {
 
   async function marcarRetomada(lead: LeadPremium) {
     const retomado_em = new Date().toISOString();
+    const retomadas = Math.min(2, (lead.retomadas ?? 0) + 1);
     setLista((atual) =>
-      (atual ?? []).map((l) => (l.id === lead.id ? { ...l, retomado_em } : l)),
+      (atual ?? []).map((l) =>
+        l.id === lead.id ? { ...l, retomado_em, retomadas } : l,
+      ),
     );
     const { error } = await clienteNavegador()
       .from("leads_premium")
-      .update({ retomado_em })
+      .update({ retomado_em, retomadas })
       .eq("id", lead.id);
     if (error)
       setErro("A retomada não foi registrada. O WhatsApp abriu normalmente.");
@@ -161,6 +179,17 @@ export function LeadsPremium() {
 
   const enviados = (lista ?? []).filter((l) => l.status !== "novo").length;
   const retomados = (lista ?? []).filter((l) => l.retomado_em).length;
+  // o funil: onde a prospecção está vazando
+  const conta = (s: Status) => (lista ?? []).filter((l) => l.status === s).length;
+  const funil: [string, number][] = [
+    ["não viram", conta("enviado")],
+    ["viram e não responderam", conta("visto")],
+    ["encaminharam", conta("encaminhou")],
+    ["responderam", conta("respondeu")],
+    ["reunião", conta("reuniao")],
+    ["fecharam", conta("fechou")],
+    ["não quiseram", conta("perdeu")],
+  ];
   const dia = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -178,6 +207,15 @@ export function LeadsPremium() {
           </span>
         )}
       </div>
+      {lista && enviados > 0 && (
+        <p className="tabular mb-6 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-3">
+          {funil.map(([rotulo, n]) => (
+            <span key={rotulo}>
+              <span className="text-ink-2">{n}</span> {rotulo}
+            </span>
+          ))}
+        </p>
+      )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
         Negócios bem avaliados no Google, sem site próprio, que você ainda não
         contatou. Cada um tem o motivo da escolha, a mensagem própria e o vídeo
@@ -200,7 +238,7 @@ export function LeadsPremium() {
               ],
               [
                 "retomar",
-                `Retomar (${(lista ?? []).filter((l) => l.status === "enviado").length})`,
+                `Retomar (${(lista ?? []).filter((l) => PEDEM_RETORNO.includes(l.status)).length})`,
               ],
             ] as [AbaPremium, string][]
           ).map(([valor, rotulo]) => (
@@ -276,12 +314,12 @@ export function LeadsPremium() {
         }).map((l) => {
           const { antes, depois } = partesDaMensagem(l.mensagem);
           const novo = l.status === "novo";
-          const retomada = mensagemDeRetomada({
-            nome: l.nome,
-            elogio: l.elogio_retomada,
-            solo: l.solo,
-            artigo: l.artigo,
-          });
+          const proximaRetomada = (l.retomadas ?? 0) >= 1 ? 2 : 1;
+          const retomada = mensagemDeRetomada(
+            { nome: l.nome, solo: l.solo, artigo: l.artigo, decisor: l.decisor },
+            proximaRetomada,
+          );
+          const legenda = antes;
           return (
             <article key={l.id} className="painel flex flex-col gap-5 p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -332,95 +370,112 @@ export function LeadsPremium() {
 
               {aba === "retomar" && (
                 <div className="flex flex-col gap-2 text-sm">
-                  <span className="text-ink-3">
-                    Retomar: o seu WhatsApp abre com esta mensagem escrita
-                    {l.retomado_em && (
-                      <span className="text-accent-lit">
-                        {" "}
-                        · retomado em {dia(l.retomado_em)}
+                  {(l.retomadas ?? 0) >= 2 ? (
+                    <p className="text-ink-3">
+                      Já recebeu os 2 retornos
+                      {l.retomado_em ? ` (o último em ${dia(l.retomado_em)})` : ""}.
+                      Não mande mais nada: mensagem sem resposta conta no
+                      limite do WhatsApp. Se responderem, use o roteiro abaixo.
+                    </p>
+                  ) : (
+                    <>
+                      <span className="text-ink-3">
+                        {proximaRetomada === 1
+                          ? "1º retorno (2 dias depois do envio): o seu WhatsApp abre com esta mensagem escrita"
+                          : "2º e último retorno (5 a 6 dias depois): o seu WhatsApp abre com esta mensagem escrita"}
+                        {l.retomado_em && (
+                          <span className="text-accent-lit">
+                            {" "}
+                            · 1º retorno em {dia(l.retomado_em)}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                  <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                    {retomada}
-                  </p>
-                  <a
-                    href={linkWhatsPremium(l.whatsapp, retomada)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => marcarRetomada(l)}
-                    className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                  >
-                    {l.retomado_em ? "Retomar de novo" : "Retomar"}
-                  </a>
+                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                        {retomada}
+                      </p>
+                      <a
+                        href={linkWhatsPremium(l.whatsapp, retomada)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => marcarRetomada(l)}
+                        className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
+                      >
+                        {proximaRetomada === 1 ? "Mandar o 1º retorno" : "Mandar o último retorno"}
+                      </a>
+                    </>
+                  )}
                   <span className="text-ink-3">
-                    Se responderem, mande o vídeo:{" "}
-                    <span className="text-ink-2">
-                      {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
-                    </span>
+                    Antes de retomar, marque no status se viram (tique azul) ou
+                    não (tique cinza): é assim que o funil mostra o que falha.
                   </span>
                 </div>
               )}
 
               {novo && (
                 <ol className="flex flex-col gap-3 text-sm">
-                  <li className="flex flex-col gap-2">
-                    <span className="text-ink-3">
-                      1. Toque em Iniciar contato: o seu WhatsApp abre com esta
-                      mensagem escrita
-                    </span>
-                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                      {antes}
-                    </p>
-                    <a
-                      href={linkWhatsPremium(l.whatsapp, antes)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() =>
-                        l.status === "novo" && mudarStatus(l, "enviado")
-                      }
-                      className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                    >
-                      Iniciar contato
-                    </a>
-                  </li>
-                  {l.mensagem_video ? (
+                  {l.video_url ? (
+                    <>
+                      {/* 09/10: o vídeo vai PRIMEIRO, com o texto como legenda.
+                          Assim a conversa aparece na lista do WhatsApp com a
+                          frase "Montei uma ideia de site para a X", e não com
+                          "Vídeo" de um número desconhecido, que ninguém abre. */}
+                      <li className="flex flex-col gap-2">
+                        <span className="text-ink-3">
+                          1. Toque em Abrir conversa (melhor de terça a quinta,
+                          das 9h às 11h ou das 14h às 16h).
+                        </span>
+                        <a
+                          href={`https://wa.me/${String(l.whatsapp ?? "").replace(/\D/g, "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() =>
+                            l.status === "novo" && mudarStatus(l, "enviado")
+                          }
+                          className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
+                        >
+                          Abrir conversa
+                        </a>
+                      </li>
+                      <li className="flex flex-col gap-2">
+                        <span className="text-ink-3">
+                          2. Anexe o vídeo{" "}
+                          <span className="text-ink-2">
+                            {PASTA_VIDEOS}\{l.video_url}
+                          </span>{" "}
+                          e cole esta legenda nele. Vai tudo numa mensagem só.
+                        </span>
+                        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                          {legenda}
+                        </p>
+                        <button
+                          onClick={() => copiar(legenda, l.id + "-legenda")}
+                          className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
+                        >
+                          {copiado === l.id + "-legenda" ? "Copiado" : "Copiar a legenda"}
+                        </button>
+                      </li>
+                    </>
+                  ) : (
+                    // Sem vídeo ainda: a mensagem vai sozinha pelo link.
                     <li className="flex flex-col gap-2">
                       <span className="text-ink-3">
-                        2. Quando disserem que sim, mande o vídeo (
-                        <span className="text-ink-2">
-                          {PASTA_VIDEOS}\{l.video_url ?? `${l.nome}.mp4`}
-                        </span>
-                        ) com este texto
+                        1. Toque em Iniciar contato: o seu WhatsApp abre com esta
+                        mensagem escrita
                       </span>
                       <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                        {l.mensagem_video}
+                        {antes}
                       </p>
-                      <button
+                      <a
+                        href={linkWhatsPremium(l.whatsapp, antes)}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         onClick={() =>
-                          copiar(l.mensagem_video ?? "", l.id + "-video")
+                          l.status === "novo" && mudarStatus(l, "enviado")
                         }
-                        className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
+                        className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
                       >
-                        {copiado === l.id + "-video"
-                          ? "Copiado"
-                          : "Copiar o texto do vídeo"}
-                      </button>
-                    </li>
-                  ) : l.video_url ? (
-                    <li className="text-ink-3">
-                      2. Envie a mensagem e, logo depois, o vídeo:{" "}
-                      <span className="text-ink-2">
-                        {PASTA_VIDEOS}\{l.video_url}
-                      </span>
-                    </li>
-                  ) : (
-                    // Sem vídeo ainda (lote 4 em diante): a mensagem oferece
-                    // montar a demo, e ela só é feita para quem disser que sim.
-                    <li className="text-ink-3">
-                      2. A mensagem pergunta se pode montar a demonstração.
-                      Quando disserem que sim, peça o vídeo de{" "}
-                      <span className="text-ink-2">{l.nome}</span> ao agente.
+                        Iniciar contato
+                      </a>
                     </li>
                   )}
                   {depois && (
@@ -445,7 +500,7 @@ export function LeadsPremium() {
                   Se responderem: o que mandar
                 </summary>
                 <div className="mt-3 flex flex-col gap-4">
-                  {roteiroDeResposta({ nome: l.nome, nicho: l.nicho }).map(
+                  {roteiroDeResposta({ nome: l.nome, nicho: l.nicho, decisor: l.decisor }).map(
                     (r) => {
                       const chave = `${l.id}-${r.situacao}`;
                       return (
