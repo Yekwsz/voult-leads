@@ -114,7 +114,14 @@ export function mensagemInicial(
 
   // clínica: quem lê é a recepção, então o pedido é passar para quem decide
   const plural = / ou | e /.test(quem);
-  const pronome = plural ? "elas" : /^o\s/i.test(quem) ? "ele" : "ela";
+  // "o Dr. Iago ou a Dra. Allana": basta um homem no grupo para ser "eles"
+  const pronome = plural
+    ? /(^|\s)o\s+Dr/i.test(quem)
+      ? "eles"
+      : "elas"
+    : /^o\s/i.test(quem)
+      ? "ele"
+      : "ela";
   const usarNome = variante === "nome" && !!quem;
   const abertura = usarNome
     ? `Oi, tudo bem? Esta mensagem é para ${quem}: montei um site para ${lead.artigo === "o" ? "o" : "a"} ${curto}, está no vídeo.`

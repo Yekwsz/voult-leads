@@ -150,3 +150,10 @@ test("funil por grupo: abriram e responderam, sem contar os novos", async () => 
   assert.equal(periodoDoEnvio("2026-10-04T15:00:00Z"), "fim de semana");
   assert.equal(periodoDoEnvio(null), "sem data");
 });
+
+test("primeira mensagem v5: grupo com doutor e doutora vira eles", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const m = mensagemInicial({ nome: "Studio Alis", curto: "Studio Alis", artigo: "o", decisor: "o Dr. Iago ou a Dra. Allana", nota: 5, avaliacoes: 45, link_atual: "nenhum site" }, "nome");
+  assert.ok(m.includes("Consegue passar para eles? Se eles gostarem"), m);
+  assert.ok(m.includes("montei um site para o Studio Alis"));
+});
