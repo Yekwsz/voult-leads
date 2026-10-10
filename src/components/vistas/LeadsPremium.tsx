@@ -10,6 +10,11 @@ import {
   partesDaMensagem,
   PEDEM_RETORNO,
   roteiroDeResposta,
+  mensagemInicial,
+  varianteDoLead,
+  funilPorGrupo,
+  segmentoDoNicho,
+  periodoDoEnvio,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 
@@ -68,6 +73,8 @@ type LeadPremium = {
   artigo: string | null;
   decisor: string | null;
   retomadas: number;
+  curto: string | null;
+  versao: string | null;
 };
 
 const STATUS: Record<Status, string> = {
@@ -111,7 +118,7 @@ export function LeadsPremium() {
     clienteNavegador()
       .from("leads_premium")
       .select(
-        "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas",
+        "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao",
       )
       .order("criado_em", { ascending: true })
       .then(({ data, error }) => {
@@ -132,18 +139,23 @@ export function LeadsPremium() {
       });
   }, []);
 
-  async function mudarStatus(lead: LeadPremium, status: Status) {
+  // extra: no envio, grava a versão e o texto que saiu, para o funil comparar
+  async function mudarStatus(
+    lead: LeadPremium,
+    status: Status,
+    extra: { versao?: string; mensagem?: string } = {},
+  ) {
     const antes = lista;
     const enviado_em =
       status === "novo" ? null : (lead.enviado_em ?? new Date().toISOString());
     setLista((atual) =>
       (atual ?? []).map((l) =>
-        l.id === lead.id ? { ...l, status, enviado_em } : l,
+        l.id === lead.id ? { ...l, status, enviado_em, ...extra } : l,
       ),
     );
     const { error } = await clienteNavegador()
       .from("leads_premium")
-      .update({ status, enviado_em })
+      .update({ status, enviado_em, ...extra })
       .eq("id", lead.id);
     if (error) {
       setLista(antes);
@@ -180,7 +192,8 @@ export function LeadsPremium() {
   const enviados = (lista ?? []).filter((l) => l.status !== "novo").length;
   const retomados = (lista ?? []).filter((l) => l.retomado_em).length;
   // o funil: onde a prospecção está vazando
-  const conta = (s: Status) => (lista ?? []).filter((l) => l.status === s).length;
+  const conta = (s: Status) =>
+    (lista ?? []).filter((l) => l.status === s).length;
   const funil: [string, number][] = [
     ["não viram", conta("enviado")],
     ["viram e não responderam", conta("visto")],
@@ -190,6 +203,20 @@ export function LeadsPremium() {
     ["fecharam", conta("fechou")],
     ["não quiseram", conta("perdeu")],
   ];
+  // o mesmo funil cortado por nicho, horário e versão: onde funciona
+  const cortes: [string, ReturnType<typeof funilPorGrupo>][] = [
+    ["Nicho", funilPorGrupo(lista ?? [], (l) => segmentoDoNicho(l.nicho))],
+    [
+      "Quando saiu",
+      funilPorGrupo(lista ?? [], (l) => periodoDoEnvio(l.enviado_em)),
+    ],
+    [
+      "Versão da mensagem",
+      funilPorGrupo(lista ?? [], (l) => l.versao ?? "antiga"),
+    ],
+  ];
+  const pct = (a: number, b: number) =>
+    b ? `${Math.round((a / b) * 100)}%` : "-";
   const dia = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -215,6 +242,45 @@ export function LeadsPremium() {
             </span>
           ))}
         </p>
+      )}
+      {lista && enviados > 0 && (
+        <details className="mb-8 rounded-card border border-white/10 p-4 text-sm">
+          <summary className="cursor-pointer font-medium text-ink-2">
+            Onde a prospecção funciona (abriram e responderam, por grupo)
+          </summary>
+          <p className="mt-3 max-w-3xl text-ink-3">
+            Abriram: viram a mensagem (tique azul). Responderam: a conta é sobre
+            quem abriu, porque quem não abriu nem leu o texto. Grupo com menos
+            de 10 envios ainda não diz muita coisa.
+          </p>
+          <div className="mt-4 grid gap-6 md:grid-cols-3">
+            {cortes.map(([titulo, linhas]) => (
+              <table key={titulo} className="tabular w-full text-left">
+                <caption className="mb-2 text-left text-accent-lit">
+                  {titulo}
+                </caption>
+                <thead className="text-ink-3">
+                  <tr>
+                    <th className="font-normal">grupo</th>
+                    <th className="font-normal">enviados</th>
+                    <th className="font-normal">abriram</th>
+                    <th className="font-normal">responderam</th>
+                  </tr>
+                </thead>
+                <tbody className="text-ink-2">
+                  {linhas.map((x) => (
+                    <tr key={x.grupo} className="border-t border-white/10">
+                      <td className="py-1 pr-2">{x.grupo}</td>
+                      <td>{x.enviados}</td>
+                      <td>{pct(x.abriram, x.enviados)}</td>
+                      <td>{pct(x.responderam, x.abriram)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </div>
+        </details>
       )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
         Negócios bem avaliados no Google, sem site próprio, que você ainda não
@@ -316,10 +382,17 @@ export function LeadsPremium() {
           const novo = l.status === "novo";
           const proximaRetomada = (l.retomadas ?? 0) >= 1 ? 2 : 1;
           const retomada = mensagemDeRetomada(
-            { nome: l.nome, solo: l.solo, artigo: l.artigo, decisor: l.decisor },
+            {
+              nome: l.nome,
+              solo: l.solo,
+              artigo: l.artigo,
+              decisor: l.decisor,
+            },
             proximaRetomada,
           );
-          const legenda = antes;
+          // novos: a legenda é a versão 5, montada com os dados do lead
+          const variante = varianteDoLead(l);
+          const legenda = novo ? mensagemInicial(l, variante) : antes;
           return (
             <article key={l.id} className="painel flex flex-col gap-5 p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -373,8 +446,10 @@ export function LeadsPremium() {
                   {(l.retomadas ?? 0) >= 2 ? (
                     <p className="text-ink-3">
                       Já recebeu os 2 retornos
-                      {l.retomado_em ? ` (o último em ${dia(l.retomado_em)})` : ""}.
-                      Não mande mais nada: mensagem sem resposta conta no
+                      {l.retomado_em
+                        ? ` (o último em ${dia(l.retomado_em)})`
+                        : ""}
+                      . Não mande mais nada: mensagem sem resposta conta no
                       limite do WhatsApp. Se responderem, use o roteiro abaixo.
                     </p>
                   ) : (
@@ -400,7 +475,9 @@ export function LeadsPremium() {
                         onClick={() => marcarRetomada(l)}
                         className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
                       >
-                        {proximaRetomada === 1 ? "Mandar o 1º retorno" : "Mandar o último retorno"}
+                        {proximaRetomada === 1
+                          ? "Mandar o 1º retorno"
+                          : "Mandar o último retorno"}
                       </a>
                     </>
                   )}
@@ -429,7 +506,11 @@ export function LeadsPremium() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() =>
-                            l.status === "novo" && mudarStatus(l, "enviado")
+                            l.status === "novo" &&
+                            mudarStatus(l, "enviado", {
+                              versao: `v5-${variante}`,
+                              mensagem: legenda,
+                            })
                           }
                           className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
                         >
@@ -451,7 +532,9 @@ export function LeadsPremium() {
                           onClick={() => copiar(legenda, l.id + "-legenda")}
                           className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
                         >
-                          {copiado === l.id + "-legenda" ? "Copiado" : "Copiar a legenda"}
+                          {copiado === l.id + "-legenda"
+                            ? "Copiado"
+                            : "Copiar a legenda"}
                         </button>
                       </li>
                     </>
@@ -459,8 +542,8 @@ export function LeadsPremium() {
                     // Sem vídeo ainda: a mensagem vai sozinha pelo link.
                     <li className="flex flex-col gap-2">
                       <span className="text-ink-3">
-                        1. Toque em Iniciar contato: o seu WhatsApp abre com esta
-                        mensagem escrita
+                        1. Toque em Iniciar contato: o seu WhatsApp abre com
+                        esta mensagem escrita
                       </span>
                       <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
                         {antes}
@@ -500,25 +583,27 @@ export function LeadsPremium() {
                   Se responderem: o que mandar
                 </summary>
                 <div className="mt-3 flex flex-col gap-4">
-                  {roteiroDeResposta({ nome: l.nome, nicho: l.nicho, decisor: l.decisor }).map(
-                    (r) => {
-                      const chave = `${l.id}-${r.situacao}`;
-                      return (
-                        <div key={chave} className="flex flex-col gap-2">
-                          <span className="text-accent-lit">{r.situacao}</span>
-                          <p className="whitespace-pre-line leading-relaxed text-ink-2">
-                            {r.texto}
-                          </p>
-                          <button
-                            onClick={() => copiar(r.texto, chave)}
-                            className="self-start rounded-btn border border-white/15 px-3 py-1.5 transition hover:border-white/30"
-                          >
-                            {copiado === chave ? "Copiado" : "Copiar resposta"}
-                          </button>
-                        </div>
-                      );
-                    },
-                  )}
+                  {roteiroDeResposta({
+                    nome: l.nome,
+                    nicho: l.nicho,
+                    decisor: l.decisor,
+                  }).map((r) => {
+                    const chave = `${l.id}-${r.situacao}`;
+                    return (
+                      <div key={chave} className="flex flex-col gap-2">
+                        <span className="text-accent-lit">{r.situacao}</span>
+                        <p className="whitespace-pre-line leading-relaxed text-ink-2">
+                          {r.texto}
+                        </p>
+                        <button
+                          onClick={() => copiar(r.texto, chave)}
+                          className="self-start rounded-btn border border-white/15 px-3 py-1.5 transition hover:border-white/30"
+                        >
+                          {copiado === chave ? "Copiado" : "Copiar resposta"}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </details>
             </article>

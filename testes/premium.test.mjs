@@ -93,3 +93,60 @@ test("retomadas: curtas, com pergunta, usam quem decide, e a segunda é a últim
   assert.ok(/Última mensagem/.test(r2) && r2.includes("7 dias"));
   for (const m of [r1, solo, o, r2]) assert.ok(!/[–—]/.test(m) && !m.includes("undefined"));
 });
+
+test("primeira mensagem v5: elogio com número na primeira linha, benefícios e pergunta", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const base = { nome: "Odonto Alfaro Clínica Integrada", curto: "Odonto Alfaro", artigo: "a", decisor: "a Dra. Vanessa", nota: 5, avaliacoes: 77, link_atual: "nenhum site (o Google mostra 'Adicionar website')" };
+  const a = mensagemInicial(base, "elogio");
+  const linha1 = a.split("\n")[0];
+  assert.ok(linha1.includes("77 avaliações nota 5,0 da Odonto Alfaro"), linha1);
+  assert.ok(a.includes("já chama no WhatsApp") && a.includes("aparece sem site"));
+  assert.ok(a.includes("Consegue mostrar para a Dra. Vanessa? Se ela gostar"));
+  const b = mensagemInicial(base, "nome");
+  assert.ok(b.startsWith("Oi, tudo bem? Esta mensagem é para a Dra. Vanessa: montei um site para a Odonto Alfaro"));
+  assert.ok(b.includes("São 77 avaliações nota 5,0 no Google."));
+  const dupla = mensagemInicial({ ...base, curto: "consultório da Morgana e da Manoela", artigo: "o", decisor: "a Dra. Morgana ou a Dra. Manoela" }, "elogio");
+  assert.ok(dupla.includes("do consultório da Morgana") && dupla.includes("Se elas gostarem"));
+  const sem = mensagemInicial({ ...base, decisor: null, link_atual: "o link de site do Google leva a uma página de links" }, "nome");
+  assert.ok(sem.includes("77 avaliações") && sem.includes("quem decide sobre isso") && sem.includes("página de links"));
+  for (const m of [a, b, dupla, sem]) {
+    assert.ok(!/[–—]/.test(m) && !m.includes("undefined") && !m.includes("null"), m);
+    assert.ok(m.trim().endsWith("sem compromisso."));
+    assert.ok(m.length < 600, `tamanho ${m.length}`);
+  }
+});
+
+test("primeira mensagem v5 para quem atende sozinha: vocativo e Posso?", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const m = mensagemInicial({ nome: "Almeida Odontologia", solo: true, decisor: "a Dra. Tássila", nota: "4.9", avaliacoes: 40, link_atual: "nenhum site" });
+  assert.ok(m.startsWith("Oi, Dra. Tássila, tudo bem? Vi as 40 avaliações nota 4,9 que você tem no Google"));
+  assert.ok(m.includes("o seu perfil no Google aparece sem site") && m.endsWith("Posso?"));
+});
+
+test("variante fixa pelo id, e sem decisor é sempre elogio", async () => {
+  const { varianteDoLead } = await import("../.teste-build/premium.js");
+  assert.equal(varianteDoLead({ id: "abc", decisor: null }), "elogio");
+  assert.equal(varianteDoLead({ id: "abc", decisor: "a Dra. X", solo: true }), "elogio");
+  const ids = Array.from({ length: 40 }, (_, i) => `id-${i}-x`);
+  const vs = ids.map((id) => varianteDoLead({ id, decisor: "a Dra. X" }));
+  assert.ok(vs.includes("nome") && vs.includes("elogio"), "as duas aparecem");
+  assert.equal(varianteDoLead({ id: "id-3-x", decisor: "a Dra. X" }), varianteDoLead({ id: "id-3-x", decisor: "a Dra. X" }));
+});
+
+test("funil por grupo: abriram e responderam, sem contar os novos", async () => {
+  const { funilPorGrupo, segmentoDoNicho, periodoDoEnvio } = await import("../.teste-build/premium.js");
+  const lista = [
+    { status: "novo", nicho: "Odontologia" },
+    { status: "enviado", nicho: "Odontologia" },
+    { status: "visto", nicho: "Implantes dentários" },
+    { status: "encaminhou", nicho: "Periodontia" },
+    { status: "perdeu", nicho: "Estética" },
+  ];
+  const f = funilPorGrupo(lista, (l) => segmentoDoNicho(l.nicho));
+  assert.deepEqual(f[0], { grupo: "Dentistas", enviados: 3, abriram: 2, responderam: 1 });
+  assert.deepEqual(f[1], { grupo: "Estética e outros", enviados: 1, abriram: 1, responderam: 1 });
+  assert.equal(periodoDoEnvio("2026-10-08T13:30:00Z"), "dia útil, manhã"); // quarta, 10h30 em Brasília
+  assert.equal(periodoDoEnvio("2026-10-08T20:30:00Z"), "dia útil, depois das 17h");
+  assert.equal(periodoDoEnvio("2026-10-04T15:00:00Z"), "fim de semana");
+  assert.equal(periodoDoEnvio(null), "sem data");
+});

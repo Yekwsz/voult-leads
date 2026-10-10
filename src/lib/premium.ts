@@ -50,6 +50,164 @@ export function mensagemDeRetomada(
 /// Status que ainda pedem retorno de quem prospecta.
 export const PEDEM_RETORNO = ["enviado", "visto", "encaminhou"];
 
+/// Status de quem respondeu alguma coisa (até o "não" conta como resposta).
+export const RESPONDERAM = [
+  "respondeu",
+  "encaminhou",
+  "reuniao",
+  "fechou",
+  "perdeu",
+];
+
+export type VarianteInicial = "elogio" | "nome";
+
+/// Primeira mensagem, versão 5 (09/10), a legenda que vai junto com o vídeo.
+/// O dado do funil mostrou que 49 de 72 nem abriram a conversa: o que decide é
+/// a primeira linha, a única que aparece na notificação e na lista do WhatsApp.
+/// Por isso o elogio com número real vem logo na primeira linha ("elogio") ou
+/// o nome de quem decide ("nome", só quando se sabe quem é). Depois, pedido do
+/// Pietro: os benefícios do site, e uma pergunta no fim.
+export function mensagemInicial(
+  lead: {
+    nome: string;
+    curto?: string | null;
+    artigo?: string | null;
+    solo?: boolean | null;
+    decisor?: string | null;
+    nota?: number | string | null;
+    avaliacoes?: number | null;
+    link_atual?: string | null;
+  },
+  variante: VarianteInicial = "elogio",
+) {
+  const curto = lead.curto?.trim() || lead.nome;
+  const de = `${lead.artigo === "o" ? "do" : "da"} ${curto}`;
+  const quem = lead.decisor?.trim() || "";
+  const nota =
+    lead.nota != null ? Number(lead.nota).toFixed(1).replace(".", ",") : "";
+  const temNumeros = !!lead.avaliacoes && !!nota;
+  const link = (lead.link_atual ?? "").toLowerCase();
+  const hoje = /instagram/.test(link)
+    ? "o link do Google leva para o Instagram"
+    : /p[aá]gina de links|linktree/.test(link)
+      ? "o link do Google leva para uma página de links"
+      : /nenhum site|sem site/.test(link)
+        ? lead.solo
+          ? "o seu perfil no Google aparece sem site"
+          : "o perfil de vocês no Google aparece sem site"
+        : "";
+  const hojeFrase = hoje ? ` Hoje ${hoje}.` : "";
+
+  if (lead.solo) {
+    // "a Dra. Tássila" vira "Dra. Tássila" no vocativo
+    const vocativo = quem.replace(/^(a|o)\s+/i, "");
+    const oi = vocativo ? `Oi, ${vocativo}, tudo bem?` : "Oi, tudo bem?";
+    const viu = temNumeros
+      ? `Vi as ${lead.avaliacoes} avaliações nota ${nota} que você tem no Google e montei um site para você. Está no vídeo.`
+      : `Vi o seu trabalho no Google e montei um site para você. Está no vídeo.`;
+    return [
+      `${oi} ${viu}`,
+      `Com esse nível de trabalho, você merece aparecer bem: com um site, quem pesquisa no Google te encontra, vê os tratamentos e os resultados, confia mais e já chama no WhatsApp.${hojeFrase}`,
+      `Sou o Pietro, da VOULT, de Canoas. Se gostar, deixo o site funcionando no seu celular, sem compromisso. Posso?`,
+    ].join("\n\n");
+  }
+
+  // clínica: quem lê é a recepção, então o pedido é passar para quem decide
+  const plural = / ou | e /.test(quem);
+  const pronome = plural ? "elas" : /^o\s/i.test(quem) ? "ele" : "ela";
+  const usarNome = variante === "nome" && !!quem;
+  const abertura = usarNome
+    ? `Oi, tudo bem? Esta mensagem é para ${quem}: montei um site para ${lead.artigo === "o" ? "o" : "a"} ${curto}, está no vídeo.`
+    : temNumeros
+      ? `Oi, tudo bem? Vi as ${lead.avaliacoes} avaliações nota ${nota} ${de} no Google e montei um site para vocês. Está no vídeo.`
+      : `Oi, tudo bem? Vi o trabalho ${de} no Google e montei um site para vocês. Está no vídeo.`;
+  const elogio =
+    usarNome && temNumeros
+      ? `São ${lead.avaliacoes} avaliações nota ${nota} no Google. `
+      : "";
+  const pedido = usarNome
+    ? `Consegue passar para ${pronome}? Se ${pronome} ${plural ? "gostarem" : "gostar"}, deixo o site funcionando no celular, sem compromisso.`
+    : quem
+      ? `Consegue mostrar para ${quem}? Se ${pronome} ${plural ? "gostarem" : "gostar"}, deixo o site funcionando no celular, sem compromisso.`
+      : `Consegue mostrar para quem decide sobre isso? Se gostarem, deixo o site funcionando no celular, sem compromisso.`;
+  return [
+    abertura,
+    `${elogio}Um trabalho com essa nota merece aparecer bem: com um site, quem pesquisa no Google encontra vocês, vê os tratamentos e o espaço, confia mais e já chama no WhatsApp.${hojeFrase}`,
+    `Sou o Pietro, da VOULT, de Canoas. ${pedido}`,
+  ].join("\n\n");
+}
+
+/// Qual versão cada lead recebe: metade "nome", metade "elogio", fixo pelo id
+/// (abrir a tela de novo não troca a versão). Sem decisor conhecido, "elogio".
+export function varianteDoLead(lead: {
+  id: string;
+  decisor?: string | null;
+  solo?: boolean | null;
+}): VarianteInicial {
+  if (lead.solo || !lead.decisor?.trim()) return "elogio";
+  let h = 0;
+  for (const c of lead.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % 2 === 0 ? "nome" : "elogio";
+}
+
+/// Dentista ou estética: no funil de 09/10, dentistas abriram 44% e
+/// responderam 22%; estética abriu 22% e respondeu 5%.
+export function segmentoDoNicho(nicho: string | null) {
+  return /odont|dent|implant|periodont|pr[oó]tese|ortodont|bucomaxilo/i.test(
+    nicho ?? "",
+  )
+    ? "Dentistas"
+    : "Estética e outros";
+}
+
+/// Quando a primeira mensagem saiu, no horário de Brasília.
+export function periodoDoEnvio(iso: string | null) {
+  if (!iso) return "sem data";
+  const partes = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "short",
+    hour: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const dia = partes.find((p) => p.type === "weekday")?.value ?? "";
+  const hora = Number(partes.find((p) => p.type === "hour")?.value ?? 0);
+  if (dia === "Sat" || dia === "Sun") return "fim de semana";
+  if (hora < 12) return "dia útil, manhã";
+  if (hora < 17) return "dia útil, tarde";
+  return "dia útil, depois das 17h";
+}
+
+export type LinhaFunil = {
+  grupo: string;
+  enviados: number;
+  abriram: number;
+  responderam: number;
+};
+
+/// O funil cortado por um critério (nicho, horário, versão da mensagem), para
+/// ver onde a prospecção funciona. Só conta quem já recebeu a primeira mensagem.
+export function funilPorGrupo<T extends { status: string }>(
+  lista: T[],
+  grupoDe: (l: T) => string,
+): LinhaFunil[] {
+  const mapa = new Map<string, LinhaFunil>();
+  for (const l of lista) {
+    if (l.status === "novo") continue;
+    const g = grupoDe(l);
+    const linha = mapa.get(g) ?? {
+      grupo: g,
+      enviados: 0,
+      abriram: 0,
+      responderam: 0,
+    };
+    linha.enviados++;
+    if (l.status !== "enviado") linha.abriram++;
+    if (RESPONDERAM.includes(l.status)) linha.responderam++;
+    mapa.set(g, linha);
+  }
+  return [...mapa.values()].sort((a, b) => b.enviados - a.enviados);
+}
+
 /// Na aba, quem ainda não recebeu nada fica em cima (Iniciar contato) e quem
 /// já recebeu desce (Retomar), mantendo a ordem de chegada dentro de cada grupo.
 export function ordenarPremium<T extends { status: string }>(lista: T[]) {
