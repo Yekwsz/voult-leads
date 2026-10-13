@@ -41,13 +41,17 @@ export const MODELOS_PADRAO: ModeloMensagem[] = [
     canal: "whatsapp",
     titulo: "Sem site",
     motivo: "sem_site",
-    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
+    // 13/10/2026: a dor, uma pequena história, a solução e uma pergunta
+    // estratégica, no lugar do catálogo de serviços.
+    corpo: `{saudacao}! Sou o {remetente}, da {minha_empresa}.
 
-Procurei {segmento} em {cidade} e cheguei até a {nome_empresa}, mas {motivo}. Quem procura por esse serviço acaba encontrando primeiro quem aparece.
+Procurei {segmento} em {cidade} e cheguei até a {nome_empresa}, mas {motivo}.
 
-Nós trabalhamos com sites, automações de atendimento e presença digital. Caso queiram mais informações de como trabalhamos, podem me chamar por aqui mesmo, ou acessar o @voult.br no Instagram, ou o nosso site voult.net.br.
+Pensa em alguém que precisa desse serviço e compara duas ou três opções pelo celular. Quem mostra o que faz, onde fica e como chamar, tudo num lugar só, costuma receber a mensagem primeiro.
 
-Agradeço a resposta desde já.`,
+É isso que um site da {nome_empresa} resolveria: o cliente entende o que vocês fazem e chama no WhatsApp com um toque.
+
+Hoje os clientes novos chegam mais por indicação ou pela internet? Se quiser, te mostro uma ideia de como ficaria, sem compromisso.`,
   },
   {
     id: "wpp-site-lento",
@@ -93,11 +97,15 @@ Agradeço a resposta desde já.`,
     canal: "whatsapp",
     titulo: "Genérico",
     motivo: "sem_problema_claro",
-    corpo: `{saudacao}! Eu sou o {remetente}, da {minha_empresa}.
+    corpo: `{saudacao}! Sou o {remetente}, da {minha_empresa}.
 
-Estava pesquisando {segmento} em {cidade} e conheci a {nome_empresa}. Hoje quem procura esse serviço olha o Google e o Instagram antes de chamar, e um site bem feito, com a cara da empresa, ajuda a ser encontrado, passa confiança logo de cara e facilita o cliente a pedir um orçamento sem precisar de muita conversa.
+Estava pesquisando {segmento} em {cidade} e cheguei até a {nome_empresa}.
 
-A gente trabalha justamente com criação de sites e presença digital. Se fizer sentido, posso mostrar rapidamente uma ideia do que eu imagino para a {nome_empresa}, sem compromisso. Posso mandar por aqui mesmo. Se preferir conhecer antes, é só olhar o @voult.br no Instagram ou o voult.net.br.`,
+Quem procura esse serviço costuma comparar duas ou três opções pelo celular antes de chamar, e acaba escolhendo quem deixa mais claro o que faz e como pedir um orçamento.
+
+A gente trabalha com sites e presença digital, e consigo te mostrar o que eu ajustaria para a {nome_empresa} se destacar nessa comparação. Se preferir conhecer antes, é só olhar o @voult.br no Instagram.
+
+O que os clientes de vocês mais perguntam antes de fechar? Com isso eu já monto uma ideia, sem compromisso.`,
   },
 
   // ── Instagram ───────────────────────────────────────────────

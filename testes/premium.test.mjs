@@ -33,40 +33,6 @@ test("o roteiro leva o nome do lugar, não tem travessão e cobre as respostas c
 
 
 
-test("novos ficam em cima e enviados embaixo, na ordem de chegada", async () => {
-  const { ordenarPremium } = await import("../.teste-build/premium.js");
-  const r = ordenarPremium([{ id: 1, status: "enviado" }, { id: 2, status: "novo" }, { id: 3, status: "respondeu" }, { id: 4, status: "novo" }]);
-  assert.deepEqual(r.map((x) => x.id), [2, 4, 1, 3]);
-});
-
-
-test("abas: contatar oculta contatados quando pedido; retomar só enviados", async () => {
-  const { filtrarPremium } = await import("../.teste-build/premium.js");
-  const l = [{ nome: "Vivace", status: "enviado" }, { nome: "Devita", status: "novo" }, { nome: "Carlesso", status: "respondeu" }, { nome: "Ávila", status: "novo" }];
-  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila"]);
-  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "chegada" }).map((x) => x.nome), ["Devita", "Ávila", "Vivace", "Carlesso"]);
-  assert.deepEqual(filtrarPremium(l, { aba: "retomar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["Vivace"]);
-  const funil = [{ nome: "A", status: "visto" }, { nome: "B", status: "encaminhou" }, { nome: "C", status: "reuniao" }];
-  assert.deepEqual(filtrarPremium(funil, { aba: "retomar", ocultarContatados: true, ordem: "chegada" }).map((x) => x.nome), ["A", "B"]);
-  assert.deepEqual(filtrarPremium(l, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica" }).map((x) => x.nome), ["Ávila", "Carlesso", "Devita", "Vivace"]);
-});
-
-
-test("busca pelo nome ignora acento e maiúscula", async () => {
-  const { filtrarPremium } = await import("../.teste-build/premium.js");
-  const lista = [
-    { nome: "Clínica Devita", status: "novo" },
-    { nome: "CEO Odontologia", status: "novo" },
-    { nome: "Vargas Odontologia", status: "enviado" },
-  ];
-  const r = filtrarPremium(lista, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica", busca: "clinica" });
-  assert.deepEqual(r.map((l) => l.nome), ["Clínica Devita"]);
-  const todos = filtrarPremium(lista, { aba: "contatar", ocultarContatados: false, ordem: "alfabetica", busca: "  " });
-  assert.equal(todos.length, 3);
-  const ret = filtrarPremium(lista, { aba: "retomar", ocultarContatados: true, ordem: "chegada", busca: "VARGAS" });
-  assert.deepEqual(ret.map((l) => l.nome), ["Vargas Odontologia"]);
-});
-
 test("preço do roteiro é o atual: R$ 1.200, 7 dias, metade na entrega", () => {
   const preco = roteiroDeResposta({ nome: "X", nicho: "Clínica odontológica" }).find((r) => r.situacao === "Perguntou o preço").texto;
   assert.ok(preco.includes("R$ 1.200"));
@@ -77,50 +43,6 @@ test("preço do roteiro é o atual: R$ 1.200, 7 dias, metade na entrega", () => 
 
 test("nenhuma resposta do roteiro termina em fico no aguardo", () => {
   for (const r of roteiroDeResposta({ nome: "Clínica Teste", nicho: null })) assert.ok(!/fico no aguardo/i.test(r.texto), r.situacao);
-});
-
-test("retomadas: curtas, com pergunta, usam quem decide, e a segunda é a última", async () => {
-  const { mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  const r1 = mensagemDeRetomada({ nome: "Degasperi", decisor: "a Dra. Fernanda" }, 1);
-  assert.ok(r1.includes("A Dra. Fernanda conseguiu ver o vídeo do site da Degasperi?"));
-  assert.ok(r1.endsWith("Posso?"));
-  assert.ok(r1.length < 260, "curta");
-  const solo = mensagemDeRetomada({ nome: "Dra. Ana", solo: true }, 1);
-  assert.ok(solo.includes("para você ver"));
-  const o = mensagemDeRetomada({ nome: "consultório da Morgana", artigo: "o" }, 1);
-  assert.ok(o.includes("do site do consultório"));
-  const r2 = mensagemDeRetomada({ nome: "Degasperi" }, 2);
-  assert.ok(/Última mensagem/.test(r2) && r2.includes("7 dias"));
-  for (const m of [r1, solo, o, r2]) assert.ok(!/[–—]/.test(m) && !m.includes("undefined"));
-});
-
-test("primeira mensagem v5: elogio com número na primeira linha, benefícios e pergunta", async () => {
-  const { mensagemInicial } = await import("../.teste-build/premium.js");
-  const base = { nome: "Odonto Alfaro Clínica Integrada", curto: "Odonto Alfaro", artigo: "a", decisor: "a Dra. Vanessa", nota: 5, avaliacoes: 77, link_atual: "nenhum site (o Google mostra 'Adicionar website')" };
-  const a = mensagemInicial(base, "elogio");
-  const linha1 = a.split("\n")[0];
-  assert.ok(linha1.includes("77 avaliações nota 5,0 da Odonto Alfaro"), linha1);
-  assert.ok(a.includes("já chama no WhatsApp") && a.includes("aparece sem site"));
-  assert.ok(a.includes("Consegue mostrar para a Dra. Vanessa? Se ela gostar"));
-  const b = mensagemInicial(base, "nome");
-  assert.ok(b.startsWith("Oi, tudo bem? Esta mensagem é para a Dra. Vanessa: montei um site para a Odonto Alfaro"));
-  assert.ok(b.includes("São 77 avaliações nota 5,0 no Google."));
-  const dupla = mensagemInicial({ ...base, curto: "consultório da Morgana e da Manoela", artigo: "o", decisor: "a Dra. Morgana ou a Dra. Manoela" }, "elogio");
-  assert.ok(dupla.includes("do consultório da Morgana") && dupla.includes("Se elas gostarem"));
-  const sem = mensagemInicial({ ...base, decisor: null, link_atual: "o link de site do Google leva a uma página de links" }, "nome");
-  assert.ok(sem.includes("77 avaliações") && sem.includes("quem decide sobre isso") && sem.includes("página de links"));
-  for (const m of [a, b, dupla, sem]) {
-    assert.ok(!/[–—]/.test(m) && !m.includes("undefined") && !m.includes("null"), m);
-    assert.ok(m.trim().endsWith("sem compromisso."));
-    assert.ok(m.length < 600, `tamanho ${m.length}`);
-  }
-});
-
-test("primeira mensagem v5 para quem atende sozinha: vocativo e Posso?", async () => {
-  const { mensagemInicial } = await import("../.teste-build/premium.js");
-  const m = mensagemInicial({ nome: "Almeida Odontologia", solo: true, decisor: "a Dra. Tássila", nota: "4.9", avaliacoes: 40, link_atual: "nenhum site" });
-  assert.ok(m.startsWith("Oi, Dra. Tássila, tudo bem? Vi as 40 avaliações nota 4,9 que você tem no Google"));
-  assert.ok(m.includes("o seu perfil no Google aparece sem site") && m.endsWith("Posso?"));
 });
 
 test("variante fixa pelo id, e sem decisor é sempre elogio", async () => {
@@ -151,9 +73,169 @@ test("funil por grupo: abriram e responderam, sem contar os novos", async () => 
   assert.equal(periodoDoEnvio(null), "sem data");
 });
 
-test("primeira mensagem v5: grupo com doutor e doutora vira eles", async () => {
+// ── 13/10/2026: abrir não é enviar, abas por categoria, link com o texto ──
+
+test("o link sempre leva o texto, com quebra de linha, e completa o 55", () => {
+  assert.equal(linkWhatsPremium("51995923078", "Oi"), "https://wa.me/5551995923078?text=Oi");
+  const link = linkWhatsPremium("5551995923078", "Linha 1\n\nLinha 2: R$ 1.200 & vídeo?");
+  assert.ok(link.startsWith("https://wa.me/5551995923078?text="));
+  assert.equal(decodeURIComponent(link.split("?text=")[1]), "Linha 1\n\nLinha 2: R$ 1.200 & vídeo?");
+});
+
+test("categorias: abrir não tira de Não contatados; retorno só no prazo", async () => {
+  const { categoriaPremium } = await import("../.teste-build/premium.js");
+  const agora = new Date("2026-10-13T18:00:00Z"); // terça, 15h em Brasília
+  const c = (l) => categoriaPremium(l, agora);
+  assert.equal(c({ status: "novo", aberto_em: "2026-10-13T17:04:00Z" }), "nao_contatado");
+  assert.equal(c({ status: "enviado", enviado_em: "2026-10-12T13:00:00Z", retomadas: 0 }), "enviado");
+  assert.equal(c({ status: "enviado", enviado_em: "2026-10-11T23:00:00Z", retomadas: 0 }), "retomar");
+  assert.equal(c({ status: "visto", enviado_em: "2026-10-01T13:00:00Z", retomadas: 1, retomado_em: "2026-10-12T13:00:00Z" }), "enviado");
+  assert.equal(c({ status: "visto", enviado_em: "2026-10-01T13:00:00Z", retomadas: 1, retomado_em: "2026-10-10T22:00:00Z" }), "retomar");
+  assert.equal(c({ status: "enviado", enviado_em: "2026-10-01T13:00:00Z", retomadas: 2, retomado_em: "2026-10-05T13:00:00Z" }), "enviado");
+  assert.equal(c({ status: "encaminhou", enviado_em: "2026-10-03T13:00:00Z", retomadas: 0 }), "retomar");
+  assert.equal(c({ status: "enviado", enviado_em: null, retomadas: 0 }), "retomar");
+  for (const status of ["respondeu", "reuniao", "fechou", "perdeu"]) assert.equal(c({ status, enviado_em: "2026-10-01T13:00:00Z" }), "respondeu");
+});
+
+test("abas: cada lead em uma aba só, e a contagem fecha com o total", async () => {
+  const { filtrarPremium, contarAbas } = await import("../.teste-build/premium.js");
+  const agora = new Date("2026-10-13T18:00:00Z");
+  const l = [
+    { nome: "Vivace", status: "enviado", enviado_em: "2026-10-01T13:00:00Z", retomadas: 0 },
+    { nome: "Devita", status: "novo" },
+    { nome: "Carlesso", status: "respondeu", enviado_em: "2026-10-01T13:00:00Z" },
+    { nome: "Ávila", status: "novo", aberto_em: "2026-10-13T17:00:00Z" },
+    { nome: "Bento", status: "visto", enviado_em: "2026-10-13T12:00:00Z", retomadas: 0 },
+  ];
+  const aba = (a, ordem = "chegada") => filtrarPremium(l, { aba: a, ordem, agora }).map((x) => x.nome);
+  assert.deepEqual(aba("contatar"), ["Devita", "Ávila"]);
+  assert.deepEqual(aba("contatar", "alfabetica"), ["Ávila", "Devita"]);
+  assert.deepEqual(aba("enviados"), ["Bento"]);
+  assert.deepEqual(aba("retomar"), ["Vivace"]);
+  assert.deepEqual(aba("responderam"), ["Carlesso"]);
+  const conta = contarAbas(l, agora);
+  assert.deepEqual(conta, { contatar: 2, enviados: 1, retomar: 1, responderam: 1 });
+  assert.equal(Object.values(conta).reduce((a, b) => a + b, 0), l.length);
+});
+
+test("busca pelo nome ignora acento e maiúscula, dentro da aba", async () => {
+  const { filtrarPremium } = await import("../.teste-build/premium.js");
+  const lista = [
+    { nome: "Clínica Devita", status: "novo" },
+    { nome: "CEO Odontologia", status: "novo" },
+    { nome: "Vargas Odontologia", status: "enviado", enviado_em: "2026-10-01T13:00:00Z", retomadas: 0 },
+  ];
+  const agora = new Date("2026-10-13T18:00:00Z");
+  assert.deepEqual(filtrarPremium(lista, { aba: "contatar", ordem: "alfabetica", busca: "clinica", agora }).map((l) => l.nome), ["Clínica Devita"]);
+  assert.equal(filtrarPremium(lista, { aba: "contatar", ordem: "alfabetica", busca: "  ", agora }).length, 2);
+  assert.deepEqual(filtrarPremium(lista, { aba: "retomar", ordem: "chegada", busca: "VARGAS", agora }).map((l) => l.nome), ["Vargas Odontologia"]);
+});
+
+test("próximo retorno e a data a partir da qual ele vale", async () => {
+  const { proximoRetorno, retomarAPartirDe } = await import("../.teste-build/premium.js");
+  assert.equal(proximoRetorno({ status: "novo" }), null);
+  assert.equal(proximoRetorno({ status: "respondeu", retomadas: 0 }), null);
+  assert.equal(proximoRetorno({ status: "enviado", retomadas: 0 }), 1);
+  assert.equal(proximoRetorno({ status: "visto", retomadas: 1 }), 2);
+  assert.equal(proximoRetorno({ status: "visto", retomadas: 2 }), null);
+  assert.equal(retomarAPartirDe({ status: "enviado", retomadas: 0, enviado_em: "2026-10-10T13:00:00Z" }).toISOString(), "2026-10-12T13:00:00.000Z");
+  assert.equal(retomarAPartirDe({ status: "enviado", retomadas: 1, enviado_em: "2026-10-01T13:00:00Z", retomado_em: "2026-10-10T13:00:00Z" }).toISOString(), "2026-10-13T13:00:00.000Z");
+});
+
+test("nicho, cidade e o que o link do Google mostra", async () => {
+  const { perfilDoNicho, cidadeDoEndereco, situacaoDoLink } = await import("../.teste-build/premium.js");
+  assert.equal(perfilDoNicho("Odontologia estética e implantes").busca, "implante dentário");
+  assert.equal(perfilDoNicho("Clínica odontológica").busca, "dentista");
+  assert.equal(perfilDoNicho("Odontopediatria e ortodontia").busca, "dentista infantil");
+  assert.equal(perfilDoNicho("Harmonização facial").busca, "harmonização facial");
+  assert.equal(perfilDoNicho("Estética corporal e massagem").publico, "clientes");
+  assert.equal(perfilDoNicho("Clínica odontológica").publico, "pacientes");
+  assert.equal(perfilDoNicho(null).busca, "clínica");
+  assert.equal(cidadeDoEndereco("Av. Getúlio Vargas, 4831, sala 607, Office, Centro, Canoas"), "Canoas");
+  assert.equal(cidadeDoEndereco("Rua X, 10"), "");
+  assert.equal(cidadeDoEndereco(null), "");
+  assert.equal(situacaoDoLink("nenhum site (o Google mostra 'Adicionar website')"), "sem_site");
+  assert.equal(situacaoDoLink("o link de site do Google leva ao Instagram"), "instagram");
+  assert.equal(situacaoDoLink("link do WhatsApp (bit.ly), sem site"), "whatsapp");
+  assert.equal(situacaoDoLink("o link de site do Google leva a uma página de links"), "links");
+  assert.equal(situacaoDoLink("o link de site do Google leva a uma página de agendamento de plataforma"), "agendamento");
+  assert.equal(situacaoDoLink("clinicax.com.br"), "site");
+});
+
+const B_E_B = {
+  nome: "B&B Odontologia Estética", curto: "B&B", artigo: "a", decisor: "a Dra. Letícia", solo: false,
+  nicho: "Odontologia estética e implantes", nota: "5.0", avaliacoes: 116,
+  link_atual: "nenhum site (o Google mostra 'Adicionar website')",
+  endereco: "Av. Boqueirão, 100, Centro, Canoas", video_url: "BeB Odontologia Estetica.mp4",
+};
+
+test("primeira mensagem v6: dor, história, solução e pergunta, sem elogio", async () => {
   const { mensagemInicial } = await import("../.teste-build/premium.js");
-  const m = mensagemInicial({ nome: "Studio Alis", curto: "Studio Alis", artigo: "o", decisor: "o Dr. Iago ou a Dra. Allana", nota: 5, avaliacoes: 45, link_atual: "nenhum site" }, "nome");
-  assert.ok(m.includes("Consegue passar para eles? Se eles gostarem"), m);
-  assert.ok(m.includes("montei um site para o Studio Alis"));
+  const m = mensagemInicial(B_E_B, "elogio");
+  const partes = m.split("\n\n");
+  assert.equal(partes.length, 4, m);
+  assert.equal(partes[0], "Oi, tudo bem? Vi o perfil da B&B no Google: 116 avaliações nota 5,0, mas está sem site.");
+  assert.match(partes[1], /^Pensa em alguém em Canoas que procura implante dentário e compara duas ou três opções/);
+  assert.match(partes[1], /só o endereço, o telefone e as fotos do mapa/);
+  assert.match(partes[2], /^Sou o Pietro, da VOULT, aqui de Canoas\. Montei uma demonstração do site da B&B/);
+  assert.ok(partes[2].endsWith("Está no vídeo."));
+  assert.ok(partes[3].includes("Consegue mostrar o vídeo para a Dra. Letícia?"));
+  assert.ok(m.trim().endsWith("chegam mais por indicação ou pela internet?"));
+  assert.ok(!/impression|merece|incr[ií]vel|parab[eé]ns|lindo/i.test(m), "sem elogio");
+  const nome = mensagemInicial(B_E_B, "nome");
+  assert.ok(nome.startsWith("Oi, tudo bem? Esta mensagem é para a Dra. Letícia. Vi o perfil da B&B"));
+});
+
+test("primeira mensagem v6 muda com o que o lead tem, e não inventa", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const solo = mensagemInicial({ nome: "Grings", curto: "Dra. Bianca", solo: true, decisor: "a Dra. Bianca", nicho: "Ortodontia", nota: 5, avaliacoes: 57, link_atual: "o link de site do Google leva ao Instagram", endereco: "Rua Y, 2, Taquara", video_url: "x.mp4" });
+  assert.ok(solo.startsWith("Oi, Dra. Bianca, tudo bem? Vi o seu perfil no Google: 57 avaliações nota 5,0, mas o botão de site leva para o Instagram."));
+  assert.ok(solo.includes("rolar o feed") && solo.includes("do seu site") && solo.includes("Sou o Pietro, da VOULT, de Canoas."));
+  assert.ok(solo.endsWith("quem te procura pela primeira vez chega mais por indicação ou pela internet?"));
+  const semNada = mensagemInicial({ nome: "Espaço Luz", nicho: "Estética facial", link_atual: null, endereco: null, video_url: null });
+  assert.ok(semNada.startsWith("Oi, tudo bem? Vi o perfil da Espaço Luz no Google."), semNada);
+  assert.ok(!/avalia[cç]/.test(semNada.split("\n\n")[0]), "sem números, não cita avaliação");
+  assert.ok(!/ em \w+ que procura/.test(semNada), "sem cidade, não cita cidade");
+  assert.ok(semNada.includes("Posso mostrar uma demonstração") && !semNada.includes("Está no vídeo"));
+  assert.ok(semNada.includes("Quem cuida dessa parte aí?") && semNada.includes("clientes novos"));
+  assert.ok(!/implante/.test(semNada), "só cita serviço que o nicho diz");
+  const site = mensagemInicial({ ...B_E_B, link_atual: "bbodonto.com.br" });
+  assert.ok(site.includes("Vi o site da B&B") && site.includes("versão nova do site da B&B") && !site.includes("está sem site"));
+  for (const m of [solo, semNada, site]) assert.ok(!/[–—]/.test(m) && !/undefined|null|NaN/.test(m), m);
+});
+
+test("retomada considera o histórico e não repete a abordagem inicial", async () => {
+  const { mensagemDeRetomada, mensagemInicial } = await import("../.teste-build/premium.js");
+  const agora = new Date("2026-10-13T18:00:00Z");
+  const enviado = { ...B_E_B, status: "enviado", enviado_em: "2026-10-08T13:00:00Z" };
+  const naoViu = mensagemDeRetomada(enviado, 1, agora);
+  assert.ok(naoViu.includes("a mensagem que mandei na quinta se perdeu") && naoViu.endsWith("Quer que eu mande o vídeo de novo?"), naoViu);
+  const viu = mensagemDeRetomada({ ...enviado, status: "visto" }, 1, agora);
+  assert.ok(viu.includes("atrair pacientes novos pelo Google ou facilitar o agendamento"), viu);
+  const encaminhou = mensagemDeRetomada({ ...enviado, status: "encaminhou" }, 1, agora);
+  assert.ok(encaminhou.includes("para a Dra. Letícia. Deu para mostrar?") && encaminhou.endsWith("Qual o melhor contato?"));
+  const ultima = mensagemDeRetomada({ ...enviado, status: "visto" }, 2, agora);
+  assert.ok(/Última mensagem/.test(ultima) && ultima.includes("7 dias") && ultima.includes("implante dentário em Canoas"));
+  const inicial = mensagemInicial(B_E_B);
+  for (const r of [naoViu, viu, encaminhou, ultima]) {
+    assert.notEqual(r, inicial);
+    assert.ok(!r.includes("Pensa em alguém"), "não repete a história da primeira");
+    assert.ok(r.length < 400, `curta: ${r.length}`);
+    assert.ok(!/[–—]/.test(r) && !/undefined|null/.test(r), r);
+  }
+  const solo = mensagemDeRetomada({ nome: "Dra. Ana", solo: true, status: "visto" }, 1, agora);
+  assert.ok(solo.includes("se você tivesse um site") && solo.includes("do seu site"));
+});
+
+test("quando foi o último toque, em dias corridos de Brasília", async () => {
+  const { quandoFoi, diasCorridos } = await import("../.teste-build/premium.js");
+  const agora = new Date("2026-10-13T18:00:00Z");
+  assert.equal(quandoFoi("2026-10-13T12:00:00Z", agora), "hoje");
+  assert.equal(quandoFoi("2026-10-12T12:00:00Z", agora), "ontem");
+  assert.equal(quandoFoi("2026-10-09T12:00:00Z", agora), "na sexta");
+  assert.equal(quandoFoi("2026-10-04T12:00:00Z", agora), "semana passada");
+  assert.equal(quandoFoi("2026-09-20T12:00:00Z", agora), "há algumas semanas");
+  assert.equal(quandoFoi(null, agora), "esses dias");
+  // 23h de domingo em Brasília ainda é domingo, mesmo já sendo segunda em UTC
+  assert.equal(diasCorridos("2026-10-12T02:00:00Z", agora), 2);
 });

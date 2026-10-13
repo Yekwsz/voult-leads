@@ -181,6 +181,10 @@ export function ModalContato({
       : renderizarAssunto(lead, sugerido, contexto),
   );
   const [copiado, setCopiado] = useState(false);
+  /// A conversa (ou o e-mail, ou o perfil) foi aberta e falta ele dizer se
+  /// mandou. Abrir não é enviar: até 13/10/2026 o clique já marcava "contato
+  /// iniciado", e quem só tinha aberto saía da lista de não contatados.
+  const [aberto, setAberto] = useState(false);
 
   /// ══════════════════════════════════════════════════════════════
   ///  A MENSAGEM ESCRITA PARA ESTE LUGAR
@@ -463,7 +467,7 @@ export function ModalContato({
       await navigator.clipboard.writeText(`${assunto}\n\n${texto}`);
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2500);
-      registrarEnvio();
+      setAberto(true);
     } catch {
       setCopiado(false);
     }
@@ -479,7 +483,7 @@ export function ModalContato({
     } catch {
       // Sem permissão de área de transferência o perfil abre mesmo assim.
     }
-    registrarEnvio();
+    setAberto(true);
   }
 
   const ocupado = estadoIa === "escrevendo";
@@ -734,6 +738,35 @@ export function ModalContato({
         </div>
 
         <footer className="border-t border-white/10 px-6 py-4">
+          {destino && aberto && (
+            <div className="mb-3 rounded-btn border border-accent/40 px-4 py-3 text-sm">
+              <p className="text-off">
+                {canal === "email"
+                  ? "O e-mail foi enviado?"
+                  : "A mensagem foi enviada?"}{" "}
+                <span className="text-ink-3">
+                  O lead só muda de status quando você confirma.
+                </span>
+              </p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <button
+                  onClick={() => {
+                    setAberto(false);
+                    registrarEnvio();
+                  }}
+                  className="flex-1 rounded-btn bg-accent-cta px-4 py-2.5 text-sm font-medium text-white transition-colors duration-[280ms] hover:bg-accent-deep"
+                >
+                  Sim, enviei
+                </button>
+                <button
+                  onClick={() => setAberto(false)}
+                  className="rounded-btn border border-white/10 px-4 py-2.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
+                >
+                  Ainda não
+                </button>
+              </div>
+            </div>
+          )}
           {!destino ? (
             <p className="rounded-btn border border-white/10 px-4 py-3 text-center text-sm text-ink-3">
               Este lead não tem {CANAL_LABEL[canal]}.
@@ -753,7 +786,7 @@ export function ModalContato({
                 href={destino}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={registrarEnvio}
+                onClick={() => setAberto(true)}
                 className="rounded-btn border border-white/10 px-5 py-3.5 text-center text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
               >
                 Abrir no programa de e-mail
@@ -770,7 +803,7 @@ export function ModalContato({
                   e.preventDefault();
                   return;
                 }
-                if (canal === "whatsapp") registrarEnvio();
+                if (canal === "whatsapp") setAberto(true);
                 else void copiarECaminhar();
               }}
               className={`block w-full rounded-btn px-5 py-3.5 text-center text-sm font-medium text-white transition-colors duration-[280ms] ${
@@ -791,7 +824,7 @@ export function ModalContato({
 
           <p className="mt-3 text-center text-xs text-ink-3">
             {canal === "whatsapp"
-              ? "Abre o seu WhatsApp com o texto pronto. Quem envia é você."
+              ? "Abre o seu WhatsApp com o texto pronto. Quem envia é você, e depois confirma aqui."
               : canal === "instagram"
                 ? "O Instagram não permite abrir o direct de outro perfil com texto pronto. A mensagem vai para a área de transferência e o perfil abre, e é só colar."
                 : "Copie e cole no seu e-mail. Quem envia é você, da sua caixa, e a resposta chega direto para você."}
