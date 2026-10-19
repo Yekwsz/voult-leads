@@ -239,3 +239,20 @@ test("quando foi o último toque, em dias corridos de Brasília", async () => {
   // 23h de domingo em Brasília ainda é domingo, mesmo já sendo segunda em UTC
   assert.equal(diasCorridos("2026-10-12T02:00:00Z", agora), 2);
 });
+
+test("filtro de vídeo: com, sem (Prioridade A, B, C) e todos; outras abas ignoram", async () => {
+  const { filtrarPremium } = await import("../.teste-build/premium.js");
+  const l = [
+    { nome: "A1", status: "novo", video_url: "a.mp4", observacao: null },
+    { nome: "S0", status: "novo", video_url: null, observacao: "sem marca" },
+    { nome: "SC", status: "novo", video_url: null, observacao: "[Prioridade C] x" },
+    { nome: "SA", status: "novo", video_url: null, observacao: "[Prioridade A] x" },
+    { nome: "SB", status: "novo", video_url: null, observacao: "[Prioridade B] x" },
+    { nome: "R", status: "respondeu", video_url: null, observacao: null },
+  ];
+  const o = { aba: "contatar", ordem: "chegada" };
+  assert.deepEqual(filtrarPremium(l, { ...o, video: "com" }).map((x) => x.nome), ["A1"]);
+  assert.deepEqual(filtrarPremium(l, { ...o, video: "sem" }).map((x) => x.nome), ["SA", "SB", "SC", "S0"]);
+  assert.equal(filtrarPremium(l, { ...o, video: "todos" }).length, 5);
+  assert.deepEqual(filtrarPremium(l, { aba: "responderam", ordem: "chegada", video: "com" }).map((x) => x.nome), ["R"]);
+});

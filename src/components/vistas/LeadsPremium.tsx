@@ -12,6 +12,7 @@ import {
   retomarAPartirDe,
   type AbaPremium,
   type OrdemPremium,
+  type VideoPremium,
   partesDaMensagem,
   roteiroDeResposta,
   mensagemInicial,
@@ -148,6 +149,8 @@ export function LeadsPremium() {
   const [aba, setAba] = useState<AbaPremium>("contatar");
   const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
   const [busca, setBusca] = useState("");
+  // abre sempre em "Com vídeo", para não misturar com quem ainda não tem
+  const [video, setVideo] = useState<VideoPremium>("com");
   // Trava contra clique duplo na confirmação: o mesmo envio não conta duas vezes.
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
   // As abas dependem da data (o retorno vence em dias); a hora anda sozinha.
@@ -446,7 +449,13 @@ export function LeadsPremium() {
     );
   }
 
-  const filtrados = filtrarPremium(lista ?? [], { aba, ordem, busca, agora });
+  const filtrados = filtrarPremium(lista ?? [], {
+    aba,
+    ordem,
+    busca,
+    agora,
+    video,
+  });
 
   return (
     <section>
@@ -538,6 +547,7 @@ export function LeadsPremium() {
                           : "responderam",
                   );
                   setBusca(l.nome);
+                  setVideo("todos");
                 }}
                 className="rounded-btn border border-white/15 px-2 py-1 text-ink-2 transition hover:border-white/30"
               >
@@ -566,6 +576,39 @@ export function LeadsPremium() {
             </button>
           ))}
         </div>
+        {aba === "contatar" && (
+          <div
+            role="tablist"
+            aria-label="Filtro por vídeo"
+            className="flex rounded-btn border border-white/15 p-1"
+          >
+            {(["com", "sem", "todos"] as VideoPremium[]).map((v) => {
+              const n = filtrarPremium(lista ?? [], {
+                aba,
+                ordem,
+                busca,
+                agora,
+                video: v,
+              }).length;
+              const nome = {
+                com: "Com vídeo",
+                sem: "Sem vídeo",
+                todos: "Todos",
+              }[v];
+              return (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={video === v}
+                  onClick={() => setVideo(v)}
+                  className={`rounded-btn px-4 py-1.5 transition ${video === v ? "bg-accent text-white" : "text-ink-3 hover:text-ink-2"}`}
+                >
+                  {nome} ({n})
+                </button>
+              );
+            })}
+          </div>
+        )}
         <input
           type="search"
           value={busca}

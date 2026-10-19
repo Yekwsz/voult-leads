@@ -554,13 +554,28 @@ export function contarAbas<T extends ComHistorico>(
 
 /// Abas da tela: cada lead aparece em uma, e só uma. A ordem alfabética ajuda
 /// a achar o vídeo certo na pasta, que também fica em ordem de nome.
-export function filtrarPremium<T extends ComHistorico & { nome: string }>(
+export type VideoPremium = "com" | "sem" | "todos";
+
+/// A observação de alguns leads começa com "[Prioridade A]", "B" ou "C".
+function pesoPrioridade(observacao: string | null | undefined) {
+  const m = /^\s*\[Prioridade ([ABC])\]/i.exec(observacao ?? "");
+  return m ? m[1].toUpperCase().charCodeAt(0) - 65 : 3;
+}
+
+export function filtrarPremium<
+  T extends ComHistorico & {
+    nome: string;
+    video_url?: string | null;
+    observacao?: string | null;
+  },
+>(
   lista: T[],
   opcoes: {
     aba: AbaPremium;
     ordem: OrdemPremium;
     busca?: string;
     agora?: Date;
+    video?: VideoPremium;
   },
 ) {
   // Busca pelo nome sem diferenciar acento nem maiúscula: "clinica" acha "Clínica".
@@ -572,11 +587,28 @@ export function filtrarPremium<T extends ComHistorico & { nome: string }>(
   const naAba = naBusca.filter(
     (l) => categoriaPremium(l, opcoes.agora ?? new Date()) === alvo,
   );
-  if (opcoes.ordem === "alfabetica")
-    return [...naAba].sort((a, b) =>
-      a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
-    );
-  return naAba;
+  // O filtro de vídeo vale só em "Não contatados"; nas outras abas todos
+  // aparecem, com ou sem vídeo.
+  const v = opcoes.aba === "contatar" ? (opcoes.video ?? "todos") : "todos";
+  const noVideo =
+    v === "com"
+      ? naAba.filter((l) => l.video_url)
+      : v === "sem"
+        ? naAba.filter((l) => !l.video_url)
+        : naAba;
+  const ordenada =
+    opcoes.ordem === "alfabetica"
+      ? [...noVideo].sort((a, b) =>
+          a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
+        )
+      : noVideo;
+  // Sem vídeo: Prioridade A, depois B, depois C, depois os sem marca
+  // (sort estável: dentro de cada grupo vale a ordem escolhida).
+  return v === "sem"
+    ? [...ordenada].sort(
+        (a, b) => pesoPrioridade(a.observacao) - pesoPrioridade(b.observacao),
+      )
+    : ordenada;
 }
 
 /// Saúde (dentista, implante, biomedicina, harmonização) é setor regulado:
