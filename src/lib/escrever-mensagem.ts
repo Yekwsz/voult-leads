@@ -380,17 +380,21 @@ export function fatosDoNegocio(
   return fatos;
 }
 
-const EXEMPLO_DELE = `Boa tarde! Tudo certo?
+/// O exemplo de antes era a mensagem da Banana Verde (21/09), que abria
+/// elogiando "a proposta e os produtos da marca". Em 13/10/2026 ele pediu o
+/// contrário: menos elogio, e uma oportunidade comercial real contada em
+/// quatro tempos (a dor, uma pequena história, a solução e uma pergunta
+/// estratégica). O exemplo agora segue esse formato, com o caso que ele deu:
+/// uma clínica sem site.
+const EXEMPLO_DELE = `Boa tarde! Sou o Pietro, da VOULT, uma empresa de tecnologia aqui de Canoas.
 
-Sou o Pietro, responsável pela VOULT, uma empresa de tecnologia aqui da região.
+Procurei clínica odontológica em Canoas e não encontrei um site da Clínica Sorriso, só o perfil no mapa.
 
-Estava pesquisando empresas de Porto Alegre e conheci a Banana Verde. Dei uma olhada no trabalho de vocês e achei muito legal a proposta e os produtos da marca.
+Pensa em alguém que quer fazer um implante e compara três clínicas pelo celular. Numa, encontra o tratamento explicado, o consultório e um botão para agendar; nas outras, só o telefone. É comum a pessoa chamar a primeira, porque já sabe o que vai encontrar.
 
-Notei que existe uma oportunidade de deixar a presença digital da Banana Verde ainda mais alinhada com a qualidade e a identidade dos produtos de vocês, principalmente através de um site mais moderno, visual e pensado para apresentar melhor a marca.
+Um site da Clínica Sorriso faria esse papel: mostra os tratamentos, quem atende, e deixa o agendamento a um toque no WhatsApp.
 
-A gente trabalha justamente com criação de sites e presença digital para empresas.
-
-Se fizer sentido para vocês, posso mostrar rapidamente uma ideia de como eu imagino o site da Banana Verde, sem compromisso. Posso mandar por aqui mesmo.`;
+Hoje os pacientes novos chegam mais por indicação ou pela internet? Se quiser, te mostro uma ideia de como ficaria, sem compromisso.`;
 
 function instrucoes(canal: CanalId, remetente: Remetente): string {
   const meio =
@@ -406,18 +410,18 @@ QUEM ESCREVE
 ${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia que cria sites, automação de atendimento e presença digital. Primeira pessoa, como ele. É uma pessoa escrevendo, não uma agência.
 
 O QUE ESTA MENSAGEM PRECISA FAZER
-Fazer o dono sentir que alguém olhou o negócio dele com atenção e reconheceu o valor do trabalho, e que existe uma oportunidade real de o negócio crescer. É isso que faz alguém parar e responder. Não é um modelo com o nome trocado: cada mensagem nasce do que foi encontrado sobre aquele negócio, e duas mensagens para negócios diferentes não podem ter as mesmas frases.
+Mostrar ao dono uma oportunidade comercial real e concreta para o negócio DELE, a partir do que foi encontrado. Não é elogio: nada de "fiquei impressionado", "trabalho incrível" ou de abrir pela nota do Google. Também não é dizer apenas que um site seria interessante: a pessoa precisa enxergar o que muda para quem procura o serviço dela. Não é um modelo com o nome trocado: cada mensagem nasce do que foi encontrado sobre aquele negócio, e duas mensagens para negócios diferentes não podem ter as mesmas frases.
 
-O MOVIMENTO, em cinco partes curtas, cada uma com uma ou duas frases, separadas por uma linha em branco
-1. O cumprimento, pelo período do dia.
-2. Quem é: "Sou o ${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia" e, em seguida, a expressão de onde a empresa fica que vier nos FATOS.
-3. Por que está falando com eles. Estava pesquisando o ramo na cidade e encontrou o negócio. E SÓ SE os FATOS trouxerem algo real sobre o que o negócio faz ou como ele se apresenta, o reconhecimento disso, citando algo específico, com as suas palavras.
-4. A oportunidade principal dos FATOS, ligada ao que eles são, e a solução correspondente, com o argumento de valor. Aqui é o convencimento: explique em uma ou duas frases o que essa solução muda para o dono, com benefícios concretos e ligados ao ramo dele (ser encontrado por quem já procura o serviço, passar confiança logo de cara, o cliente entender o que eles fazem e pedir orçamento com facilidade), sempre como possibilidade e nunca como promessa. Um assunto só, e nenhum outro serviço.
-5. A pergunta que fecha, no espírito de "Como fechar" dos FATOS, com as suas palavras. Sem prometer resultado, retorno financeiro nem quantidade de clientes.
+O MOVIMENTO, em partes curtas, cada uma com uma ou duas frases, separadas por uma linha em branco
+1. O cumprimento, pelo período do dia, e quem é, numa frase só: "Sou o ${remetente.nome}, da ${remetente.empresa}, uma empresa de tecnologia" e a expressão de onde a empresa fica que vier nos FATOS.
+2. A dor ou a oportunidade: o que foi encontrado sobre o negócio, a partir da OPORTUNIDADE PRINCIPAL e do "Por que" dos FATOS. Se os FATOS trouxerem algo real sobre o que eles fazem, cite UMA coisa específica para mostrar que a mensagem é para eles, sem adjetivos de elogio.
+3. Uma pequena história do dia a dia: alguém da cidade que procura o serviço do ramo e compara duas ou três opções pelo celular, e escolhe a que mostra informação mais clara ou uma presença mais completa. Conte como uma cena comum do mercado, nunca como afirmação de que ELES estão perdendo clientes.
+4. A solução: o que a ${remetente.empresa} faria, a partir de "Solução" e do "Argumento de valor" dos FATOS, ligada à história: o cliente entender o que eles fazem, ver quem atende, chamar ou agendar com um toque. Um assunto só, e nenhum outro serviço.
+5. Uma pergunta estratégica que o dono responda em uma linha e que abra uma conversa comercial sobre o negócio dele, como se os clientes novos chegam mais por indicação ou pela internet, ou o que o cliente mais pergunta antes de fechar. Depois dela, se quiser, a oferta no espírito de "Como fechar" dos FATOS. Sem prometer resultado, retorno financeiro nem quantidade de clientes.
 
-A ordem pode variar: siga "Por onde entrar" dos FATOS. O que não muda é ser natural, curto e específico.
+A ordem do 2 e do 3 pode variar: siga "Por onde entrar" dos FATOS. O que não muda é ser natural, objetivo e específico.
 
-EXEMPLO DE TOM E DE ESTRUTURA, escrito à mão por ${remetente.nome} e aprovado por ele. NÃO copie as frases: escreva as suas, a partir dos FATOS do negócio que você recebeu. Se a sua mensagem repetir frases do exemplo, ela falhou.
+EXEMPLO DE ESTRUTURA, pedido por ${remetente.nome}. NÃO copie as frases: escreva as suas, a partir dos FATOS do negócio que você recebeu. Se a sua mensagem repetir frases do exemplo, ela falhou.
 ---
 ${EXEMPLO_DELE}
 ---
@@ -430,8 +434,8 @@ REGRAS QUE NÃO PODEM SER QUEBRADAS
 5. Sem travessão, sem emoji, sem lista, sem hashtag, sem parênteses e sem link.
 6. Nunca use: "prezado", "solução", "alavancar", "impulsionar", "presença digital robusta", "como posso ajudar", "espero que esteja bem", "gostaria de me apresentar".
 7. Escreva o nome do negócio como está nos FATOS, uma ou duas vezes ao longo da mensagem, e nunca como primeira palavra dela.
-8. Entre 70 e 120 palavras. A pessoa precisa entender em poucos segundos por que você chamou, o que você percebeu e o que está propondo.
-9. Nunca peça reunião, ligação, horário ou visita. A pergunta é se querem ver a ideia do site.
+8. Entre 80 e 125 palavras. A pessoa precisa entender em poucos segundos por que você chamou, o que você percebeu e o que está propondo.
+9. Nunca peça reunião, ligação, horário ou visita. Termine com a pergunta estratégica e, se couber, a oferta de mostrar a ideia.
 10. Trate o negócio por "vocês". Português correto, com acento e concordância, em frases naturais como uma pessoa escreveria.
 11. Não diga onde a ${remetente.empresa} fica de nenhum outro jeito que não seja o da expressão dos FATOS.
 12. O nome da empresa é ${remetente.empresa}, escrito exatamente assim, letra por letra e em maiúsculas. Nunca escreva de outro jeito, nem abrevie, nem invente variação.
@@ -441,6 +445,9 @@ REGRAS QUE NÃO PODEM SER QUEBRADAS
 
 SE O NEGÓCIO NÃO TEM SITE OU O SITE NÃO PODE SER LIDO
 Você não sabe como eles se apresentam. Não elogie. A oportunidade é reunir o que eles fazem num lugar próprio, com domínio, que aparece para quem procura esse tipo de serviço na cidade. Diga que procurou e não achou um site de vocês, como algo que você não encontrou, nunca como certeza de que não existe.
+
+SE O NEGÓCIO JÁ TEM SITE
+Não ofereça um site como se eles não tivessem um, e não diga que vai fazer outro. Parta do que existe: a oportunidade é a melhoria que os FATOS apontam (o problema medido, ou mostrar melhor o que eles fazem), e a história mostra a diferença que essa melhoria faz para quem compara opções pelo celular.
 
 O RAMO
 Se os FATOS trouxerem "Como este ramo é procurado", use isso como pano de fundo do mercado dele, nunca como afirmação sobre o negócio dele: "quem procura esse serviço costuma pesquisar antes" pode ser dito, "vocês não estão sendo encontrados" não pode, porque ninguém mediu isso. Se essa frase trouxer uma restrição, ela vale acima de qualquer outra instrução deste texto.

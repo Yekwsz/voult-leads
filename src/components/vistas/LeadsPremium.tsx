@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import {
   linkWhatsPremium,
+  numeroWhatsPremium,
   mensagemDeRetomada,
   filtrarPremium,
+  contarAbas,
+  categoriaPremium,
+  proximoRetorno,
+  retomarAPartirDe,
   type AbaPremium,
   type OrdemPremium,
-  type VideoPremium,
   partesDaMensagem,
-  PEDEM_RETORNO,
   roteiroDeResposta,
   mensagemInicial,
   varianteDoLead,
@@ -33,10 +36,18 @@ import { clienteNavegador } from "@/lib/supabase/navegador";
 ///  comércio, e `video_url` guarda só o nome do arquivo para ele saber qual
 ///  anexar.
 ///
-///  02/10: quem já recebeu desce para o fim e ganha o botão Retomar, com a
-///  mensagem de retomada (o elogio real de cada lugar vem do banco). A partir
-///  do lote 3, a primeira mensagem é curta e pede licença; o texto que vai
-///  junto com o vídeo, depois do sim, fica em mensagem_video.
+///  13/10/2026, ABRIR NÃO É ENVIAR. Antes, tocar em "Abrir conversa" já
+///  marcava o lead como enviado (e gravava a legenda por cima da mensagem
+///  do agente), e o link nem levava o texto. Leads que ele só tinha aberto
+///  sumiam de "Para contatar" e entravam no funil como enviados. Agora:
+///
+///    abrir    o WhatsApp abre com a mensagem escrita (e copiada, caso o
+///             app dele não preencha), e o banco anota só `aberto_em`
+///    enviar   o card pergunta "a mensagem foi enviada?"; só o "Sim, enviei"
+///             muda o status, a data e a contagem de retornos
+///
+///  As abas saem do status gravado e das datas (`categoriaPremium`), então
+///  cada lead aparece em uma aba só, e na mesma depois de recarregar.
 
 /// 09/10: o funil passou a separar quem não viu (enviado), quem viu e não
 /// respondeu (visto) e quem repassou para o responsável (encaminhou). Sem essa
@@ -50,6 +61,9 @@ type Status =
   | "reuniao"
   | "fechou"
   | "perdeu";
+
+/// O que foi aberto e ainda espera a confirmação de envio.
+type Etapa = "inicial" | "retomada1" | "retomada2";
 
 type LeadPremium = {
   id: string;
@@ -76,10 +90,16 @@ type LeadPremium = {
   retomadas: number;
   curto: string | null;
   versao: string | null;
+  aberto_em: string | null;
+  aberto_etapa: Etapa | null;
+  mensagem_enviada: string | null;
 };
 
+const COLUNAS =
+  "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada";
+
 const STATUS: Record<Status, string> = {
-  novo: "Novo",
+  novo: "Não contatado",
   enviado: "Enviado, não viu",
   visto: "Viu, não respondeu",
   respondeu: "Respondeu",
@@ -89,30 +109,63 @@ const STATUS: Record<Status, string> = {
   perdeu: "Não quis",
 };
 
+const ABAS: [AbaPremium, string][] = [
+  ["contatar", "Não contatados"],
+  ["enviados", "Enviados"],
+  ["retomar", "Para retomar"],
+  ["responderam", "Responderam"],
+];
+
+const ETAPA: Record<Etapa, string> = {
+  inicial: "primeira mensagem",
+  retomada1: "1º retorno",
+  retomada2: "último retorno",
+};
+
 const PASTA_VIDEOS = "Downloads\\Leads Premium";
+
+const BOTAO =
+  "rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90";
+const BOTAO_LEVE =
+  "rounded-btn border border-white/15 px-3 py-2 text-center transition hover:border-white/30";
+
+/// O texto da primeira mensagem: sempre o mesmo para o mesmo lead, então o
+/// que abre no WhatsApp é o que fica gravado na confirmação.
+function textoInicial(l: LeadPremium) {
+  return mensagemInicial(l, varianteDoLead(l));
+}
+
+function textoDaEtapa(l: LeadPremium, etapa: Etapa, agora: Date) {
+  return etapa === "inicial"
+    ? textoInicial(l)
+    : mensagemDeRetomada(l, etapa === "retomada2" ? 2 : 1, agora);
+}
 
 export function LeadsPremium() {
   const [lista, setLista] = useState<LeadPremium[] | null>(null);
   const [erro, setErro] = useState("");
   const [copiado, setCopiado] = useState("");
   const [aba, setAba] = useState<AbaPremium>("contatar");
-  const [ocultarContatados, setOcultarContatados] = useState(true);
   const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
   const [busca, setBusca] = useState("");
-  // abre sempre em "Com vídeo", para não misturar com quem ainda não tem
-  const [video, setVideo] = useState<VideoPremium>("com");
+  // Trava contra clique duplo na confirmação: o mesmo envio não conta duas vezes.
+  const [salvando, setSalvando] = useState<Record<string, boolean>>({});
+  // As abas dependem da data (o retorno vence em dias); a hora anda sozinha.
+  const [agora, setAgora] = useState(() => new Date());
+
+  useEffect(() => {
+    const relogio = setInterval(() => setAgora(new Date()), 60_000);
+    return () => clearInterval(relogio);
+  }, []);
 
   // Preferências da tela ficam só neste navegador (conveniência, não dado);
   // são lidas junto com a lista, no retorno do Supabase, e gravadas só quando
   // ele muda uma opção (gravar na montagem apagaria a escolha antes da leitura).
-  function salvarVista(mudanca: {
-    ocultarContatados?: boolean;
-    ordem?: OrdemPremium;
-  }) {
+  function salvarVista(mudanca: { ordem?: OrdemPremium }) {
     try {
       localStorage.setItem(
         "leads-premium-vista",
-        JSON.stringify({ ocultarContatados, ordem, ...mudanca }),
+        JSON.stringify({ ordem, ...mudanca }),
       );
     } catch {}
   }
@@ -120,9 +173,7 @@ export function LeadsPremium() {
   useEffect(() => {
     clienteNavegador()
       .from("leads_premium")
-      .select(
-        "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao",
-      )
+      .select(COLUNAS)
       .order("criado_em", { ascending: true })
       .then(({ data, error }) => {
         if (error)
@@ -134,7 +185,6 @@ export function LeadsPremium() {
             const salvo = JSON.parse(
               localStorage.getItem("leads-premium-vista") ?? "{}",
             );
-            if (salvo.ocultarContatados === false) setOcultarContatados(false);
             if (salvo.ordem === "chegada") setOrdem("chegada");
           } catch {}
           setLista((data ?? []) as LeadPremium[]);
@@ -142,44 +192,136 @@ export function LeadsPremium() {
       });
   }, []);
 
-  // extra: no envio, grava a versão e o texto que saiu, para o funil comparar
-  async function mudarStatus(
+  /// Grava uma mudança de um lead. A tela muda na hora; se o banco recusar,
+  /// volta só os campos daquele lead (voltar a lista inteira apagaria o que
+  /// mudou em outro card nesse meio tempo).
+  async function gravar(
     lead: LeadPremium,
-    status: Status,
-    extra: { versao?: string; mensagem?: string } = {},
+    mudanca: Partial<LeadPremium>,
+    falha: string,
   ) {
-    const antes = lista;
-    const enviado_em =
-      status === "novo" ? null : (lead.enviado_em ?? new Date().toISOString());
+    setErro("");
     setLista((atual) =>
-      (atual ?? []).map((l) =>
-        l.id === lead.id ? { ...l, status, enviado_em, ...extra } : l,
-      ),
+      (atual ?? []).map((l) => (l.id === lead.id ? { ...l, ...mudanca } : l)),
     );
     const { error } = await clienteNavegador()
       .from("leads_premium")
-      .update({ status, enviado_em, ...extra })
+      .update(mudanca)
       .eq("id", lead.id);
     if (error) {
-      setLista(antes);
-      setErro("O status não foi salvo. Tente de novo.");
+      const desfazer = Object.fromEntries(
+        Object.keys(mudanca).map((k) => [k, lead[k as keyof LeadPremium]]),
+      );
+      setLista((atual) =>
+        (atual ?? []).map((l) =>
+          l.id === lead.id ? { ...l, ...desfazer } : l,
+        ),
+      );
+      setErro(falha);
+      return false;
     }
+    return true;
   }
 
-  async function marcarRetomada(lead: LeadPremium) {
-    const retomado_em = new Date().toISOString();
-    const retomadas = Math.min(2, (lead.retomadas ?? 0) + 1);
-    setLista((atual) =>
-      (atual ?? []).map((l) =>
-        l.id === lead.id ? { ...l, retomado_em, retomadas } : l,
-      ),
+  /// Mudança feita à mão no seletor de status.
+  function mudarStatus(lead: LeadPremium, status: Status) {
+    if (status === lead.status) return;
+    if (status === "novo") {
+      // Voltar para "Não contatado" é a correção de quem foi marcado como
+      // enviado sem ter recebido nada: apaga o que o envio registrou.
+      if (
+        lead.enviado_em &&
+        !window.confirm(
+          `Voltar ${lead.nome} para "Não contatado"? Isso apaga a data de envio e os retornos registrados. Use só se a mensagem não foi enviada.`,
+        )
+      )
+        return;
+      void gravar(
+        lead,
+        {
+          status,
+          enviado_em: null,
+          retomado_em: null,
+          retomadas: 0,
+          versao: null,
+          mensagem_enviada: null,
+          aberto_em: null,
+          aberto_etapa: null,
+        },
+        "O status não foi salvo. Tente de novo.",
+      );
+      return;
+    }
+    void gravar(
+      lead,
+      {
+        status,
+        enviado_em: lead.enviado_em ?? new Date().toISOString(),
+        ...(lead.status === "novo"
+          ? { aberto_em: null, aberto_etapa: null }
+          : {}),
+      },
+      "O status não foi salvo. Tente de novo.",
     );
-    const { error } = await clienteNavegador()
-      .from("leads_premium")
-      .update({ retomado_em, retomadas })
-      .eq("id", lead.id);
-    if (error)
-      setErro("A retomada não foi registrada. O WhatsApp abriu normalmente.");
+  }
+
+  /// Tocar em "Abrir conversa" ou "Retomar lead": o WhatsApp abre (pelo
+  /// próprio link) com o texto escrito, o texto vai para a área de
+  /// transferência como reserva, e o banco anota só que a conversa foi
+  /// aberta. Status, data e contagem não mudam aqui.
+  function abrirConversa(lead: LeadPremium, etapa: Etapa, texto: string) {
+    navigator.clipboard?.writeText(texto).catch(() => {});
+    void gravar(
+      lead,
+      { aberto_em: new Date().toISOString(), aberto_etapa: etapa },
+      "A abertura da conversa não foi registrada, mas o WhatsApp abriu normalmente.",
+    );
+  }
+
+  /// "Sim, enviei": a única ação que registra o envio. Repetir não duplica:
+  /// o 1º retorno confirmado duas vezes continua sendo 1.
+  async function confirmarEnvio(lead: LeadPremium) {
+    if (salvando[lead.id]) return;
+    setSalvando((s) => ({ ...s, [lead.id]: true }));
+    const etapa = lead.aberto_etapa ?? "inicial";
+    const quando = new Date().toISOString();
+    const mudanca: Partial<LeadPremium> =
+      etapa === "inicial"
+        ? {
+            status: lead.status === "novo" ? "enviado" : lead.status,
+            enviado_em: lead.enviado_em ?? quando,
+            versao:
+              lead.status === "novo"
+                ? `v6-${varianteDoLead(lead)}`
+                : lead.versao,
+            mensagem_enviada: textoInicial(lead),
+            aberto_em: null,
+            aberto_etapa: null,
+          }
+        : {
+            retomadas: Math.max(
+              lead.retomadas ?? 0,
+              etapa === "retomada2" ? 2 : 1,
+            ),
+            retomado_em: quando,
+            aberto_em: null,
+            aberto_etapa: null,
+          };
+    await gravar(
+      lead,
+      mudanca,
+      "O envio não foi salvo. Toque em Sim, enviei de novo.",
+    );
+    setSalvando((s) => ({ ...s, [lead.id]: false }));
+  }
+
+  /// "Não enviei": tira o aviso e deixa o lead onde estava.
+  function naoEnviei(lead: LeadPremium) {
+    void gravar(
+      lead,
+      { aberto_em: null, aberto_etapa: null },
+      "Não consegui limpar o aviso. Tente de novo.",
+    );
   }
 
   async function copiar(texto: string, chave: string) {
@@ -194,6 +336,8 @@ export function LeadsPremium() {
 
   const enviados = (lista ?? []).filter((l) => l.status !== "novo").length;
   const retomados = (lista ?? []).filter((l) => l.retomado_em).length;
+  const contagem = contarAbas(lista ?? [], agora);
+  const abertos = (lista ?? []).filter((l) => l.aberto_em);
   // o funil: onde a prospecção está vazando
   const conta = (s: Status) =>
     (lista ?? []).filter((l) => l.status === s).length;
@@ -220,11 +364,89 @@ export function LeadsPremium() {
   ];
   const pct = (a: number, b: number) =>
     b ? `${Math.round((a / b) * 100)}%` : "-";
-  const dia = (iso: string) =>
+  const dia = (iso: string | Date) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
       month: "2-digit",
     });
+  const diaHora = (iso: string) =>
+    new Date(iso).toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+  /// O botão que abre a conversa certa com o texto certo. Sem número, não há
+  /// botão: link para ninguém é pior que nenhum link.
+  function botaoAbrir(
+    lead: LeadPremium,
+    etapa: Etapa,
+    texto: string,
+    rotulo: string,
+  ) {
+    const numero = lead.whatsapp || lead.telefone;
+    if (!numeroWhatsPremium(numero))
+      return (
+        <p className="text-ink-3">
+          Este lead não tem WhatsApp cadastrado. Copie a mensagem e envie por
+          outro canal.
+        </p>
+      );
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <a
+          href={linkWhatsPremium(numero, texto)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => abrirConversa(lead, etapa, texto)}
+          className={`${BOTAO} flex-1`}
+        >
+          {rotulo}
+        </a>
+        <button
+          onClick={() => copiar(texto, `${lead.id}-${etapa}`)}
+          className={BOTAO_LEVE}
+        >
+          {copiado === `${lead.id}-${etapa}` ? "Copiado" : "Copiar a mensagem"}
+        </button>
+      </div>
+    );
+  }
+
+  /// O retorno do lead, escolhido pelo que já aconteceu na conversa.
+  function blocoRetomada(lead: LeadPremium) {
+    const n = proximoRetorno(lead);
+    if (!n) return null;
+    const etapa: Etapa = n === 2 ? "retomada2" : "retomada1";
+    const texto = mensagemDeRetomada(lead, n, agora);
+    const porque =
+      n === 2
+        ? "Último retorno: encerra com educação e deixa a porta aberta."
+        : lead.status === "encaminhou"
+          ? "A recepção ficou de passar para quem decide: o retorno pergunta se chegou e oferece mandar direto."
+          : lead.status === "visto"
+            ? "Viu e não respondeu: o retorno não repete a apresentação, traz um ângulo novo e uma pergunta fácil."
+            : "Não viu a primeira mensagem: o retorno resume em uma linha e oferece reenviar o vídeo.";
+    return (
+      <div className="flex flex-col gap-2 text-sm">
+        <span className="text-ink-3">
+          {n === 1 ? "1º retorno" : "2º e último retorno"} · {porque}
+        </span>
+        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+          {texto}
+        </p>
+        {botaoAbrir(lead, etapa, texto, "Retomar lead")}
+        <span className="text-ink-3">
+          Antes de retomar, marque no status se viram (tique azul) ou não
+          (tique cinza): é isso que escolhe o texto do retorno e mostra no funil
+          o que falha.
+        </span>
+      </div>
+    );
+  }
+
+  const filtrados = filtrarPremium(lista ?? [], { aba, ordem, busca, agora });
 
   return (
     <section>
@@ -286,31 +508,53 @@ export function LeadsPremium() {
         </details>
       )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
-        Negócios bem avaliados no Google, sem site próprio, que você ainda não
-        contatou. Cada um tem o motivo da escolha, a mensagem própria e o vídeo
-        da demo do site, salvo em {PASTA_VIDEOS} com o nome do comércio. Os
-        novos ficam em cima: toque em Iniciar contato. Quem já recebeu fica
-        embaixo, com o botão Retomar e a mensagem de retomada daquele lugar.
+        Negócios bem avaliados no Google, sem site próprio, cada um com o motivo
+        da escolha, a mensagem própria e o vídeo da demo do site, salvo em{" "}
+        {PASTA_VIDEOS} com o nome do comércio. Abrir a conversa não conta como
+        envio: depois de mandar, confirme no card, e o lead passa para
+        Enviados. Quando chega o dia do retorno, ele aparece em Para retomar.
       </p>
+
+      {abertos.length > 0 && (
+        <div className="mb-6 rounded-card border border-accent/40 p-4 text-sm">
+          <p className="text-ink-2">
+            {abertos.length === 1
+              ? "1 conversa aberta espera a confirmação de envio:"
+              : `${abertos.length} conversas abertas esperam a confirmação de envio:`}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {abertos.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => {
+                  const c = categoriaPremium(l, agora);
+                  setAba(
+                    c === "nao_contatado"
+                      ? "contatar"
+                      : c === "enviado"
+                        ? "enviados"
+                        : c === "retomar"
+                          ? "retomar"
+                          : "responderam",
+                  );
+                  setBusca(l.nome);
+                }}
+                className="rounded-btn border border-white/15 px-2 py-1 text-ink-2 transition hover:border-white/30"
+              >
+                {l.nome}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mb-8 flex flex-wrap items-center gap-3 text-sm">
         <div
           role="tablist"
           aria-label="Abas dos Leads Premium"
-          className="flex rounded-btn border border-white/15 p-1"
+          className="flex flex-wrap rounded-btn border border-white/15 p-1"
         >
-          {(
-            [
-              [
-                "contatar",
-                `Para contatar (${(lista ?? []).filter((l) => l.status === "novo").length})`,
-              ],
-              [
-                "retomar",
-                `Retomar (${(lista ?? []).filter((l) => PEDEM_RETORNO.includes(l.status)).length})`,
-              ],
-            ] as [AbaPremium, string][]
-          ).map(([valor, rotulo]) => (
+          {ABAS.map(([valor, rotulo]) => (
             <button
               key={valor}
               role="tab"
@@ -318,53 +562,10 @@ export function LeadsPremium() {
               onClick={() => setAba(valor)}
               className={`rounded-btn px-4 py-1.5 transition ${aba === valor ? "bg-accent text-white" : "text-ink-3 hover:text-ink-2"}`}
             >
-              {rotulo}
+              {rotulo} ({lista ? contagem[valor] : 0})
             </button>
           ))}
         </div>
-        {aba === "contatar" && (
-          <div
-            role="tablist"
-            aria-label="Filtro por vídeo"
-            className="flex rounded-btn border border-white/15 p-1"
-          >
-            {(["com", "sem", "todos"] as VideoPremium[]).map((v) => {
-              const n = filtrarPremium(lista ?? [], {
-                aba,
-                ocultarContatados,
-                ordem,
-                busca,
-                video: v,
-              }).length;
-              const nome = { com: "Com vídeo", sem: "Sem vídeo", todos: "Todos" }[v];
-              return (
-                <button
-                  key={v}
-                  role="tab"
-                  aria-selected={video === v}
-                  onClick={() => setVideo(v)}
-                  className={`rounded-btn px-4 py-1.5 transition ${video === v ? "bg-accent text-white" : "text-ink-3 hover:text-ink-2"}`}
-                >
-                  {nome} ({n})
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {aba === "contatar" && (
-          <label className="flex cursor-pointer items-center gap-2 text-ink-3">
-            <input
-              type="checkbox"
-              checked={ocultarContatados}
-              onChange={(e) => {
-                setOcultarContatados(e.target.checked);
-                salvarVista({ ocultarContatados: e.target.checked });
-              }}
-              className="accent-current"
-            />
-            Ocultar já contatados
-          </label>
-        )}
         <input
           type="search"
           value={busca}
@@ -402,30 +603,23 @@ export function LeadsPremium() {
           Nenhum Lead Premium ainda. Peça ao agente leads escolhidos a dedo.
         </p>
       )}
+      {lista && lista.length > 0 && filtrados.length === 0 && (
+        <p className="py-16 text-center text-sm text-ink-3">
+          {busca.trim()
+            ? "Nenhum lead com esse nome nesta aba."
+            : aba === "retomar"
+              ? "Nenhum retorno vencido hoje. Os próximos estão em Enviados, com a data."
+              : "Nenhum lead nesta aba."}
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {filtrarPremium(lista ?? [], {
-          aba,
-          ocultarContatados,
-          ordem,
-          busca,
-          video,
-        }).map((l) => {
-          const { antes, depois } = partesDaMensagem(l.mensagem);
-          const novo = l.status === "novo";
-          const proximaRetomada = (l.retomadas ?? 0) >= 1 ? 2 : 1;
-          const retomada = mensagemDeRetomada(
-            {
-              nome: l.nome,
-              solo: l.solo,
-              artigo: l.artigo,
-              decisor: l.decisor,
-            },
-            proximaRetomada,
-          );
-          // novos: a legenda é a versão 5, montada com os dados do lead
-          const variante = varianteDoLead(l);
-          const legenda = novo ? mensagemInicial(l, variante) : antes;
+        {filtrados.map((l) => {
+          const { depois } = partesDaMensagem(l.mensagem);
+          const categoria = categoriaPremium(l, agora);
+          const inicial = categoria === "nao_contatado" ? textoInicial(l) : "";
+          const proximo = proximoRetorno(l);
+          const aPartir = retomarAPartirDe(l);
           return (
             <article key={l.id} className="painel flex flex-col gap-5 p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -450,13 +644,15 @@ export function LeadsPremium() {
               </div>
 
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                <span className="text-accent-lit">
-                  ★{" "}
-                  {Number(l.nota ?? 0)
-                    .toFixed(1)
-                    .replace(".", ",")}{" "}
-                  · {l.avaliacoes} avaliações no Google
-                </span>
+                {l.nota != null && (
+                  <span className="text-accent-lit">
+                    ★{" "}
+                    {Number(l.nota)
+                      .toFixed(1)
+                      .replace(".", ",")}{" "}
+                    · {l.avaliacoes} avaliações no Google
+                  </span>
+                )}
                 <span className="text-ink-3">
                   Hoje o site é: {l.link_atual}
                 </span>
@@ -467,142 +663,83 @@ export function LeadsPremium() {
                 {l.observacao}
               </p>
 
-              {!novo && aba === "contatar" && (
-                <p className="text-sm text-ink-3">
-                  Já contatado{l.enviado_em ? ` em ${dia(l.enviado_em)}` : ""}.
-                  A mensagem de retomada fica na aba Retomar.
-                </p>
-              )}
-
-              {aba === "retomar" && (
-                <div className="flex flex-col gap-2 text-sm">
-                  {(l.retomadas ?? 0) >= 2 ? (
-                    <p className="text-ink-3">
-                      Já recebeu os 2 retornos
-                      {l.retomado_em
-                        ? ` (o último em ${dia(l.retomado_em)})`
-                        : ""}
-                      . Não mande mais nada: mensagem sem resposta conta no
-                      limite do WhatsApp. Se responderem, use o roteiro abaixo.
-                    </p>
-                  ) : (
-                    <>
-                      <span className="text-ink-3">
-                        {proximaRetomada === 1
-                          ? "1º retorno (2 dias depois do envio): o seu WhatsApp abre com esta mensagem escrita"
-                          : "2º e último retorno (5 a 6 dias depois): o seu WhatsApp abre com esta mensagem escrita"}
-                        {l.retomado_em && (
-                          <span className="text-accent-lit">
-                            {" "}
-                            · 1º retorno em {dia(l.retomado_em)}
-                          </span>
-                        )}
-                      </span>
-                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                        {retomada}
-                      </p>
-                      <a
-                        href={linkWhatsPremium(l.whatsapp, retomada)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => marcarRetomada(l)}
-                        className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                      >
-                        {proximaRetomada === 1
-                          ? "Mandar o 1º retorno"
-                          : "Mandar o último retorno"}
-                      </a>
-                    </>
-                  )}
-                  <span className="text-ink-3">
-                    Antes de retomar, marque no status se viram (tique azul) ou
-                    não (tique cinza): é assim que o funil mostra o que falha.
-                  </span>
+              {/* A conversa foi aberta pelo app: só ele sabe se mandou. */}
+              {l.aberto_em && (
+                <div className="flex flex-col gap-3 rounded-card border border-accent/50 p-4 text-sm">
+                  <p className="text-ink-2">
+                    Você abriu a conversa ({ETAPA[l.aberto_etapa ?? "inicial"]}
+                    ) em {diaHora(l.aberto_em)}. A mensagem foi enviada?
+                  </p>
+                  <p className="text-ink-3">
+                    O lead só muda de aba quando você confirma.
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      onClick={() => void confirmarEnvio(l)}
+                      disabled={!!salvando[l.id]}
+                      className={`${BOTAO} flex-1 disabled:opacity-50`}
+                    >
+                      {salvando[l.id] ? "Salvando…" : "Sim, enviei"}
+                    </button>
+                    <button onClick={() => naoEnviei(l)} className={BOTAO_LEVE}>
+                      Não enviei
+                    </button>
+                    <a
+                      href={linkWhatsPremium(
+                        l.whatsapp || l.telefone,
+                        textoDaEtapa(l, l.aberto_etapa ?? "inicial", agora),
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={BOTAO_LEVE}
+                    >
+                      Abrir de novo
+                    </a>
+                  </div>
                 </div>
               )}
 
-              {novo && (
+              {categoria === "nao_contatado" && (
                 <ol className="flex flex-col gap-3 text-sm">
-                  {l.video_url ? (
-                    <>
-                      {/* 09/10: o vídeo vai PRIMEIRO, com o texto como legenda.
-                          Assim a conversa aparece na lista do WhatsApp com a
-                          frase "Montei uma ideia de site para a X", e não com
-                          "Vídeo" de um número desconhecido, que ninguém abre. */}
-                      <li className="flex flex-col gap-2">
-                        <span className="text-ink-3">
-                          1. Toque em Abrir conversa (melhor de terça a quinta,
-                          das 9h às 11h ou das 14h às 16h).
-                        </span>
-                        <a
-                          href={`https://wa.me/${String(l.whatsapp ?? "").replace(/\D/g, "")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() =>
-                            l.status === "novo" &&
-                            mudarStatus(l, "enviado", {
-                              versao: `v5-${variante}`,
-                              mensagem: legenda,
-                            })
-                          }
-                          className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                        >
-                          Abrir conversa
-                        </a>
-                      </li>
-                      <li className="flex flex-col gap-2">
-                        <span className="text-ink-3">
-                          2. Anexe o vídeo{" "}
-                          <span className="text-ink-2">
-                            {PASTA_VIDEOS}\{l.video_url}
-                          </span>{" "}
-                          e cole esta legenda nele. Vai tudo numa mensagem só.
-                        </span>
-                        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                          {legenda}
-                        </p>
-                        <button
-                          onClick={() => copiar(legenda, l.id + "-legenda")}
-                          className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
-                        >
-                          {copiado === l.id + "-legenda"
-                            ? "Copiado"
-                            : "Copiar a legenda"}
-                        </button>
-                      </li>
-                    </>
-                  ) : (
-                    // Sem vídeo ainda: a mensagem vai sozinha pelo link.
-                    <li className="flex flex-col gap-2">
-                      <span className="text-ink-3">
-                        1. Toque em Iniciar contato: o seu WhatsApp abre com
-                        esta mensagem escrita
+                  <li className="flex flex-col gap-2">
+                    <span className="text-ink-3">
+                      1. Toque em Abrir conversa: o seu WhatsApp abre na
+                      conversa de {l.curto || l.nome} com esta mensagem já
+                      escrita (ela também fica copiada, caso precise colar).
+                      Melhor de terça a quinta, das 9h às 11h ou das 14h às
+                      16h.
+                    </span>
+                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                      {inicial}
+                    </p>
+                    {botaoAbrir(l, "inicial", inicial, "Abrir conversa")}
+                  </li>
+                  {l.video_url && (
+                    // 09/10: o vídeo vai junto, com o texto como legenda, para
+                    // a conversa aparecer na lista com a frase, e não com
+                    // "Vídeo" de um número desconhecido, que ninguém abre.
+                    <li className="text-ink-3">
+                      2. Antes de enviar, anexe o vídeo{" "}
+                      <span className="text-ink-2">
+                        {PASTA_VIDEOS}\{l.video_url}
                       </span>
-                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
-                        {antes}
-                      </p>
-                      <a
-                        href={linkWhatsPremium(l.whatsapp, antes)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() =>
-                          l.status === "novo" && mudarStatus(l, "enviado")
-                        }
-                        className="rounded-btn bg-accent px-3 py-2 text-center font-medium text-white transition hover:opacity-90"
-                      >
-                        Iniciar contato
-                      </a>
+                      : o texto já escrito vai junto como legenda. Se o seu
+                      WhatsApp não levar o texto, cole a mensagem na legenda.
                     </li>
                   )}
+                  <li className="text-ink-3">
+                    {l.video_url ? "3" : "2"}. Depois de enviar, confirme no
+                    card. Abrir a conversa não muda nada sozinho.
+                  </li>
                   {depois && (
                     <li className="flex flex-col gap-2">
-                      <span className="text-ink-3">3. O fechamento</span>
+                      <span className="text-ink-3">O fechamento</span>
                       <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
                         {depois}
                       </p>
                       <button
                         onClick={() => copiar(depois, l.id)}
-                        className="rounded-btn border border-white/15 px-3 py-2 transition hover:border-white/30"
+                        className={BOTAO_LEVE}
                       >
                         {copiado === l.id ? "Copiado" : "Copiar o fechamento"}
                       </button>
@@ -611,7 +748,55 @@ export function LeadsPremium() {
                 </ol>
               )}
 
-              <details className="rounded-card border border-white/10 p-3 text-sm">
+              {categoria !== "nao_contatado" && (
+                <p className="text-sm text-ink-3">
+                  {l.enviado_em
+                    ? `Primeira mensagem em ${dia(l.enviado_em)}`
+                    : "Primeira mensagem sem data registrada"}
+                  {(l.retomadas ?? 0) >= 1 && l.retomado_em
+                    ? ` · ${(l.retomadas ?? 0) >= 2 ? "último retorno" : "1º retorno"} em ${dia(l.retomado_em)}`
+                    : ""}
+                  .
+                  {categoria === "enviado" &&
+                    (proximo && aPartir
+                      ? ` Próximo passo: ${proximo === 1 ? "1º retorno" : "último retorno"} a partir de ${dia(aPartir)}.`
+                      : (l.retomadas ?? 0) >= 2
+                        ? " Já recebeu os 2 retornos. Não mande mais nada: mensagem sem resposta conta no limite do WhatsApp. Se responderem, use o roteiro abaixo."
+                        : "")}
+                </p>
+              )}
+
+              {categoria === "retomar" && blocoRetomada(l)}
+
+              {categoria === "enviado" && proximo && (
+                <details className="rounded-card border border-white/10 p-3 text-sm">
+                  <summary className="cursor-pointer text-ink-2">
+                    Retomar antes do prazo
+                  </summary>
+                  <div className="mt-3">
+                    {blocoRetomada(l)}
+                  </div>
+                </details>
+              )}
+
+              {categoria !== "nao_contatado" &&
+                (l.mensagem_enviada || l.mensagem) && (
+                  <details className="rounded-card border border-white/10 p-3 text-sm">
+                    <summary className="cursor-pointer text-ink-2">
+                      {l.mensagem_enviada
+                        ? "A primeira mensagem que foi enviada"
+                        : "A mensagem registrada deste lead"}
+                    </summary>
+                    <p className="mt-3 whitespace-pre-line leading-relaxed text-ink-3">
+                      {partesDaMensagem(l.mensagem_enviada ?? l.mensagem).antes}
+                    </p>
+                  </details>
+                )}
+
+              <details
+                open={categoria === "respondeu"}
+                className="rounded-card border border-white/10 p-3 text-sm"
+              >
                 <summary className="cursor-pointer font-medium text-ink-2">
                   Se responderem: o que mandar
                 </summary>

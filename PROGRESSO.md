@@ -2,7 +2,7 @@
 
 Registro para continuar o trabalho entre sessões. Quem retomar: leia isto primeiro, valide o estado (`git log`, `npm test`, `npx tsc --noEmit`, deploy atual com `list_deployments`) e siga de **PRÓXIMA TAREFA**.
 
-Última atualização: 24/09/2026, noite (execução contínua, Fase 2).
+Última atualização: 13/10/2026 (correção de status, abrir conversa, retomar e mensagens do Leads Premium).
 
 ## CONTEXTO
 
@@ -74,6 +74,17 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - A impressão sai de um iframe só com a folha (`8fe75e9`): imprimir a tela escondendo o resto cortava a folha e deixava páginas em branco.
 15. **"Respondeu?" no próprio card** (25/09/2026, madrugada, NÃO publicado): quem está esperando resposta ganha "WhatsApp: respondeu · não quis" no card, sem abrir o retorno. Mesmo `marcarCanal` do botão do modal. Em 24/09 havia umas 10 respostas reais e nenhuma marcada, e a conversa nova só abre para quem está marcado.
 
+16. **Correção de bugs do Leads Premium e do envio** (13/10/2026, pedido dele: "está confundindo os leads que já contatei com os que não contatei"):
+   - **Abrir não é enviar.** "Abrir conversa" marcava o lead como enviado no clique, e ainda gravava a legenda por cima de `mensagem`. Agora o clique só grava `aberto_em`/`aberto_etapa`; o card pergunta "A mensagem foi enviada?" e só o "Sim, enviei" muda status, data, versão e retornos. O texto que saiu vai para `mensagem_enviada` (a `mensagem` do agente não é mais tocada). Migração `supabase/leads-premium-abertura.sql`, **já aplicada** em produção (só colunas novas).
+   - **Mensagem não aparecia no WhatsApp.** O botão dos leads com vídeo era `wa.me/<número>` sem `?text=`. Agora todo botão passa por `linkWhatsPremium` (número normalizado com o 55) e o texto também vai para a área de transferência, como reserva.
+   - **Abas por categoria** (`categoriaPremium`): Não contatados, Enviados (aguardando o prazo, ou com os 2 retornos já feitos), Para retomar (prazo vencido: 2 dias depois do envio, 3 depois do 1º retorno, em dias corridos de Brasília) e Responderam. Cada lead em uma aba só, igual depois de recarregar.
+   - **Retomar lead**: abre a conversa certa com o retorno escrito; o texto depende do status (não viu: resumo e reenvio do vídeo; viu: pergunta nova; encaminhou: chegou a quem decide?; 2º: o último). A contagem só sobe na confirmação e não duplica.
+   - **Primeira mensagem v6** (`mensagemInicial`): sem elogio de abertura; o fato do perfil, uma pequena história (alguém comparando opções pelo celular), a demonstração no vídeo e uma pergunta estratégica (indicação ou internet). Serviço vem do nicho, cidade do endereço, a falta do `link_atual`. Versão gravada como `v6-elogio`/`v6-nome` (o funil separa).
+   - **Fluxo principal** (`ModalContato`): WhatsApp, e-mail e Instagram também deixaram de marcar "contato iniciado" ao abrir; há "Sim, enviei / Ainda não".
+   - **IA e modelos fixos**: o prompt de `escrever-mensagem.ts` segue dor, história, solução e pergunta estratégica, com regra para quem já tem site (melhorar, não fazer outro); exemplo novo. Modelos "Sem site" e "Genérico" do WhatsApp no mesmo formato.
+   - Testado: 125 testes unitários, `tsc`, `eslint`, `npm run build`, e 15 cenários no Chromium com o componente real e um Supabase falso (abrir, recarregar, não enviei, sim enviei, retomar, voltar para não contatado, falha de gravação).
+   - Para ele decidir: 3 leads viraram "enviado" em 13/10 entre 17:04 e 17:05 pelo bug (Odonto Alfaro, Estética Debora Engel, Dra Tainara da Rocha). Se a mensagem não saiu, é só escolher "Não contatado" no status. O "Morgana e Manoela" já tinha voltado para novo, mas ficou com a `mensagem` sobrescrita pela legenda v5.
+
 ## EM ANDAMENTO
 
 - **Publicado por ele em 24/09, à noite:** `75784da`, `11530ac` e `57ab0bf` (Vercel "Ready in 35s"). Conferido: home e `/entrar` 200, `/api/reconferir` 405 no GET (só aceita POST).
@@ -107,7 +118,7 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 
 ## TESTES
 
-- 107 testes unitários passando (`npm test`): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais, a conversa com quem respondeu, a prévia do site e a proposta.
+- 125 testes unitários passando (`npm test`, 13/10/2026): endereço do site, ICP, seleção, sinais, charset, www, http, proteção contra robô, nome da empresa, pontuação, revisão local, analista (domínio, certificado, leitura barrada, lentidão confirmada, texto por problema), retorno, fila, limite do WhatsApp, fila entre canais, a conversa com quem respondeu, a prévia do site e a proposta.
 - `npx tsc --noEmit`, `eslint` e `npm run build` limpos em 24/09, à noite.
 - Varredura ao vivo das 17 falhas guardadas: 11 domínios mortos, 1 site que voltou, 1 certificado (abre pelo http), 3 fora do ar de verdade, 1 DNS mudo.
 - IA real: Banana Verde, Don Loreto e Lottici com a mensagem certa para cada caso.
