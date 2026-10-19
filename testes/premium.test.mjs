@@ -67,6 +67,23 @@ test("busca pelo nome ignora acento e maiúscula", async () => {
   assert.deepEqual(ret.map((l) => l.nome), ["Vargas Odontologia"]);
 });
 
+test("filtro de vídeo: com, sem (Prioridade A, B, C) e todos; Retomar ignora", async () => {
+  const { filtrarPremium } = await import("../.teste-build/premium.js");
+  const l = [
+    { nome: "A1", status: "novo", video_url: "a.mp4", observacao: null },
+    { nome: "S0", status: "novo", video_url: null, observacao: "sem marca" },
+    { nome: "SC", status: "novo", video_url: null, observacao: "[Prioridade C] x" },
+    { nome: "SA", status: "novo", video_url: null, observacao: "[Prioridade A] x" },
+    { nome: "SB", status: "novo", video_url: null, observacao: "[Prioridade B] x" },
+    { nome: "R", status: "enviado", video_url: null, observacao: null },
+  ];
+  const o = { aba: "contatar", ocultarContatados: true, ordem: "chegada" };
+  assert.deepEqual(filtrarPremium(l, { ...o, video: "com" }).map((x) => x.nome), ["A1"]);
+  assert.deepEqual(filtrarPremium(l, { ...o, video: "sem" }).map((x) => x.nome), ["SA", "SB", "SC", "S0"]);
+  assert.equal(filtrarPremium(l, { ...o, video: "todos" }).length, 5);
+  assert.deepEqual(filtrarPremium(l, { ...o, aba: "retomar", video: "com" }).map((x) => x.nome), ["R"]);
+});
+
 test("preço do roteiro é o atual: R$ 1.200, 7 dias, metade na entrega", () => {
   const preco = roteiroDeResposta({ nome: "X", nicho: "Clínica odontológica" }).find((r) => r.situacao === "Perguntou o preço").texto;
   assert.ok(preco.includes("R$ 1.200"));

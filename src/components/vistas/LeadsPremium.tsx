@@ -7,6 +7,7 @@ import {
   filtrarPremium,
   type AbaPremium,
   type OrdemPremium,
+  type VideoPremium,
   partesDaMensagem,
   PEDEM_RETORNO,
   roteiroDeResposta,
@@ -98,6 +99,8 @@ export function LeadsPremium() {
   const [ocultarContatados, setOcultarContatados] = useState(true);
   const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
   const [busca, setBusca] = useState("");
+  // abre sempre em "Com vídeo", para não misturar com quem ainda não tem
+  const [video, setVideo] = useState<VideoPremium>("com");
 
   // Preferências da tela ficam só neste navegador (conveniência, não dado);
   // são lidas junto com a lista, no retorno do Supabase, e gravadas só quando
@@ -320,6 +323,35 @@ export function LeadsPremium() {
           ))}
         </div>
         {aba === "contatar" && (
+          <div
+            role="tablist"
+            aria-label="Filtro por vídeo"
+            className="flex rounded-btn border border-white/15 p-1"
+          >
+            {(["com", "sem", "todos"] as VideoPremium[]).map((v) => {
+              const n = filtrarPremium(lista ?? [], {
+                aba,
+                ocultarContatados,
+                ordem,
+                busca,
+                video: v,
+              }).length;
+              const nome = { com: "Com vídeo", sem: "Sem vídeo", todos: "Todos" }[v];
+              return (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={video === v}
+                  onClick={() => setVideo(v)}
+                  className={`rounded-btn px-4 py-1.5 transition ${video === v ? "bg-accent text-white" : "text-ink-3 hover:text-ink-2"}`}
+                >
+                  {nome} ({n})
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {aba === "contatar" && (
           <label className="flex cursor-pointer items-center gap-2 text-ink-3">
             <input
               type="checkbox"
@@ -377,6 +409,7 @@ export function LeadsPremium() {
           ocultarContatados,
           ordem,
           busca,
+          video,
         }).map((l) => {
           const { antes, depois } = partesDaMensagem(l.mensagem);
           const novo = l.status === "novo";
