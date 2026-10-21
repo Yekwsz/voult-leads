@@ -143,29 +143,6 @@ export function situacaoDoLink(link: string | null | undefined): SituacaoLink {
   return "desconhecido";
 }
 
-/// Depois de "mas": o que hoje falta no perfil, dito como fato visto.
-const FALTA: Partial<Record<SituacaoLink, string>> = {
-  sem_site: "está sem site",
-  instagram: "o botão de site leva para o Instagram",
-  facebook: "o botão de site leva para o Facebook",
-  links: "o botão de site leva para uma página de links",
-  whatsapp: "o botão de site abre direto o WhatsApp",
-  agendamento: "o botão de site leva só para uma página de agendamento",
-};
-
-/// Na pequena história: o que a pessoa encontra quando abre o perfil deles.
-const CONTRASTE: Partial<Record<SituacaoLink, string>> = {
-  sem_site: "só o endereço, o telefone e as fotos do mapa",
-  instagram:
-    "o Instagram, e precisa rolar o feed para descobrir o que é feito ali e como agendar",
-  facebook: "uma página do Facebook, e precisa procurar o que é feito ali",
-  links: "uma lista de botões antes de entender o que é feito ali",
-  whatsapp:
-    "só a opção de puxar conversa, antes mesmo de entender o que é feito ali",
-  agendamento:
-    "uma agenda para marcar horário, sem ver antes o que é feito ali e quem atende",
-};
-
 type DadosDaMensagem = {
   nome: string;
   curto?: string | null;
@@ -178,6 +155,7 @@ type DadosDaMensagem = {
   nicho?: string | null;
   endereco?: string | null;
   video_url?: string | null;
+  elogios?: string[] | null;
 };
 
 function base(lead: DadosDaMensagem) {
@@ -207,88 +185,71 @@ function base(lead: DadosDaMensagem) {
   };
 }
 
-/// Primeira mensagem, versão 6 (13/10/2026), pedido do Pietro: as anteriores
-/// abriam elogiando a nota do Google e diziam que um site seria bom, e isso
-/// soava genérico. Agora são quatro movimentos curtos:
+/// O elogio que entra na primeira mensagem: o primeiro da lista que não está
+/// em primeira pessoa ("me deixou tranquila" não cabe em "os pacientes
+/// destacam"), com a primeira letra minúscula, salvo nome próprio.
+export function elogioDaMensagem(elogios: string[] | null | undefined) {
+  const e = (elogios ?? []).find((x) => x?.trim() && !/\b(me|meu|minha)\b/i.test(x));
+  if (!e) return "";
+  const t = e.trim().replace(/^é\s+/i, "").replace(/[.;,\s]+$/, "");
+  const proprio = /^(Dra?\.?\s|A Dra|O Dr|[A-ZÀ-Ú][a-zà-ú]+ e [A-ZÀ-Ú])/.test(t);
+  return proprio ? t : t[0].toLowerCase() + t.slice(1);
+}
+
+/// Primeira mensagem, versão 8 (21/10/2026), pedido do Pietro: o texto é o
+/// que vende e o vídeo NÃO vai junto. Tom de quem encontrou uma oportunidade:
 ///
-///   1. a oportunidade, com o que se vê hoje no perfil (sem elogio);
-///   2. uma pequena história: alguém comparando opções pelo celular;
-///   3. a solução: a demonstração do site que já está no vídeo;
-///   4. uma pergunta estratégica, fácil de responder, que abre a conversa
-///      (indicação ou internet: é o que define o que o site destaca).
+///   1. quem é, e que estava analisando quem atende na cidade pelo Google;
+///   2. o fato que chamou atenção: nota, avaliações e um elogio real;
+///   3. a oportunidade: reputação forte sem site (ou com site fraco), e o que
+///      um site traz: mais pacientes, imagem no Google, mais buscas;
+///   4. a ideia de site já montada e o risco invertido dos primeiros clientes;
+///   5. a pergunta que instiga: "posso te mandar um vídeo de como ficaria?".
 ///
-/// Nada é inventado: o serviço vem do nicho, a cidade do endereço, o que
-/// falta do `link_atual`, e os números do Google só entram se existirem.
-/// A primeira linha é a que aparece na notificação, então ela já traz o
-/// nome do lugar e o fato.
+/// O vídeo só é feito para quem responder com interesse. Nada é inventado:
+/// os números e o elogio só entram se existirem.
 export function mensagemInicial(
   lead: DadosDaMensagem,
   variante: VarianteInicial = "elogio",
 ) {
   const b = base(lead);
-  const { busca, mostrar, publico } = b.nicho;
-  // sem o campo, vale o padrão do Leads Premium: todo lead tem vídeo
-  const temVideo = lead.video_url === undefined || !!lead.video_url;
-  const falta = FALTA[b.situacao] ?? "";
-  const numeros = b.temNumeros
-    ? ` com ${lead.avaliacoes} avaliações nota ${b.nota}`
-    : "";
+  const { busca, publico } = b.nicho;
+  const solo = !!lead.solo;
+  const voce = solo ? "você" : "vocês";
 
-  // 1. Abertura com a oportunidade: o que se vê hoje no perfil do Google.
-  // "Vi o perfil", e não "pesquisei implante": a busca exata não é sabida.
-  const perfil = lead.solo ? "o seu perfil" : `o perfil ${b.deCurto}`;
-  const fato =
-    b.situacao === "site"
-      ? `Vi ${lead.solo ? "o seu site" : `o site ${b.deCurto}`}, pelo perfil no Google${numeros ? `${numeros}` : ""}.`
-      : numeros
-        ? `Vi ${perfil} no Google: ${lead.avaliacoes} avaliações nota ${b.nota}${falta ? `, mas ${falta}` : ""}.`
-        : `Vi ${perfil} no Google${falta ? `, e ${falta}` : ""}.`;
-  const vocativo = b.quem.replace(/^(a|o)\s+/i, "");
-  const oi = lead.solo
+  const vocativo = b.quem.replace(/^(a|o)\s+/i, "").split(/\s+/).slice(0, 2).join(" ");
+  const oi = solo
     ? vocativo
       ? `Oi, ${vocativo}, tudo bem?`
       : "Oi, tudo bem?"
     : variante === "nome" && b.quem
       ? `Oi, tudo bem? Esta mensagem é para ${b.quem}.`
       : "Oi, tudo bem?";
-  const abertura = `${oi} ${fato}`;
+  const abertura = `${oi} Sou o Pietro, responsável pela VOULT.`;
 
-  // 2. A pequena história
-  const contraste = CONTRASTE[b.situacao];
-  const quemChama =
-    b.temNumeros && Number(lead.nota) >= 4.5
-      ? "Mesmo com nota boa, é comum a pessoa chamar quem explicou melhor, porque já sabe o que vai encontrar."
-      : "É comum a pessoa chamar quem explicou melhor, porque já sabe o que vai encontrar.";
-  const historia =
+  const onde = b.cidade ? ` de ${b.cidade}` : " da região";
+  const numeros = b.temNumeros ? `: nota ${b.nota} com ${lead.avaliacoes} avaliações` : "";
+  const elogio = elogioDaMensagem(lead.elogios);
+  const fato =
+    `Estava analisando ${solo ? "os consultórios" : "as clínicas"}${onde} no Google e ${solo ? "o seu" : b.oCurto} me chamou atenção${numeros}.` +
+    (elogio ? ` Os ${publico} destacam: ${elogio}.` : "") +
+    " Foi uma das melhores oportunidades que encontrei nesta semana.";
+
+  const reputacao = b.temNumeros ? "com uma reputação dessas" : "hoje";
+  const lacuna =
     b.situacao === "site"
-      ? `Pensa em alguém${b.emCidade} que procura ${busca} e abre o site de duas ou três opções pelo celular. Quem mostra logo na primeira tela ${mostrar} e um botão para agendar costuma receber a mensagem primeiro.`
-      : contraste
-        ? `Pensa em alguém${b.emCidade} que procura ${busca} e compara duas ou três opções pelo celular. Numa, encontra ${mostrar} e um botão para agendar. Na outra, encontra ${contraste}. ${quemChama}`
-        : `Pensa em alguém${b.emCidade} que procura ${busca} e compara duas ou três opções pelo celular. Quem mostra ${mostrar} e um botão para agendar sai na frente. ${quemChama}`;
+      ? `o site atual pode trazer muito mais ${publico}`
+      : `${voce} ainda ${solo ? "não tem" : "não têm"} um site próprio`;
+  const imagem = solo ? "a sua imagem" : `a imagem ${b.deCurto}`;
+  const oportunidade = `E a oportunidade é esta: ${reputacao}, ${lacuna}. Quem procura ${busca} no Google compara antes de chamar, e quem tem um bom site passa mais confiança e recebe o contato primeiro. Um site bem feito traz mais ${publico}, fortalece ${imagem} no Google e faz ${voce} ${solo ? "aparecer" : "aparecerem"} em mais buscas.`;
 
-  // 3. A solução
-  const doSite =
-    b.situacao === "site"
-      ? lead.solo
-        ? "de uma versão nova do seu site"
-        : `de uma versão nova do site ${b.deCurto}`
-      : lead.solo
-        ? "do seu site"
-        : `do site ${b.deCurto}`;
-  const conteudo = `${mostrar}${b.temNumeros ? ", as avaliações do Google" : ""} e o WhatsApp para agendar, pensado para o celular`;
-  const solucao = temVideo
-    ? `Sou o Pietro, da VOULT, ${b.origem}. Montei uma demonstração ${doSite}, com ${conteudo}. Está no vídeo.`
-    : `Sou o Pietro, da VOULT, ${b.origem}. ${lead.solo ? "Posso te mostrar" : "Posso mostrar"} uma demonstração ${doSite}, com ${conteudo}.`;
+  const solucao = `Por isso eu já montei uma ideia de site ${solo ? "para você" : `para ${b.oCurto}`}, com ${b.temNumeros ? "as avaliações e " : ""}o agendamento direto no WhatsApp. Para os primeiros clientes deste mês, o site vai ao ar antes de qualquer pagamento, e ${voce} só ${solo ? "paga se aprovar" : "pagam se aprovarem"}.`;
 
-  // 4. A pergunta estratégica
-  const indicacao = `hoje os ${publico} novos chegam mais por indicação ou pela internet?`;
-  const pergunta = lead.solo
-    ? "Uma pergunta: hoje quem te procura pela primeira vez chega mais por indicação ou pela internet?"
-    : b.quem
-      ? `Consegue ${temVideo ? "mostrar o vídeo" : "passar esta mensagem"} para ${b.quem}? E uma pergunta rápida: ${indicacao}`
-      : `Quem cuida dessa parte aí? E uma pergunta rápida: ${indicacao}`;
+  const pergunta = solo
+    ? "Se tiver interesse, posso te mandar um vídeo curto mostrando como ficaria?"
+    : "Se tiverem interesse, posso mandar um vídeo curto mostrando como ficaria?";
 
-  return [abertura, historia, solucao, pergunta].join("\n\n");
+  return [abertura, fato, oportunidade, solucao, pergunta].join("\n\n");
 }
 
 /// "ontem", "na segunda", "semana passada": quando foi o último toque, em
@@ -340,7 +301,7 @@ type DadosDaRetomada = DadosDaMensagem & {
 /// repetir a abordagem inicial.
 ///
 ///   não viu (enviado)   a mensagem provavelmente se perdeu: um resumo de
-///                       uma linha e a oferta de reenviar o vídeo
+///                       uma linha e a oferta do vídeo de como ficaria
 ///   viu e não respondeu um ângulo novo e UMA pergunta fácil, sobre o que
 ///                       mais importa para eles; sem repetir o pitch
 ///   encaminhou          pergunta se chegou a quem decide e oferece mandar
@@ -365,7 +326,7 @@ export function mensagemDeRetomada(
 
   if (lead.status === "encaminhou") {
     const para = b.quem || "quem decide";
-    return `Oi, tudo bem? Vocês ficaram de passar o vídeo ${doSite} para ${para}. Deu para mostrar? Se for mais fácil, eu mando direto, com uma mensagem curta. Qual o melhor contato?`;
+    return `Oi, tudo bem? Vocês ficaram de passar a ideia ${doSite} para ${para}. Deu para mostrar? Se for mais fácil, eu mando direto, com um vídeo curto de como ficaria. Qual o melhor contato?`;
   }
 
   if (lead.status === "visto") {
@@ -374,7 +335,7 @@ export function mensagemDeRetomada(
   }
 
   // não viu: o mais provável é a mensagem ter se perdido
-  return `Oi, tudo bem? Acho que a mensagem que mandei ${quando} se perdeu por aqui. Em uma linha: montei uma demonstração ${doSite} para quem procura ${busca}${b.emCidade}. Quer que eu mande o vídeo de novo?`;
+  return `Oi, tudo bem? Acho que a mensagem que mandei ${quando} se perdeu por aqui. Em uma linha: montei uma ideia ${doSite} para quem procura ${busca}${b.emCidade}. ${lead.solo ? "Posso te mandar" : "Posso mandar"} um vídeo curto mostrando como ficaria?`;
 }
 
 /// Status que ainda pedem retorno de quem prospecta.
@@ -553,8 +514,7 @@ export function contarAbas<T extends ComHistorico>(
 }
 
 /// Abas da tela: cada lead aparece em uma, e só uma. A ordem alfabética ajuda
-/// a achar o vídeo certo na pasta, que também fica em ordem de nome.
-export type VideoPremium = "com" | "sem" | "todos";
+/// a achar o lead pelo nome.
 
 /// A observação de alguns leads começa com "[Prioridade A]", "B" ou "C".
 function pesoPrioridade(observacao: string | null | undefined) {
@@ -565,7 +525,6 @@ function pesoPrioridade(observacao: string | null | undefined) {
 export function filtrarPremium<
   T extends ComHistorico & {
     nome: string;
-    video_url?: string | null;
     observacao?: string | null;
   },
 >(
@@ -575,7 +534,6 @@ export function filtrarPremium<
     ordem: OrdemPremium;
     busca?: string;
     agora?: Date;
-    video?: VideoPremium;
   },
 ) {
   // Busca pelo nome sem diferenciar acento nem maiúscula: "clinica" acha "Clínica".
@@ -587,24 +545,16 @@ export function filtrarPremium<
   const naAba = naBusca.filter(
     (l) => categoriaPremium(l, opcoes.agora ?? new Date()) === alvo,
   );
-  // O filtro de vídeo vale só em "Não contatados"; nas outras abas todos
-  // aparecem, com ou sem vídeo.
-  const v = opcoes.aba === "contatar" ? (opcoes.video ?? "todos") : "todos";
-  const noVideo =
-    v === "com"
-      ? naAba.filter((l) => l.video_url)
-      : v === "sem"
-        ? naAba.filter((l) => !l.video_url)
-        : naAba;
   const ordenada =
     opcoes.ordem === "alfabetica"
-      ? [...noVideo].sort((a, b) =>
+      ? [...naAba].sort((a, b) =>
           a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
         )
-      : noVideo;
-  // Sem vídeo: Prioridade A, depois B, depois C, depois os sem marca
+      : naAba;
+  // 21/10: o vídeo deixou de ir na primeira mensagem, então "Não contatados"
+  // mostra todos, com Prioridade A primeiro, depois B, C e os sem marca
   // (sort estável: dentro de cada grupo vale a ordem escolhida).
-  return v === "sem"
+  return opcoes.aba === "contatar"
     ? [...ordenada].sort(
         (a, b) => pesoPrioridade(a.observacao) - pesoPrioridade(b.observacao),
       )
@@ -624,10 +574,11 @@ export type Resposta = { situacao: string; texto: string };
 /// recepção, uma pediu o preço e sumiu, uma pediu por e-mail. Toda resposta
 /// termina com UM próximo passo (um nome, um horário, um sim), porque as
 /// conversas morreram quando a última mensagem foi "fico no aguardo".
-/// Preço atual da VOULT para o site do Leads Premium (memória
-/// voult-mensagem-premium-v3): R$ 1.200, metade na aprovação e metade na
-/// entrega, no ar em até 7 dias; os 3 primeiros meses de manutenção por
-/// conta da VOULT e depois R$ 120 por mês.
+/// Modelo de 21/10/2026: a primeira mensagem só OFERECE o vídeo; ele é feito
+/// para quem pede. Preço (decisão do Pietro, 21/10): R$ 1.500, no ar em até
+/// 7 dias, e para os primeiros clientes do mês o site vai ao ar antes de
+/// qualquer pagamento (só paga se aprovar); 3 primeiros meses de manutenção
+/// por conta da VOULT e depois R$ 120 por mês.
 export function roteiroDeResposta(lead: {
   nome: string;
   nicho: string | null;
@@ -637,16 +588,20 @@ export function roteiroDeResposta(lead: {
   const quem = lead.decisor?.trim() || "a pessoa responsável";
   return [
     {
-      situacao: "A recepção vai passar para o responsável",
-      texto: `Perfeito, muito obrigado! Qual o nome de quem decide? Se puder me passar o contato, eu mando direto o vídeo com uma mensagem curta, assim ninguém precisa repassar nada.`,
+      situacao: "Quer ver o vídeo (peça o vídeo ao Claude e mande junto)",
+      texto: `Claro! Aqui está como ficaria o site da ${nome}, com as avaliações e o agendamento direto no WhatsApp.\n\nSe gostar, eu deixo ele no ar e vocês só pagam se aprovarem. O que achou?`,
     },
     {
-      situacao: "Passaram o contato do responsável (mande junto com o vídeo)",
-      texto: `Oi, tudo bem? Sou o Pietro, da VOULT, aqui de Canoas. A recepção da ${nome} me passou o seu contato. Montei uma ideia de site para a ${nome}, olha no vídeo.\n\nSe gostar, deixo ele funcionando para você ver no celular, sem compromisso. Posso?`,
+      situacao: "A recepção vai passar para o responsável",
+      texto: `Perfeito, muito obrigado! Qual o nome de quem decide? Se puder me passar o contato, eu mando direto um vídeo curto de como ficaria o site, assim ninguém precisa repassar nada.`,
+    },
+    {
+      situacao: "Passaram o contato do responsável",
+      texto: `Oi, tudo bem? Sou o Pietro, responsável pela VOULT. A recepção da ${nome} me passou o seu contato. Estava analisando as clínicas no Google e a ${nome} me chamou atenção: a reputação é ótima, mas ainda não tem um site próprio. Já montei uma ideia de site para vocês.\n\nPosso te mandar um vídeo curto mostrando como ficaria?`,
     },
     {
       situacao: "Perguntou o preço",
-      texto: `O site completo, como o do vídeo, fica R$ 1.200, com domínio no nome de vocês, hospedagem e botão de WhatsApp, pronto para aparecer no Google e no ar em até 7 dias. É metade na aprovação e metade só quando estiver no ar. Os 3 primeiros meses de manutenção são por minha conta; depois, R$ 120 por mês cobrem hospedagem, domínio e qualquer ajuste.\n\nQuer que eu deixe a versão funcionando para vocês verem no celular antes de decidir?`,
+      texto: `O site completo fica R$ 1.500, com domínio no nome de vocês, hospedagem e botão de WhatsApp, pronto para aparecer no Google e no ar em até 7 dias. Para os primeiros clientes deste mês, ele vai ao ar antes de qualquer pagamento: vocês só pagam se aprovarem. Os 3 primeiros meses de manutenção são por minha conta; depois, R$ 120 por mês cobrem hospedagem, domínio e qualquer ajuste.\n\nQuer que eu coloque o de vocês no ar para verem no celular?`,
     },
     {
       situacao: "Perguntou da manutenção",
@@ -678,7 +633,7 @@ export function roteiroDeResposta(lead: {
     },
     {
       situacao: "Achou caro",
-      texto: `Entendo. O pagamento é metade na aprovação e metade só quando o site estiver no ar e vocês tiverem gostado. Se preferir começar com algo mais simples, consigo fazer uma página única por um valor menor. Quer que eu te passe as duas opções?`,
+      texto: `Entendo. Por isso o site vai ao ar antes de qualquer pagamento: vocês só pagam se aprovarem. Se preferir começar com algo mais simples, consigo fazer uma página única por um valor menor. Quer que eu te passe as duas opções?`,
     },
     {
       situacao: "Disse que não tem interesse",

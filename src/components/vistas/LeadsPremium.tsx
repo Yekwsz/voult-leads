@@ -12,7 +12,6 @@ import {
   retomarAPartirDe,
   type AbaPremium,
   type OrdemPremium,
-  type VideoPremium,
   partesDaMensagem,
   roteiroDeResposta,
   mensagemInicial,
@@ -83,6 +82,7 @@ type LeadPremium = {
   status: Status;
   enviado_em: string | null;
   elogio_retomada: string | null;
+  elogios: string[] | null;
   solo: boolean | null;
   mensagem_video: string | null;
   retomado_em: string | null;
@@ -97,7 +97,7 @@ type LeadPremium = {
 };
 
 const COLUNAS =
-  "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada";
+  "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada";
 
 const STATUS: Record<Status, string> = {
   novo: "Não contatado",
@@ -149,8 +149,6 @@ export function LeadsPremium() {
   const [aba, setAba] = useState<AbaPremium>("contatar");
   const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
   const [busca, setBusca] = useState("");
-  // abre sempre em "Com vídeo", para não misturar com quem ainda não tem
-  const [video, setVideo] = useState<VideoPremium>("com");
   // Trava contra clique duplo na confirmação: o mesmo envio não conta duas vezes.
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
   // As abas dependem da data (o retorno vence em dias); a hora anda sozinha.
@@ -454,7 +452,6 @@ export function LeadsPremium() {
     ordem,
     busca,
     agora,
-    video,
   });
 
   return (
@@ -518,8 +515,9 @@ export function LeadsPremium() {
       )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
         Negócios bem avaliados no Google, sem site próprio, cada um com o motivo
-        da escolha, a mensagem própria e o vídeo da demo do site, salvo em{" "}
-        {PASTA_VIDEOS} com o nome do comércio. Abrir a conversa não conta como
+        da escolha e a mensagem própria. A primeira mensagem só oferece o vídeo
+        de como ficaria o site: ele é feito para quem pedir e fica em{" "}
+        {PASTA_VIDEOS}. Abrir a conversa não conta como
         envio: depois de mandar, confirme no card, e o lead passa para
         Enviados. Quando chega o dia do retorno, ele aparece em Para retomar.
       </p>
@@ -547,7 +545,6 @@ export function LeadsPremium() {
                           : "responderam",
                   );
                   setBusca(l.nome);
-                  setVideo("todos");
                 }}
                 className="rounded-btn border border-white/15 px-2 py-1 text-ink-2 transition hover:border-white/30"
               >
@@ -576,39 +573,6 @@ export function LeadsPremium() {
             </button>
           ))}
         </div>
-        {aba === "contatar" && (
-          <div
-            role="tablist"
-            aria-label="Filtro por vídeo"
-            className="flex rounded-btn border border-white/15 p-1"
-          >
-            {(["com", "sem", "todos"] as VideoPremium[]).map((v) => {
-              const n = filtrarPremium(lista ?? [], {
-                aba,
-                ordem,
-                busca,
-                agora,
-                video: v,
-              }).length;
-              const nome = {
-                com: "Com vídeo",
-                sem: "Sem vídeo",
-                todos: "Todos",
-              }[v];
-              return (
-                <button
-                  key={v}
-                  role="tab"
-                  aria-selected={video === v}
-                  onClick={() => setVideo(v)}
-                  className={`rounded-btn px-4 py-1.5 transition ${video === v ? "bg-accent text-white" : "text-ink-3 hover:text-ink-2"}`}
-                >
-                  {nome} ({n})
-                </button>
-              );
-            })}
-          </div>
-        )}
         <input
           type="search"
           value={busca}
@@ -757,22 +721,22 @@ export function LeadsPremium() {
                     </p>
                     {botaoAbrir(l, "inicial", inicial, "Abrir conversa")}
                   </li>
-                  {l.video_url && (
-                    // 09/10: o vídeo vai junto, com o texto como legenda, para
-                    // a conversa aparecer na lista com a frase, e não com
-                    // "Vídeo" de um número desconhecido, que ninguém abre.
-                    <li className="text-ink-3">
-                      2. Antes de enviar, anexe o vídeo{" "}
-                      <span className="text-ink-2">
-                        {PASTA_VIDEOS}\{l.video_url}
-                      </span>
-                      : o texto já escrito vai junto como legenda. Se o seu
-                      WhatsApp não levar o texto, cole a mensagem na legenda.
-                    </li>
-                  )}
+                  {/* 21/10: o vídeo não vai junto; ele é feito para quem
+                      responder pedindo para ver como ficaria. */}
                   <li className="text-ink-3">
-                    {l.video_url ? "3" : "2"}. Depois de enviar, confirme no
-                    card. Abrir a conversa não muda nada sozinho.
+                    2. Mande só o texto, sem vídeo. Depois de enviar, confirme
+                    no card. Abrir a conversa não muda nada sozinho. Se pedirem
+                    o vídeo, peça ao Claude
+                    {l.video_url ? (
+                      <>
+                        {" "}(este já está pronto:{" "}
+                        <span className="text-ink-2">
+                          {PASTA_VIDEOS}\{l.video_url}
+                        </span>
+                        )
+                      </>
+                    ) : null}
+                    .
                   </li>
                   {depois && (
                     <li className="flex flex-col gap-2">
