@@ -133,6 +133,20 @@ const BOTAO_LEVE =
 /// O texto da primeira mensagem: sempre o mesmo para o mesmo lead, então o
 /// que abre no WhatsApp é o que fica gravado na confirmação.
 function textoInicial(l: LeadPremium) {
+  // Teste A/B de 22/10: os leads com versao hook1..hook5 trazem a mensagem
+  // pronta no banco; {prazo} vira "dia da semana, dd/mm", 2 dias depois de hoje.
+  if (l.versao?.startsWith("hook") && l.mensagem) {
+    const d = new Date(Date.now() + 2 * 86_400_000);
+    const prazo = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+    })
+      .format(d)
+      .replace("-feira", "");
+    return l.mensagem.replaceAll("{prazo}", prazo);
+  }
   return mensagemInicial(l, varianteDoLead(l));
 }
 
@@ -291,9 +305,13 @@ export function LeadsPremium() {
         ? {
             status: lead.status === "novo" ? "enviado" : lead.status,
             enviado_em: lead.enviado_em ?? quando,
+            // o hook do teste A/B (hook1..hook5) fica gravado: é por ele
+            // que o funil compara as taxas de resposta
             versao:
               lead.status === "novo"
-                ? `v6-${varianteDoLead(lead)}`
+                ? lead.versao?.startsWith("hook")
+                  ? lead.versao
+                  : `v8-${varianteDoLead(lead)}`
                 : lead.versao,
             mensagem_enviada: textoInicial(lead),
             aberto_em: null,

@@ -516,6 +516,12 @@ export function contarAbas<T extends ComHistorico>(
 /// Abas da tela: cada lead aparece em uma, e só uma. A ordem alfabética ajuda
 /// a achar o lead pelo nome.
 
+/// "hook1".."hook5" do teste A/B; o resto vem depois.
+function pesoHook(versao: string | null | undefined) {
+  const m = /^hook(\d)/.exec(versao ?? "");
+  return m ? Number(m[1]) : 9;
+}
+
 /// A observação de alguns leads começa com "[Prioridade A]", "B" ou "C".
 function pesoPrioridade(observacao: string | null | undefined) {
   const m = /^\s*\[Prioridade ([ABC])\]/i.exec(observacao ?? "");
@@ -526,6 +532,7 @@ export function filtrarPremium<
   T extends ComHistorico & {
     nome: string;
     observacao?: string | null;
+    versao?: string | null;
   },
 >(
   lista: T[],
@@ -554,9 +561,13 @@ export function filtrarPremium<
   // 21/10: o vídeo deixou de ir na primeira mensagem, então "Não contatados"
   // mostra todos, com Prioridade A primeiro, depois B, C e os sem marca
   // (sort estável: dentro de cada grupo vale a ordem escolhida).
+  // 22/10: o teste A/B vem antes de tudo, hook1 no topo até hook5, para
+  // mandar os 20 de cima a cada dia.
   return opcoes.aba === "contatar"
     ? [...ordenada].sort(
-        (a, b) => pesoPrioridade(a.observacao) - pesoPrioridade(b.observacao),
+        (a, b) =>
+          pesoHook(a.versao) - pesoHook(b.versao) ||
+          pesoPrioridade(a.observacao) - pesoPrioridade(b.observacao),
       )
     : ordenada;
 }
