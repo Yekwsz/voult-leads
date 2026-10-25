@@ -7,7 +7,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node scripts/testar.mjs"
+    "test": "node scripts/testar.mjs",
+    "roteiro": "node scripts/gerar-roteiro.mjs"
   },
   "dependencies": {
     "@prisma/client": "^7.9.1",
