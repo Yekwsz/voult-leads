@@ -326,3 +326,31 @@ test("ligação: mudar status mantém a regra dos Leads", () => {
   assert.ok(volta.confirmar.includes("Não contatado"));
   assert.equal(mudancaDeStatus({ ...lead, status: "enviado" }, "novo", agora).confirmar, undefined);
 });
+
+// ── Registro local das ligações ──
+import { lerRegistro, marcarLigacao } from "../.teste-build/ligacao-local.js";
+
+test("ligação local: marcar soma no dia e guarda a data do lead", () => {
+  const t1 = new Date("2026-10-25T15:00:00Z");
+  let r = lerRegistro(null, t1);
+  assert.deepEqual(r, { dia: "2026-10-25", hoje: 0, ultima: {} });
+  r = marcarLigacao(r, "a", t1);
+  r = marcarLigacao(r, "b", new Date("2026-10-25T16:00:00Z"));
+  assert.equal(r.hoje, 2);
+  assert.equal(r.ultima.a, "2026-10-25T15:00:00.000Z");
+});
+
+test("ligação local: no dia seguinte o contador zera e as datas ficam", () => {
+  const r = marcarLigacao(lerRegistro(null, new Date("2026-10-25T15:00:00Z")), "a", new Date("2026-10-25T15:00:00Z"));
+  const amanha = new Date("2026-10-26T15:00:00Z");
+  const lido = lerRegistro(JSON.stringify(r), amanha);
+  assert.equal(lido.hoje, 0);
+  assert.ok(lido.ultima.a);
+  assert.equal(marcarLigacao(r, "b", amanha).hoje, 1);
+});
+
+test("ligação local: texto quebrado ou estranho volta vazio", () => {
+  const agora = new Date("2026-10-25T15:00:00Z");
+  for (const lixo of ["{", "[]", "123", '{"hoje":"x","ultima":{"a":5}}'])
+    assert.deepEqual(lerRegistro(lixo, agora), { dia: "2026-10-25", hoje: 0, ultima: {} });
+});
