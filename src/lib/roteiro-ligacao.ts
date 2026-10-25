@@ -16,7 +16,7 @@ export type SecaoRoteiro = {
 /// Fala = parágrafo inteiro entre aspas (“…” ou "…").
 export function ehFala(paragrafo: string) {
   const t = paragrafo.trim();
-  return /^[“"].*[”"]$/s.test(t);
+  return /^[“"][\s\S]*[”"]$/.test(t);
 }
 
 export function dividirRoteiro(md: string): SecaoRoteiro[] {
