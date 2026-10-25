@@ -99,32 +99,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     lead: Lead;
     canal: CanalId;
   } | null>(null);
-  /// Quantos sites ainda estão sendo abertos em segundo plano.
-  const [analisando, setAnalisando] = useState(0);
-  const [soSemSite, setSoSemSite] = useState(false);
-  /// A fila de retorno: quem foi abordado, não respondeu, e já faz dias.
-  const [soParaRetornar, setSoParaRetornar] = useState(false);
-  /// Só os leads com o site quebrado (ver `siteQuebrado` em gancho.ts).
-  const [soSiteQuebrado, setSoSiteQuebrado] = useState(false);
-  /// Só quem espera retorno no WhatsApp e tem e-mail nunca usado (ver
-  /// `retornoPeloEmail` em canais.ts).
-  const [soRetornoPorEmail, setSoRetornoPorEmail] = useState(false);
-  /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
-  /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
-  /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
-  const [filtroCanal, setFiltroCanal] = useState<CanalId | "todos">("todos");
-  const [filtroCidade, setFiltroCidade] = useState("todas");
-  const [filtroSegmento, setFiltroSegmento] = useState("todos");
-  const [filtroTexto, setFiltroTexto] = useState("");
-  /// Ligado por padrão, a pedido dele: quem já foi marcado como contatado
-  /// sai da lista de trabalho, para não correr risco de abordar a mesma
-  /// pessoa duas vezes. Quem foi abordado SEM marcar continua aparecendo,
-  /// que é o comportamento que ele descreveu. O botão desliga quando quiser
-  /// rever, e o histórico guarda tudo de qualquer jeito.
-  const [escondeTratados, setEscondeTratados] = useState(true);
-  /// Os leads que o ICP de hoje descartaria (rede, instituição) ficam
-  /// escondidos por padrão. Ver `foraDoPerfil` em tipos.ts.
-  const [mostrarForaDoPerfil, setMostrarForaDoPerfil] = useState(false);
   /// Quantos leads vieram do navegador na primeira carga depois da troca.
   const [trazidos, setTrazidos] = useState(0);
 
@@ -529,8 +503,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     const comSite = leadsParaAnalisar.filter((l) => l.negocio.site);
     if (comSite.length === 0) return;
 
-    setAnalisando(comSite.length);
-
     const TAMANHO_LOTE = 8;
     for (let i = 0; i < comSite.length; i += TAMANHO_LOTE) {
       const lote = comSite.slice(i, i + TAMANHO_LOTE);
@@ -619,8 +591,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         // Um lote que falha não interrompe os seguintes: o lead fica sem
         // diagnóstico, mas continua contatável pelo telefone que já veio.
         console.warn("Lote de diagnóstico falhou:", e);
-      } finally {
-        setAnalisando((n) => Math.max(0, n - lote.length));
       }
     }
   }
@@ -752,7 +722,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
               canaisProprios={{ whatsapp: Boolean(config.whatsappProprio), instagram: config.instagramUsername || null }}
               onGerar={() => setVista("gerar")}
               onImportar={() => setImportando(true)}
-              onRetornos={() => { setSoParaRetornar(true); setVista("leads"); }}
+              onRetornos={() => setVista("leads")}
               onCanais={() => setVista("canais")}
             />
           )}
