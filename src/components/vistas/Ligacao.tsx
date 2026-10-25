@@ -99,7 +99,7 @@ function dataHora(iso: string) {
 function Inline({ texto }: { texto: string }) {
   return texto.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
     p.startsWith("**") ? (
-      <strong key={i} className="font-medium text-ink">
+      <strong key={i} className="font-medium text-off">
         {p.slice(2, -2)}
       </strong>
     ) : (
@@ -115,7 +115,7 @@ function BlocoDoRoteiro({ b }: { b: BlocoRoteiro }) {
     );
   if (b.tipo === "fala")
     return (
-      <blockquote className="whitespace-pre-line rounded-r-card border-l-2 border-accent bg-white/[0.04] py-3 pl-4 pr-3 text-[15px] leading-relaxed text-ink">
+      <blockquote className="whitespace-pre-line rounded-r-card border-l-2 border-accent bg-white/[0.04] py-3 pl-4 pr-3 text-base leading-relaxed text-off">
         {b.texto}
       </blockquote>
     );
