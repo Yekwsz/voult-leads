@@ -420,7 +420,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
         <span className="text-ink-3">
           {n === 1 ? "1º retorno" : "2º e último retorno"} · {porque}
         </span>
-        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
           {texto}
         </p>
         {botaoAbrir(lead, etapa, texto, "Retomar lead")}
@@ -704,7 +704,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                       Melhor de terça a quinta, das 9h às 11h ou das 14h às
                       16h.
                     </span>
-                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
                       {inicial}
                     </p>
                     {botaoAbrir(l, "inicial", inicial, "Abrir conversa")}
@@ -729,7 +729,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                   {depois && (
                     <li className="flex flex-col gap-2">
                       <span className="text-ink-3">O fechamento</span>
-                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
                         {depois}
                       </p>
                       <button
@@ -805,7 +805,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                     return (
                       <div key={chave} className="flex flex-col gap-2">
                         <span className="text-accent-lit">{r.situacao}</span>
-                        <p className="whitespace-pre-line leading-relaxed text-ink-2">
+                        <p className="whitespace-pre-line text-[15px] leading-relaxed text-off">
                           {r.texto}
                         </p>
                         <button
