@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Crown, History, LayoutDashboard, Radio, Search, Settings, Users } from "lucide-react";
 import { clienteNavegador } from "@/lib/supabase/navegador";
-import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
 import { SobreposicaoCarregando } from "./Carregando";
 import { ModalContato } from "./ModalContato";
@@ -31,19 +30,9 @@ import {
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
 import {
-  AVISO_WHATSAPP_SEM_RESPOSTA,
-  DIAS_PARA_RETORNAR,
-  JANELA_LIMITE_WHATSAPP_DIAS,
-  diasDesdeContato,
   montarCanais,
-  ordenarPorPotencial,
   precisaRetorno,
-  retornoPeloEmail,
-  semRespostaNoWhatsapp,
 } from "@/lib/canais";
-import { siteQuebrado } from "@/lib/gancho";
-import { paraCSV } from "@/lib/importacao";
-import { segmentoEmPortugues } from "@/lib/segmentos";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
   Busca,
@@ -66,24 +55,6 @@ type Vista =
   | "historico"
   | "canais"
   | "config";
-
-function baixarCSV(leads: Lead[]) {
-  const blob = new Blob([paraCSV(leads)], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `voult-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-  // O link precisa estar no documento: o Firefox ignora `click()` em
-  // elemento solto, e o download simplesmente não acontece.
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revogar na mesma volta do laço de eventos cancela o download que
-  // acabou de começar em parte dos navegadores. Um passo depois, o
-  // download já segurou os dados e a memória pode ser liberada.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 type PainelProps = {
   usuarioId: string;
@@ -675,171 +646,12 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     }
   }
 
-  /// ══════════════════════════════════════════════════════════════
-  ///  O CANAL DA BUSCA NÃO É FILTRO ETERNO DA LISTA
-  /// ══════════════════════════════════════════════════════════════
-  ///
-  ///  Ele viu "56 de 306" e perguntou onde estavam os outros 250. Estavam
-  ///  na conta dele, escondidos: a lista filtrava por `busca.alvo`, que é
-  ///  o canal escolhido na ÚLTIMA busca. Quem buscou uma vez com WhatsApp
-  ///  perdia de vista, para sempre, todo lead que só tinha Instagram.
-  ///
-  ///  Confundir os dois é o erro: o canal decide o que a BUSCA vai atrás,
-  ///  não o que a lista guardada mostra. Depois de salvo, o lead é dele.
-  ///
-  ///  Os filtros agora são explícitos, ficam na tela e começam abertos.
-  const cidadesNaLista = useMemo(
-    () =>
-      [...new Set(leads.map((l) => l.negocio.cidade).filter(Boolean))].sort(
-        (a, b) => a.localeCompare(b, "pt-BR"),
-      ),
-    [leads],
-  );
-
-  const segmentosNaLista = useMemo(
-    () =>
-      [...new Set(leads.map((l) => l.negocio.categoria).filter(Boolean))].sort(
-        (a, b) =>
-          segmentoEmPortugues(a).localeCompare(segmentoEmPortugues(b), "pt-BR"),
-      ),
-    [leads],
-  );
-
-  const visiveis = useMemo(() => {
-    const procurado = filtroTexto.trim().toLowerCase();
-
-    const filtrados = leads.filter((lead) => {
-      if (!mostrarForaDoPerfil && lead.foraDoPerfil) return false;
-      if (filtroCanal !== "todos" && !lead.canais[filtroCanal]) return false;
-      if (filtroCidade !== "todas" && lead.negocio.cidade !== filtroCidade) {
-        return false;
-      }
-      if (
-        filtroSegmento !== "todos" &&
-        lead.negocio.categoria !== filtroSegmento
-      ) {
-        return false;
-      }
-      if (procurado && !lead.negocio.nome.toLowerCase().includes(procurado)) {
-        return false;
-      }
-      if (soSemSite && lead.negocio.site) return false;
-      if (soParaRetornar && !precisaRetorno(lead)) return false;
-      if (soRetornoPorEmail && !retornoPeloEmail(lead)) return false;
-      if (soSiteQuebrado && !siteQuebrado(lead.negocio, lead.diagnostico)) {
-        return false;
-      }
-      // ═══════════════════════════════════════════════════════
-      //  OS DOIS BOTÕES SE CANCELAVAM
-      // ═══════════════════════════════════════════════════════
-      //
-      //  "Esconder tratados" nasce LIGADO e esconde todo mundo que já foi
-      //  contatado. A fila de retorno é feita só de gente contatada.
-      //  Somados sem cuidado, clicar em "Para retornar" devolveria uma
-      //  lista vazia, e ele concluiria que a função não funciona.
-      //
-      //  Quando a fila de retorno está ligada, ela manda: é justamente
-      //  esse o pedido.
-      if (escondeTratados && !soParaRetornar && !soRetornoPorEmail) {
-        const algum = Object.values(lead.canais).some(
-          (c) => c.status !== "nao_contatado",
-        );
-        if (algum) return false;
-      }
-      return true;
-    });
-
-    // ═══════════════════════════════════════════════════════════
-    //  A FILA DE RETORNO TEM OUTRA ORDEM
-    // ═══════════════════════════════════════════════════════════
-    //
-    //  `pontuar` ordena por quem vale mais abordar, e desconta 10 de quem
-    //  já foi tratado. Numa lista feita SÓ de tratados, esse desconto é
-    //  igual para todos e a ordem vira quase aleatória.
-    //
-    //  O que importa aqui é outra coisa: quem está esperando há mais
-    //  tempo vai primeiro. É a ordem em que um vendedor de verdade
-    //  trabalharia a fila.
-    if (soParaRetornar || soRetornoPorEmail) {
-      // Em 24/09/2026 eram 187 retornos, e os 10 com o site quebrado (o
-      // retorno mais forte que existe) ficavam perdidos no meio. Eles vêm
-      // primeiro; dentro de cada grupo, quem espera há mais tempo.
-      return [...filtrados].sort(
-        (a, b) =>
-          Number(siteQuebrado(b.negocio, b.diagnostico)) -
-            Number(siteQuebrado(a.negocio, a.diagnostico)) ||
-          diasDesdeContato(b) - diasDesdeContato(a),
-      );
-    }
-
-    // Quem não tem site e dá para chamar no WhatsApp sobe. Ver `pontuar`
-    // para o critério: sem ordem, o melhor contato do dia fica na posição
-    // sessenta e nunca é visto.
-    return ordenarPorPotencial(filtrados);
-  }, [
-    leads,
-    filtroCanal,
-    filtroCidade,
-    filtroSegmento,
-    filtroTexto,
-    soSemSite,
-    soParaRetornar,
-    soRetornoPorEmail,
-    soSiteQuebrado,
-    escondeTratados,
-    mostrarForaDoPerfil,
-  ]);
-
-  /// ═══════════════════════════════════════════════════════════
-  ///  PARA HOJE
-  /// ═══════════════════════════════════════════════════════════
-  ///
-  ///  Pedido dele em 24/09/2026: o VOULT Leads 100% independente, sem
-  ///  arquivo preparado à mão dizendo por quem começar. Os dois montes que
-  ///  mais rendem ficam no topo da lista, contados e clicáveis: quem espera
-  ///  retorno, e quem tem o site quebrado e ainda não recebeu nada.
-  const retornosQuebrados = useMemo(
-    () =>
-      leads.filter(
-        (l) =>
-          !l.foraDoPerfil &&
-          precisaRetorno(l) &&
-          siteQuebrado(l.negocio, l.diagnostico),
-      ).length,
-    [leads],
-  );
-  const quebradosSemMensagem = useMemo(
-    () =>
-      leads.filter(
-        (l) =>
-          !l.foraDoPerfil &&
-          siteQuebrado(l.negocio, l.diagnostico) &&
-          Object.values(l.canais).every((c) => c.status === "nao_contatado"),
-      ).length,
-    [leads],
-  );
-
   /// Quantos estão esperando retorno hoje. Fica no botão, porque um botão
   /// que diz "Para retornar (18)" é um pedido de trabalho; um que só diz
   /// "Para retornar" é mais um filtro que ninguém clica. Rede e instituição
   /// não contam: retorno para quem nunca ia comprar é tempo jogado fora.
   const aguardandoRetorno = useMemo(
     () => leads.filter((l) => !l.foraDoPerfil && precisaRetorno(l)).length,
-    [leads],
-  );
-  /// Dos que esperam retorno, quantos podem receber por e-mail. Trocar de
-  /// canal alivia o limite do WhatsApp; ver `retornoPeloEmail`.
-  const retornosPorEmail = useMemo(
-    () => leads.filter((l) => !l.foraDoPerfil && retornoPeloEmail(l)).length,
-    [leads],
-  );
-  /// Quanto do limite mensal do WhatsApp já foi gasto com quem não
-  /// respondeu. Conta todo mundo: para o WhatsApp não existe "fora do
-  /// perfil". Ver `semRespostaNoWhatsapp`.
-  const whatsSemResposta = useMemo(() => semRespostaNoWhatsapp(leads), [leads]);
-  const whatsNoAviso = whatsSemResposta.mensagens >= AVISO_WHATSAPP_SEM_RESPOSTA;
-  const quantosForaDoPerfil = useMemo(
-    () => leads.filter((l) => l.foraDoPerfil).length,
     [leads],
   );
 
