@@ -19,8 +19,10 @@ import {
   funilPorGrupo,
   segmentoDoNicho,
   periodoDoEnvio,
+  mudancaDeStatus,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
+import { gravarLeadPremium } from "./gravar-premium";
 
 /// ══════════════════════════════════════════════════════════════
 ///  LEADS PREMIUM
@@ -52,7 +54,7 @@ import { clienteNavegador } from "@/lib/supabase/navegador";
 /// 09/10: o funil passou a separar quem não viu (enviado), quem viu e não
 /// respondeu (visto) e quem repassou para o responsável (encaminhou). Sem essa
 /// marcação não dá para saber onde a prospecção está vazando.
-type Status =
+export type Status =
   | "novo"
   | "enviado"
   | "visto"
@@ -65,7 +67,7 @@ type Status =
 /// O que foi aberto e ainda espera a confirmação de envio.
 type Etapa = "inicial" | "retomada1" | "retomada2";
 
-type LeadPremium = {
+export type LeadPremium = {
   id: string;
   slug: string;
   nome: string;
@@ -96,10 +98,10 @@ type LeadPremium = {
   mensagem_enviada: string | null;
 };
 
-const COLUNAS =
+export const COLUNAS =
   "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada";
 
-const STATUS: Record<Status, string> = {
+export const STATUS: Record<Status, string> = {
   novo: "Não contatado",
   enviado: "Enviado, não viu",
   visto: "Viu, não respondeu",
@@ -219,17 +221,11 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
     setLista((atual) =>
       (atual ?? []).map((l) => (l.id === lead.id ? { ...l, ...mudanca } : l)),
     );
-    const { error } = await clienteNavegador()
-      .from("leads_premium")
-      .update(mudanca)
-      .eq("id", lead.id);
-    if (error) {
-      const desfazer = Object.fromEntries(
-        Object.keys(mudanca).map((k) => [k, lead[k as keyof LeadPremium]]),
-      );
+    const r = await gravarLeadPremium(lead, mudanca);
+    if (!r.ok) {
       setLista((atual) =>
         (atual ?? []).map((l) =>
-          l.id === lead.id ? { ...l, ...desfazer } : l,
+          l.id === lead.id ? { ...l, ...r.desfazer } : l,
         ),
       );
       setErro(falha);
@@ -240,42 +236,14 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
 
   /// Mudança feita à mão no seletor de status.
   function mudarStatus(lead: LeadPremium, status: Status) {
-    if (status === lead.status) return;
-    if (status === "novo") {
-      // Voltar para "Não contatado" é a correção de quem foi marcado como
-      // enviado sem ter recebido nada: apaga o que o envio registrou.
-      if (
-        lead.enviado_em &&
-        !window.confirm(
-          `Voltar ${lead.nome} para "Não contatado"? Isso apaga a data de envio e os retornos registrados. Use só se a mensagem não foi enviada.`,
-        )
-      )
-        return;
-      void gravar(
-        lead,
-        {
-          status,
-          enviado_em: null,
-          retomado_em: null,
-          retomadas: 0,
-          versao: null,
-          mensagem_enviada: null,
-          aberto_em: null,
-          aberto_etapa: null,
-        },
-        "O status não foi salvo. Tente de novo.",
-      );
-      return;
-    }
+    const m = mudancaDeStatus(lead, status);
+    if (!m) return;
+    // Voltar para "Não contatado" é a correção de quem foi marcado como
+    // enviado sem ter recebido nada: apaga o que o envio registrou.
+    if (m.confirmar && !window.confirm(m.confirmar)) return;
     void gravar(
       lead,
-      {
-        status,
-        enviado_em: lead.enviado_em ?? new Date().toISOString(),
-        ...(lead.status === "novo"
-          ? { aberto_em: null, aberto_etapa: null }
-          : {}),
-      },
+      m.mudanca as Partial<LeadPremium>,
       "O status não foi salvo. Tente de novo.",
     );
   }
