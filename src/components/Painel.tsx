@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Crown, History, LayoutDashboard, Radio, Search, Settings, Users } from "lucide-react";
+import { Crown, History, LayoutDashboard, Phone, Radio, Search, Settings, Users } from "lucide-react";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { Fundo } from "./Fundo";
 import { SobreposicaoCarregando } from "./Carregando";
@@ -17,6 +17,7 @@ import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
 import { Historico } from "./vistas/Historico";
 import { LeadsPremium } from "./vistas/LeadsPremium";
+import { Ligacao } from "./vistas/Ligacao";
 import { Resumo } from "./vistas/Resumo";
 import {
   gravarLeadsImportados,
@@ -52,6 +53,7 @@ type Vista =
   | "gerar"
   | "leads"
   | "premium"
+  | "ligacao"
   | "historico"
   | "canais"
   | "config";
@@ -635,6 +637,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           { id: "gerar", rotulo: "Gerar lista", Icone: Search, grupo: "prospectar" },
           { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar", badge: leads.length || null },
           { id: "premium", rotulo: "Leads Premium", Icone: Crown, grupo: "prospectar" },
+          { id: "ligacao", rotulo: "Ligação", Icone: Phone, grupo: "prospectar" },
           { id: "historico", rotulo: "Histórico", Icone: History, grupo: "acompanhar", badge: aguardandoRetorno || null },
           { id: "canais", rotulo: "Canais", Icone: Radio, grupo: "acompanhar" },
           { id: "config", rotulo: "Configurações", Icone: Settings, grupo: "conta" },
@@ -741,6 +744,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
 
           {vista === "leads" && <LeadsPremium camada="padrao" />}
           {vista === "premium" && <LeadsPremium camada="premium" />}
+          {vista === "ligacao" && <Ligacao />}
           {vista === "historico" && <Historico registros={historico} />}
 
           {vista === "canais" && (
