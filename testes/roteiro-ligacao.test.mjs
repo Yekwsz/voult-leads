@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { dividirRoteiro, ehFala } from "../.teste-build/roteiro-ligacao.js";
 import { ROTEIRO_LIGACAO_MD } from "../.teste-build/roteiro-ligacao-texto.js";
 
-const md = readFileSync(new URL("../docs/roteiro-ligacao.md", import.meta.url), "utf8");
+// No Windows o Git converte o .md para CRLF (core.autocrlf); o texto embutido usa LF.
+const md = readFileSync(new URL("../docs/roteiro-ligacao.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("o texto embutido é o do docs/roteiro-ligacao.md (rode npm run roteiro se falhar)", () => {
   assert.equal(ROTEIRO_LIGACAO_MD, md);

@@ -69,6 +69,22 @@ const FOCO_BOTAO =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn px-4 text-sm font-medium transition";
 const BOTAO_LEVE = `${FOCO_BOTAO} border border-white/15 text-ink-2 hover:border-white/30`;
 
+type ResultadoLigacao = "atendeu" | "nao-atendeu" | "marcou" | "video" | "sem-interesse";
+const RESULTADOS: [ResultadoLigacao, string][] = [
+  ["atendeu", "Atendeu"],
+  ["nao-atendeu", "Não atendeu"],
+  ["marcou", "Marcou conversa"],
+  ["video", "Pediu o vídeo"],
+  ["sem-interesse", "Sem interesse"],
+];
+/// Só os resultados que mudam a situação do lead gravam status; atender ou
+/// não atender só contam a ligação do dia.
+const STATUS_DO_RESULTADO: Partial<Record<ResultadoLigacao, Status>> = {
+  marcou: "reuniao",
+  video: "respondeu",
+  "sem-interesse": "perdeu",
+};
+
 function dataHora(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", {
     day: "2-digit",
@@ -291,6 +307,14 @@ export function Ligacao() {
     } catch {}
   }
 
+  /// Resultado da ligação em 1 toque: conta a ligação do dia e, quando o
+  /// resultado muda a situação do lead, grava o status (mesma regra da aba Leads).
+  function resultado(lead: LeadPremium, tipo: ResultadoLigacao) {
+    marquei(lead);
+    const status = STATUS_DO_RESULTADO[tipo];
+    if (status) mudarStatus(lead, status);
+  }
+
   async function copiar(lead: LeadPremium, texto: string) {
     try {
       await navigator.clipboard.writeText(texto);
@@ -459,6 +483,22 @@ export function Ligacao() {
                   >
                     Marquei ligação
                   </button>
+                  <div
+                    role="group"
+                    aria-label={`Resultado da ligação para ${l.nome}`}
+                    className="flex w-full flex-wrap gap-2 pt-1"
+                  >
+                    {RESULTADOS.map(([tipo, rotulo]) => (
+                      <button
+                        key={tipo}
+                        type="button"
+                        onClick={() => resultado(l, tipo)}
+                        className={BOTAO_LEVE}
+                      >
+                        {rotulo}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <p className="text-sm text-ink-3">
