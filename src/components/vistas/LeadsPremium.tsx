@@ -156,7 +156,7 @@ function textoDaEtapa(l: LeadPremium, etapa: Etapa, agora: Date) {
     : mensagemDeRetomada(l, etapa === "retomada2" ? 2 : 1, agora);
 }
 
-export function LeadsPremium() {
+export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "premium" }) {
   const [lista, setLista] = useState<LeadPremium[] | null>(null);
   const [erro, setErro] = useState("");
   const [copiado, setCopiado] = useState("");
@@ -188,7 +188,7 @@ export function LeadsPremium() {
   useEffect(() => {
     clienteNavegador()
       .from("leads_premium")
-      .select(COLUNAS)
+      .select(COLUNAS).eq("camada", camada)
       .order("criado_em", { ascending: true })
       .then(({ data, error }) => {
         if (error)
@@ -205,7 +205,7 @@ export function LeadsPremium() {
           setLista((data ?? []) as LeadPremium[]);
         }
       });
-  }, []);
+  }, [camada]);
 
   /// Grava uma mudança de um lead. A tela muda na hora; se o banco recusar,
   /// volta só os campos daquele lead (voltar a lista inteira apagaria o que
@@ -475,7 +475,9 @@ export function LeadsPremium() {
   return (
     <section>
       <div className="mb-6 flex flex-wrap items-center gap-4 border-b border-white/10 pb-4">
-        <h1 className="text-3xl font-light tracking-tight">Leads Premium</h1>
+        <h1 className="text-3xl font-light tracking-tight">
+          {camada === "premium" ? "Leads Premium" : "Leads"}
+        </h1>
         {lista && (
           <span className="tabular text-sm text-ink-3">
             {lista.length} escolhidos a dedo · {enviados} enviados · {retomados}{" "}
