@@ -21,6 +21,7 @@ import {
   periodoDoEnvio,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
+import { camadaDe } from "@/lib/tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  LEADS PREMIUM
@@ -29,7 +30,9 @@ import { clienteNavegador } from "@/lib/supabase/navegador";
 ///  Pedido do Pietro em 29/09/2026: poucos negócios escolhidos a dedo em vez
 ///  de centenas de mensagens frias. Cada um vem com o motivo da escolha
 ///  (nota e avaliações reais do Google, e o que o link de "site" mostra
-///  hoje), a mensagem própria e um vídeo da demo do site com a cara do lugar.
+///  hoje), a mensagem própria e um vídeo de exemplo com a cara do lugar: a
+///  demo do site para a camada "padrao", e agenda, atendimento e retorno de
+///  clientes para a "premium", que já tem site (26/10/2026).
 ///  Quem escolhe e grava é o agente; quem manda é ele, pelo WhatsApp dele.
 ///
 ///  O vídeo não sobe para o servidor: fica no Downloads dele, com o nome do
@@ -94,10 +97,13 @@ type LeadPremium = {
   aberto_em: string | null;
   aberto_etapa: Etapa | null;
   mensagem_enviada: string | null;
+  /// "premium" já tem site e recebe oferta de serviços; "padrao" ainda
+  /// precisa de site. Define o texto da primeira mensagem e dos retornos.
+  camada: string | null;
 };
 
 const COLUNAS =
-  "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada";
+  "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada, camada";
 
 const STATUS: Record<Status, string> = {
   novo: "Não contatado",
@@ -311,7 +317,7 @@ export function LeadsPremium() {
               lead.status === "novo"
                 ? lead.versao?.startsWith("hook")
                   ? lead.versao
-                  : `v8-${varianteDoLead(lead)}`
+                  : `v9-${camadaDe(lead.camada)}-${varianteDoLead(lead)}`
                 : lead.versao,
             mensagem_enviada: textoInicial(lead),
             aberto_em: null,
@@ -532,9 +538,12 @@ export function LeadsPremium() {
         </details>
       )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
-        Negócios bem avaliados no Google, sem site próprio, cada um com o motivo
-        da escolha e a mensagem própria. A primeira mensagem só oferece o vídeo
-        de como ficaria o site: ele é feito para quem pedir e fica em{" "}
+        Negócios bem avaliados no Google, cada um com o motivo da escolha e a
+        mensagem própria. A primeira mensagem abre com uma pergunta sobre o
+        negócio e termina oferecendo 2 minutos ou um vídeo de exemplo: nos
+        leads premium, que já têm site, o exemplo é de agenda online,
+        atendimento no WhatsApp e retorno de clientes; nos demais, de como
+        ficaria o site. O vídeo é feito para quem pedir e fica em{" "}
         {PASTA_VIDEOS}. Abrir a conversa não conta como
         envio: depois de mandar, confirme no card, e o lead passa para
         Enviados. Quando chega o dia do retorno, ele aparece em Para retomar.
