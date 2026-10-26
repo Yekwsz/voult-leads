@@ -135,3 +135,25 @@ test("os fatos da IA premium proíbem site e não trazem a oportunidade de site"
   assert.doesNotMatch(padrao, /JÁ TEM site/);
   assert.match(padrao, /Tem site: clinicasorriso\.com\.br/);
 });
+
+test("conversa e gancho: o lead premium não recebe oferta de site", async () => {
+  const { roteiroDaConversa } = await import("../.teste-build/conversa.js");
+  const { ganchoDoLead } = await import("../.teste-build/gancho.js");
+  const dados = { nomeNegocio: "Clínica Sorriso", cidade: "Canoas", categoria: "dentist", preco: 2000, ticket: 400, vezesPorAno: 2, ideia: "lembrar quem faltou", agora: new Date("2026-10-26T12:00:00Z") };
+  const premium = roteiroDaConversa({ ...dados, camada: "premium" });
+  const padrao = roteiroDaConversa(dados);
+  assert.deepEqual(premium.map((p) => p.id), padrao.map((p) => p.id));
+  for (const passo of premium) {
+    assert.doesNotMatch(`${passo.titulo} ${passo.texto}`, /\bsites?\b|prévia|Oi, tudo bem/i, passo.id);
+    assert.doesNotMatch(passo.texto, /[—–]/, passo.id);
+  }
+  assert.ok(padrao.some((p) => /\bsite\b/.test(p.texto)), "o padrão continua falando do site");
+
+  const sem = roteiroDaConversa({ nomeNegocio: "Clínica Sorriso", camada: "premium" }).find((p) => p.id === "depois_da_previa");
+  assert.match(sem.texto, /^Conseguiu ver o vídeo de exemplo da Clínica Sorriso\?/);
+
+  const l = lead();
+  assert.equal(ganchoDoLead(l.negocio, null).texto, "Não tem site");
+  assert.equal(ganchoDoLead(l.negocio, null, "premium").texto, "Agenda, atendimento e retorno de clientes");
+  assert.equal(ganchoDoLead(l.negocio, null, "premium").forte, false);
+});

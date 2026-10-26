@@ -7,7 +7,7 @@ import {
   leituraBarrada,
   siteNaoAbre,
 } from "./motivo";
-import type { Diagnostico, Negocio } from "./tipos";
+import type { Camada, Diagnostico, Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  O GANCHO NO CARD
@@ -43,10 +43,17 @@ export function siteQuebrado(
   );
 }
 
+/// O que a mensagem do lead premium vende. Ele já tem site, então os rótulos
+/// de site (sem site, lento, fora do ar) não se aplicam: o gancho é o serviço
+/// do impacto, e não é "forte" porque nada foi medido sobre o negócio.
+export const GANCHO_PREMIUM = "Agenda, atendimento e retorno de clientes";
+
 export function ganchoDoLead(
   negocio: Negocio,
   diagnostico: Diagnostico | null,
+  camada: Camada = "padrao",
 ): Gancho {
+  if (camada === "premium") return { texto: GANCHO_PREMIUM, forte: false };
   if (!negocio.site) {
     return { texto: MOTIVO_LABEL.sem_site, forte: false };
   }
