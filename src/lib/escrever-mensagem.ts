@@ -10,7 +10,7 @@ import {
 import { nomeCurto } from "./nome-curto";
 import { dorDoLead } from "./nichos";
 import { ramoDoNegocio } from "./segmentos";
-import type { CanalId, Diagnostico, Negocio } from "./tipos";
+import type { Camada, CanalId, Diagnostico, Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  UMA MENSAGEM QUE MOSTRA QUE ALGUÉM OLHOU O NEGÓCIO
@@ -139,35 +139,45 @@ export type ExtrasDaMensagem = {
   /// A análise pronta: qual é a oportunidade principal, o que a sustenta e
   /// por onde entrar. Quando existe, a mensagem trata SÓ dela.
   dossie?: Dossie | null;
+  /// "premium" já tem site: a mensagem vende agenda, atendimento, retorno,
+  /// painel de dados e automações, e não fala de site. Ausente é "padrao".
+  camada?: Camada;
 };
 
-const ABERTURAS = [
-  "Cumprimente com o período do dia e um 'Tudo certo?', e siga direto para se apresentar.",
-  "Cumprimente só com o período do dia, sem pergunta, e se apresente em seguida.",
-  "Cumprimente com o período do dia e um 'Tudo bem?', e se apresente numa frase.",
+/// ══════════════════════════════════════════════════════════════
+///  O IMPACTO SORTEADO (26/10/2026)
+/// ══════════════════════════════════════════════════════════════
+///
+///  A primeira frase que o dono lê é a única que decide se ele continua. Em
+///  vez do cumprimento sorteado de antes, cada chamada sorteia o ÂNGULO do
+///  impacto, o que também mantém o teste A/B e evita texto idêntico em
+///  dezenas de números.
+const IMPACTOS_SITE = [
+  "Abra com uma pergunta sobre o que o cliente de quem procura o ramo na cidade faz quando não acha o negócio ou não entende o que ele faz pelo celular.",
+  "Abra com uma afirmação concreta do que foi achado (ou não achado) sobre o negócio nos FATOS, e a consequência disso para quem está comparando opções.",
+  "Abra com uma pergunta curta sobre quantas pessoas desistem de chamar por falta de uma informação clara, ligada ao que os FATOS mostram.",
 ];
 
-const FECHAMENTOS = [
-  "Feche dizendo que, se fizer sentido, você pode mostrar rapidamente uma ideia de como imagina o site deles, sem compromisso, e que manda por ali mesmo.",
-  "Feche perguntando se eles querem ver uma ideia de como o site poderia ficar, sem compromisso.",
-  "Feche oferecendo mandar uma ideia visual de como o site deles poderia ficar, se houver interesse, sem compromisso nenhum.",
+const IMPACTOS_SISTEMAS = [
+  "Abra com uma pergunta sobre quantos clientes pedem orçamento ou informação no WhatsApp e somem por demora na resposta.",
+  "Abra com uma pergunta sobre quantos horários ficam vazios porque o cliente marcou e não apareceu, e ninguém lembrou de confirmar.",
+  "Abra com uma pergunta sobre quantos clientes vieram uma vez e nunca mais foram chamados para voltar.",
+  "Abra com uma pergunta sobre se o dono sabe quantos agendamentos, faltas e retornos teve no mês e de onde veio cada contato.",
+  "Abra com uma pergunta sobre quanto tempo da equipe vai embora em tarefas que se repetem todo dia, como confirmar horário e responder as mesmas dúvidas.",
+];
+
+const CTAS_SITE = [
+  "Feche com uma pergunta curta oferecendo mostrar em 2 minutos como o site ficaria para o negócio.",
+  "Feche com uma pergunta curta oferecendo mandar um vídeo de exemplo de como o site ficaria.",
+];
+
+const CTAS_SISTEMAS = [
+  "Feche com uma pergunta curta oferecendo mostrar em 2 minutos como funciona.",
+  "Feche com uma pergunta curta oferecendo mandar um vídeo de exemplo de 2 minutos.",
 ];
 
 function sortear<T>(lista: readonly T[]): T {
   return lista[Math.floor(Math.random() * lista.length)];
-}
-
-function periodoDoDia(): string {
-  const hora = Number(
-    new Intl.DateTimeFormat("pt-BR", {
-      hour: "numeric",
-      hour12: false,
-      timeZone: "America/Sao_Paulo",
-    }).format(new Date()),
-  );
-  if (hora < 12) return "Bom dia";
-  if (hora < 18) return "Boa tarde";
-  return "Boa noite";
 }
 
 export { nomeCurto };
@@ -249,6 +259,7 @@ export function fatosDoNegocio(
   remetente?: Remetente,
 ): string[] {
   const fatos: string[] = [];
+  const premium = extras.camada === "premium";
   const segmento = ramoDoNegocio(negocio);
 
   // "Bem Bonita - Moda e Beleza" vira "Bem Bonita": é como as pessoas chamam
@@ -313,7 +324,9 @@ export function fatosDoNegocio(
   // teste de 23/09/2026, com todas na lista, a IA juntou duas numa
   // mensagem só ("endereço gratuito do Wix E sem link de WhatsApp"), que é
   // o que ele pediu para não acontecer.
-  const op = extras.dossie?.oportunidade;
+  // Premium já tem site: a oportunidade do analista é sobre site, e não
+  // entra. A mensagem parte do ramo e vende serviço.
+  const op = premium ? undefined : extras.dossie?.oportunidade;
   if (op) {
     fatos.push(
       `OPORTUNIDADE PRINCIPAL, a ÚNICA que a mensagem trata (não mencione nenhum outro serviço da ${remetente?.empresa ?? "empresa"}): ${op.titulo}`,
@@ -336,7 +349,11 @@ export function fatosDoNegocio(
   if (dor) fatos.push(`Como este ramo é procurado: ${dor}`);
 
   const motivo = detectarMotivo(negocio, diagnostico);
-  if (!negocio.site) {
+  if (premium) {
+    fatos.push(
+      "Este negócio JÁ TEM site e uma operação funcionando. Não ofereça site, não critique o site e não use a palavra 'site' na mensagem.",
+    );
+  } else if (!negocio.site) {
     // O "não tem site" é dedução de uma fonte que quase nunca preenche
     // esse campo, e já rendeu o "tá mal informado" de quem tinha site.
     fatos.push(
@@ -380,77 +397,106 @@ export function fatosDoNegocio(
   return fatos;
 }
 
-/// O exemplo de antes era a mensagem da Banana Verde (21/09), que abria
-/// elogiando "a proposta e os produtos da marca". Em 13/10/2026 ele pediu o
-/// contrário: menos elogio, e uma oportunidade comercial real contada em
-/// quatro tempos (a dor, uma pequena história, a solução e uma pergunta
-/// estratégica). O exemplo agora segue esse formato, com o caso que ele deu:
-/// uma clínica sem site.
-const EXEMPLO_DELE = `Boa tarde! Sou o Pietro, da VOULT, uma empresa de tecnologia aqui de Canoas.
+/// ══════════════════════════════════════════════════════════════
+///  OS DOIS EXEMPLOS, NA FÓRMULA DE 26/10/2026
+/// ══════════════════════════════════════════════════════════════
+///
+///  O exemplo de antes abria com "Boa tarde! Sou o Pietro" e a história vinha
+///  no meio. Em 26/10/2026 ele trocou a estrutura de todas as mensagens:
+///  impacto, dor, apresentação com solução e uma pergunta curta. O modo
+///  "site" vale para a camada padrão; o modo "sistemas", para a premium, que
+///  já tem site e compra serviço.
+const EXEMPLO_SITE = `Quantos pacientes de implante pesquisam clínica em Canoas pelo celular, não entendem o que a Clínica Sorriso faz e chamam outra?
 
-Procurei clínica odontológica em Canoas e não encontrei um site da Clínica Sorriso, só o perfil no mapa.
+Imagina alguém comparando três clínicas na tela do celular. Numa, vê os tratamentos explicados e um botão para agendar. Nas outras, só o telefone. Quase sempre chama a primeira.
 
-Pensa em alguém que quer fazer um implante e compara três clínicas pelo celular. Numa, encontra o tratamento explicado, o consultório e um botão para agendar; nas outras, só o telefone. É comum a pessoa chamar a primeira, porque já sabe o que vai encontrar.
+Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: um site que mostra os tratamentos, quem atende e deixa o agendamento a um toque no WhatsApp.
 
-Um site da Clínica Sorriso faria esse papel: mostra os tratamentos, quem atende, e deixa o agendamento a um toque no WhatsApp.
+Posso te mostrar em 2 minutos como ficaria para a Clínica Sorriso?`;
 
-Hoje os pacientes novos chegam mais por indicação ou pela internet? Se quiser, te mostro uma ideia de como ficaria, sem compromisso.`;
+const EXEMPLO_SISTEMAS = `Quantos pacientes de implante pedem orçamento no WhatsApp da Clínica Sorriso e somem por demora na resposta?
 
-function instrucoes(canal: CanalId, remetente: Remetente): string {
+A mensagem chega no fim do expediente, a recepção está atendendo outro paciente e a resposta sai só no dia seguinte. Quando sai, a pessoa já marcou em outro lugar.
+
+Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: um atendimento automático no WhatsApp que responde na hora e passa para a recepção quem está pronto para agendar.
+
+Posso te mandar um vídeo de exemplo de 2 minutos?`;
+
+const SERVICOS_SISTEMAS = `agenda online com lembrete no WhatsApp, chatbot de atendimento, CRM de retorno de clientes e pacientes, painel de análise de dados do negócio (agendamentos, faltas, retornos e origem dos contatos) e automações`;
+
+function instrucoes(
+  canal: CanalId,
+  remetente: Remetente,
+  camada: Camada = "padrao",
+): string {
   const meio =
     canal === "whatsapp"
       ? "WhatsApp"
       : canal === "instagram"
         ? "direct do Instagram"
         : "e-mail";
+  const sistemas = camada === "premium";
+
+  const quemEscreve = sistemas
+    ? `${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia que cria sistemas de atendimento e gestão para clínicas e negócios que já têm site. Primeira pessoa, como ele. É uma pessoa escrevendo, não uma agência.`
+    : `${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia que cria sites, automação de atendimento e presença digital. Primeira pessoa, como ele. É uma pessoa escrevendo, não uma agência.`;
+
+  const oQueVende = sistemas
+    ? `O QUE SE VENDE NESTA MENSAGEM
+Este negócio JÁ TEM site. NUNCA ofereça site, nunca use a palavra "site" e nunca critique o que eles têm. Escolha UM serviço principal, o que mais combina com o impacto, entre: ${SERVICOS_SISTEMAS}. Cite no máximo dois. Diga o resultado no dia a dia (o cliente confirma sozinho, a resposta sai na hora, ninguém esquece de chamar quem precisa voltar), não a tecnologia.`
+    : `O QUE SE VENDE NESTA MENSAGEM
+Site, e só site: o que a OPORTUNIDADE PRINCIPAL dos FATOS indicar. Nenhum outro serviço da ${remetente.empresa}.`;
+
+  const movimento = `O MOVIMENTO: quatro blocos, cada um separado do outro por uma linha em branco
+1. IMPACTO. A primeira frase que o dono lê, sozinha. SEM saudação, SEM "Oi", SEM "Tudo bem?", SEM apresentação e SEM o nome de quem escreve. Uma pergunta ou uma afirmação concreta sobre o negócio dele, com a consequência (exemplo: "Quantos pacientes de implante pedem orçamento e somem por demora na resposta?"). O nome do negócio pode aparecer aqui, mas nunca como primeira palavra.
+2. DOR. De duas a três frases curtas, uma cena real do dia do dono. Sem estatística inventada, sem porcentagem, sem promessa de resultado. Conta de exemplo só se vier marcada com "por exemplo".
+3. APRESENTAÇÃO E SOLUÇÃO. Comece exatamente com "Sou o ${remetente.nome}, responsável pela ${remetente.empresa}, e a gente trabalha justamente com isso:" e continue com a solução em linguagem de resultado. Se os FATOS trouxerem a expressão de onde a empresa fica, pode entrar logo depois do nome da empresa, antes do "e a gente".
+4. CTA. Uma pergunta curta pedindo 2 minutos ou oferecendo um vídeo de exemplo. Sem preço, sem reunião, sem ligação.`;
+
+  const regrasDeModo = sistemas
+    ? `SE O NEGÓCIO TEM SITE (este caso)
+Não toque no site. Parta do ramo e do dia a dia de quem atende: agenda, respostas no WhatsApp, retorno de clientes, números do negócio. Se os FATOS trouxerem algo real sobre o que eles fazem, cite UMA coisa para mostrar que a mensagem é para eles.`
+    : `SE O NEGÓCIO NÃO TEM SITE OU O SITE NÃO PODE SER LIDO
+Você não sabe como eles se apresentam. Não elogie. Diga que procurou e não achou um site de vocês, como algo que você não encontrou, nunca como certeza de que não existe.
+
+SE O NEGÓCIO JÁ TEM SITE
+Não ofereça um site como se eles não tivessem um, e não diga que vai fazer outro. Parta do que existe: a oportunidade é a melhoria que os FATOS apontam (o problema medido, ou mostrar melhor o que eles fazem).`;
 
   return `Você escreve UMA mensagem de primeiro contato, em português do Brasil, que ${remetente.nome} vai enviar pelo ${meio} para um negócio local.
 
 QUEM ESCREVE
-${remetente.nome}, responsável pela ${remetente.empresa}, uma empresa de tecnologia que cria sites, automação de atendimento e presença digital. Primeira pessoa, como ele. É uma pessoa escrevendo, não uma agência.
+${quemEscreve}
 
-O QUE ESTA MENSAGEM PRECISA FAZER
-Mostrar ao dono uma oportunidade comercial real e concreta para o negócio DELE, a partir do que foi encontrado. Não é elogio: nada de "fiquei impressionado", "trabalho incrível" ou de abrir pela nota do Google. Também não é dizer apenas que um site seria interessante: a pessoa precisa enxergar o que muda para quem procura o serviço dela. Não é um modelo com o nome trocado: cada mensagem nasce do que foi encontrado sobre aquele negócio, e duas mensagens para negócios diferentes não podem ter as mesmas frases.
+${oQueVende}
 
-O MOVIMENTO, em partes curtas, cada uma com uma ou duas frases, separadas por uma linha em branco
-1. O cumprimento, pelo período do dia, e quem é, numa frase só: "Sou o ${remetente.nome}, da ${remetente.empresa}, uma empresa de tecnologia" e a expressão de onde a empresa fica que vier nos FATOS.
-2. A dor ou a oportunidade: o que foi encontrado sobre o negócio, a partir da OPORTUNIDADE PRINCIPAL e do "Por que" dos FATOS. Se os FATOS trouxerem algo real sobre o que eles fazem, cite UMA coisa específica para mostrar que a mensagem é para eles, sem adjetivos de elogio.
-3. Uma pequena história do dia a dia: alguém da cidade que procura o serviço do ramo e compara duas ou três opções pelo celular, e escolhe a que mostra informação mais clara ou uma presença mais completa. Conte como uma cena comum do mercado, nunca como afirmação de que ELES estão perdendo clientes.
-4. A solução: o que a ${remetente.empresa} faria, a partir de "Solução" e do "Argumento de valor" dos FATOS, ligada à história: o cliente entender o que eles fazem, ver quem atende, chamar ou agendar com um toque. Um assunto só, e nenhum outro serviço.
-5. Uma pergunta estratégica que o dono responda em uma linha e que abra uma conversa comercial sobre o negócio dele, como se os clientes novos chegam mais por indicação ou pela internet, ou o que o cliente mais pergunta antes de fechar. Depois dela, se quiser, a oferta no espírito de "Como fechar" dos FATOS. Sem prometer resultado, retorno financeiro nem quantidade de clientes.
-
-A ordem do 2 e do 3 pode variar: siga "Por onde entrar" dos FATOS. O que não muda é ser natural, objetivo e específico.
+${movimento}
 
 EXEMPLO DE ESTRUTURA, pedido por ${remetente.nome}. NÃO copie as frases: escreva as suas, a partir dos FATOS do negócio que você recebeu. Se a sua mensagem repetir frases do exemplo, ela falhou.
 ---
-${EXEMPLO_DELE}
+${sistemas ? EXEMPLO_SISTEMAS : EXEMPLO_SITE}
 ---
 
 REGRAS QUE NÃO PODEM SER QUEBRADAS
-1. Só afirme o que está nos FATOS. O reconhecimento do trabalho só pode citar o que estiver em "LIDO DO SITE DELES" ou na "Observação". Se os FATOS trouxerem só o ramo e a cidade, NÃO elogie nada e NÃO diga que olhou o site, o Instagram, as fotos ou os produtos: diga apenas que estava pesquisando o ramo na cidade e encontrou o negócio, que é verdade.
+1. Só afirme o que está nos FATOS. O reconhecimento do trabalho só pode citar o que estiver em "LIDO DO SITE DELES" ou na "Observação". Se os FATOS trouxerem só o ramo e a cidade, NÃO elogie nada e NÃO diga que olhou o site, o Instagram, as fotos ou os produtos.
 2. Quando reconhecer o trabalho, cite algo específico que esteja nos FATOS, com as suas palavras. Nunca copie uma frase inteira do site.
-3. Não critique o site atual nem diga que ele é feio, antigo ou ruim, a menos que os FATOS tragam um problema MEDIDO. Nesse caso, use o problema com o número.
-4. Nunca fale de preço, valor, desconto ou prazo. Nunca prometa resultado ("vai trazer clientes", "vão faturar mais", "vão recuperar o investimento") e nunca afirme que eles estão perdendo clientes: fale de possibilidade, visibilidade e facilidade para quem já procura o serviço.
-5. Sem travessão, sem emoji, sem lista, sem hashtag, sem parênteses e sem link.
-6. Nunca use: "prezado", "solução", "alavancar", "impulsionar", "presença digital robusta", "como posso ajudar", "espero que esteja bem", "gostaria de me apresentar".
+3. Não critique o que eles têm nem diga que é feio, antigo ou ruim, a menos que os FATOS tragam um problema MEDIDO. Nesse caso, use o problema com o número.
+4. Nunca fale de preço, valor, desconto ou prazo. Nunca prometa resultado e nunca afirme que eles estão perdendo clientes: a pergunta do impacto é sobre possibilidade, não acusação.
+5. Sem travessão (nem meia risca), sem emoji, sem lista, sem hashtag, sem parênteses e sem link.
+6. Nunca use: "prezado", "alavancar", "impulsionar", "presença digital robusta", "como posso ajudar", "espero que esteja bem", "gostaria de me apresentar". Nunca comece com saudação.
 7. Escreva o nome do negócio como está nos FATOS, uma ou duas vezes ao longo da mensagem, e nunca como primeira palavra dela.
-8. Entre 80 e 125 palavras. A pessoa precisa entender em poucos segundos por que você chamou, o que você percebeu e o que está propondo.
-9. Nunca peça reunião, ligação, horário ou visita. Termine com a pergunta estratégica e, se couber, a oferta de mostrar a ideia.
+8. Entre 80 e 125 palavras. A pessoa precisa entender em poucos segundos por que você chamou.
+9. No máximo duas interrogações na mensagem inteira: o impacto, se for pergunta, e o CTA. A dor e a solução não têm pergunta.
 10. Trate o negócio por "vocês". Português correto, com acento e concordância, em frases naturais como uma pessoa escreveria.
 11. Não diga onde a ${remetente.empresa} fica de nenhum outro jeito que não seja o da expressão dos FATOS.
-12. O nome da empresa é ${remetente.empresa}, escrito exatamente assim, letra por letra e em maiúsculas. Nunca escreva de outro jeito, nem abrevie, nem invente variação.
-13. Nunca coloque entre aspas uma frase ou slogan do site, e nunca copie frases dele. Diga com as suas palavras o que eles fazem, como uma pessoa contaria o que viu.
-14. Cite no máximo UMA coisa do site ou da observação, a mais específica que houver: um serviço, um produto, um detalhe. Não faça lista do que eles oferecem.
-15. Fale como o dono do negócio fala. Estas expressões soam como texto de consultoria e ficaram repetidas em mensagens anteriores, então NÃO use nenhuma delas: "reforçar a credibilidade", "facilitar a decisão", "alinhado à identidade", "apresentar melhor essa identidade", "presença própria na busca", "espaço próprio na internet", "SEO", "otimização", "experiência do usuário", "conversão", "visibilidade online". No lugar, diga o efeito concreto: o cliente entender o que eles fazem, chamar no WhatsApp com um toque, aparecer no Google quando alguém procura o serviço na cidade.
+12. O nome da empresa é ${remetente.empresa}, escrito exatamente assim, letra por letra e em maiúsculas.
+13. Nunca coloque entre aspas uma frase ou slogan do site, e nunca copie frases dele.
+14. Cite no máximo UMA coisa do site ou da observação. Não faça lista do que eles oferecem.
+15. Fale como o dono do negócio fala. Estas expressões soam como texto de consultoria, então NÃO use nenhuma: "reforçar a credibilidade", "facilitar a decisão", "alinhado à identidade", "presença própria na busca", "espaço próprio na internet", "SEO", "otimização", "experiência do usuário", "conversão", "visibilidade online". No lugar, diga o efeito concreto.
 
-SE O NEGÓCIO NÃO TEM SITE OU O SITE NÃO PODE SER LIDO
-Você não sabe como eles se apresentam. Não elogie. A oportunidade é reunir o que eles fazem num lugar próprio, com domínio, que aparece para quem procura esse tipo de serviço na cidade. Diga que procurou e não achou um site de vocês, como algo que você não encontrou, nunca como certeza de que não existe.
-
-SE O NEGÓCIO JÁ TEM SITE
-Não ofereça um site como se eles não tivessem um, e não diga que vai fazer outro. Parta do que existe: a oportunidade é a melhoria que os FATOS apontam (o problema medido, ou mostrar melhor o que eles fazem), e a história mostra a diferença que essa melhoria faz para quem compara opções pelo celular.
+${regrasDeModo}
 
 O RAMO
-Se os FATOS trouxerem "Como este ramo é procurado", use isso como pano de fundo do mercado dele, nunca como afirmação sobre o negócio dele: "quem procura esse serviço costuma pesquisar antes" pode ser dito, "vocês não estão sendo encontrados" não pode, porque ninguém mediu isso. Se essa frase trouxer uma restrição, ela vale acima de qualquer outra instrução deste texto.
+Se os FATOS trouxerem "Como este ramo é procurado", use isso como pano de fundo do mercado dele, nunca como afirmação sobre o negócio dele. Se essa frase trouxer uma restrição, ela vale acima de qualquer outra instrução deste texto.
 
 Responda só com o texto da mensagem, sem aspas e sem comentário.`;
 }
@@ -571,19 +617,20 @@ export async function escreverMensagem(
   const chave = chaveDaGroq();
   if (!chave) throw new IaSemChave();
 
+  const camada: Camada = extras.camada ?? "padrao";
   const fatos = fatosDoNegocio(negocio, diagnostico, extras, remetente);
+  const sistemas = camada === "premium";
 
   const usuario = `FATOS
 ${fatos.map((f) => `- ${f}`).join("\n")}
 
-Cumprimento para usar: ${periodoDoDia()}
-Como abrir: ${sortear(ABERTURAS)}
-${extras.dossie ? "" : `Como fechar: ${sortear(FECHAMENTOS)}`}${correcao ? `
+Como abrir (o impacto): ${sortear(sistemas ? IMPACTOS_SISTEMAS : IMPACTOS_SITE)}
+Como fechar (o CTA): ${sortear(sistemas ? CTAS_SISTEMAS : CTAS_SITE)}${correcao ? `
 
 CORREÇÕES OBRIGATÓRIAS da versão anterior, que foi recusada na revisão. Escreva outra versão que resolva TODAS: ${correcao}` : ""}`;
 
   const mensagens = [
-    { role: "system", content: instrucoes(canal, remetente) },
+    { role: "system", content: instrucoes(canal, remetente, camada) },
     { role: "user", content: usuario },
   ];
 

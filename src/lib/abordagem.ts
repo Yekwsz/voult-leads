@@ -11,7 +11,8 @@ import {
   escreverMensagem,
   type Remetente,
 } from "./escrever-mensagem";
-import type { CanalId, Diagnostico, Negocio } from "./tipos";
+import { falhasDaFormula } from "./formula-mensagem";
+import type { Camada, CanalId, Diagnostico, Negocio } from "./tipos";
 
 /// ══════════════════════════════════════════════════════════════
 ///  DA PESQUISA À MENSAGEM REVISADA
@@ -145,10 +146,16 @@ function palavras(t: string): number {
 }
 
 /// As regras que não dependem de modelo.
+///
+/// Desde 26/10/2026 a fórmula (impacto, dor, apresentação com solução e CTA,
+/// sem saudação nem travessão) é conferida aqui, em código. Na camada premium
+/// o lead já tem site, então oferecer site reprova e falar de agenda,
+/// atendimento, retorno, painel ou automação deixa de ser "outro serviço".
 export function checagemLocal(
   dossie: Dossie,
   texto: string,
   remetente?: Remetente,
+  camada: Camada = "padrao",
 ): { falhas: string[]; avisos: string[] } {
   const falhas: string[] = [];
   const avisos: string[] = [];
@@ -195,13 +202,17 @@ export function checagemLocal(
       "promete resultado ou afirma que estão perdendo clientes, sem evidência",
     );
   }
-  if (/[—–]/.test(texto)) falhas.push("tem travessão");
+  for (const f of falhasDaFormula(texto, camada)) falhas.push(f);
   if (/\([^)]*\)/.test(texto)) falhas.push("tem parênteses");
   if (/https?:\/\/|www\./i.test(texto)) falhas.push("tem link");
 
   // Uma mensagem, uma oportunidade: falar de outro serviço só é aceito
   // quando é justamente o serviço da oportunidade escolhida.
-  if (dossie.oportunidade.id !== "atendimento" && OUTROS_SERVICOS.test(texto)) {
+  if (
+    camada !== "premium" &&
+    dossie.oportunidade.id !== "atendimento" &&
+    OUTROS_SERVICOS.test(texto)
+  ) {
     falhas.push("menciona outro serviço além da oportunidade principal");
   }
 
@@ -253,6 +264,7 @@ const CRITERIOS: { chave: string; bom: boolean; falha: string }[] = [
 async function revisarComIa(
   dossie: Dossie,
   texto: string,
+  camada: Camada = "padrao",
 ): Promise<{
   verificacoes: Record<string, boolean>;
   falhas: string[];
@@ -261,6 +273,12 @@ async function revisarComIa(
   const chave = chaveDaGroq();
   if (!chave) return null;
   const modelo = process.env.GROQ_MODELO_REVISOR || "openai/gpt-oss-20b";
+  const premium = camada === "premium";
+  // Premium abre com uma pergunta sobre o ramo, não com um achado do site:
+  // exigir "observação nas evidências" reprovaria quase toda mensagem boa.
+  const criterios = premium
+    ? CRITERIOS.filter((c) => c.chave !== "observacaoReal")
+    : CRITERIOS;
 
   const evidencias = dossie.evidencias
     .map((e, i) => `${i + 1}. [${e.fonte}] ${e.fato}`)
@@ -302,7 +320,11 @@ pareceIA: o texto tem cara de IA, de agência ou de modelo pronto.
 focada: a mensagem trata de UMA única oportunidade, sem listar vários serviços.
 problemas: lista curta, em português, do que está errado. Vazia se nada.
 
-Seja literal e exigente. Na dúvida sobre uma afirmação, considere que NÃO está comprovada.`,
+Seja literal e exigente. Na dúvida sobre uma afirmação, considere que NÃO está comprovada.${
+                premium
+                  ? "\n\nEsta mensagem é para um negócio que JÁ TEM site e vende serviços (agenda, atendimento, retorno, painel, automação). A pergunta de abertura sobre o dia a dia do ramo não é afirmação sobre o negócio. Em solucaoLigada, confira se a solução se liga à pergunta de abertura."
+                  : ""
+              }`,
             },
             {
               role: "user",
@@ -323,7 +345,7 @@ Seja literal e exigente. Na dúvida sobre uma afirmação, considere que NÃO es
 
     const verificacoes: Record<string, boolean> = {};
     const falhas: string[] = [];
-    for (const c of CRITERIOS) {
+    for (const c of criterios) {
       const valor = j[c.chave];
       if (typeof valor !== "boolean") continue;
       verificacoes[c.chave] = c.bom ? valor : !valor;
@@ -355,6 +377,7 @@ export async function gerarAbordagem(
   canal: CanalId,
   remetente: Remetente,
   observacao?: string | null,
+  camada: Camada = "padrao",
 ): Promise<Abordagem> {
   const inicio = Date.now();
 
@@ -407,7 +430,7 @@ export async function gerarAbordagem(
       diag,
       canal,
       remetente,
-      { perfil, observacao, dossie },
+      { perfil, observacao, dossie, camada },
       correcao,
       inicio + 45_000,
     );
@@ -415,8 +438,8 @@ export async function gerarAbordagem(
     if (!nova) break;
     texto = nova;
 
-    const local = checagemLocal(dossie, texto, remetente);
-    const ia = await revisarComIa(dossie, texto);
+    const local = checagemLocal(dossie, texto, remetente, camada);
+    const ia = await revisarComIa(dossie, texto, camada);
     const falhas = [...local.falhas, ...(ia?.falhas ?? [])];
 
     revisao = {

@@ -124,3 +124,14 @@ test("o validador pega os vícios da fórmula antiga", () => {
   assert.match(falhas, /quatro blocos|apresentação/);
   assert.match(falhas, /site/);
 });
+
+test("os fatos da IA premium proíbem site e não trazem a oportunidade de site", async () => {
+  const { fatosDoNegocio } = await import("../.teste-build/escrever-mensagem.js");
+  const l = lead({ site: "clinicasorriso.com.br" });
+  const premium = fatosDoNegocio(l.negocio, null, { camada: "premium" }).join("\n");
+  assert.match(premium, /JÁ TEM site/);
+  assert.doesNotMatch(premium, /OPORTUNIDADE PRINCIPAL/);
+  const padrao = fatosDoNegocio(l.negocio, null, {}).join("\n");
+  assert.doesNotMatch(padrao, /JÁ TEM site/);
+  assert.match(padrao, /Tem site: clinicasorriso\.com\.br/);
+});

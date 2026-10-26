@@ -116,9 +116,28 @@ test("revisão local reprova o nome da empresa ausente ou errado", () => {
 
 test("mensagem limpa e específica passa sem falhas", () => {
   const texto =
-    "Boa tarde! Tudo certo?\n\nSou o Pietro, responsável pela VOULT, uma empresa de tecnologia aqui da região.\n\nEstava pesquisando dentistas em Porto Alegre e encontrei a Clínica Teste. Vi que vocês fazem implantes e clareamento.\n\nSe fizer sentido, posso te mostrar uma ideia de como eu imagino o site de vocês, sem compromisso.";
+    "Quantos pacientes pesquisam dentista em Porto Alegre pelo celular e chamam quem mostra o que faz antes da Clínica Teste?\n\nA pessoa compara duas ou três opções em poucos minutos. Vocês fazem implantes e clareamento, mas isso não aparece para quem está decidindo.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: um site que mostra os tratamentos e leva para o WhatsApp com um toque.\n\nPosso te mostrar em 2 minutos como ficaria?";
   const r = checagemLocal(dossie, texto, REMETENTE);
   assert.deepEqual(r.falhas, []);
+});
+
+test("revisão local reprova saudação no começo e fora da fórmula", () => {
+  const texto =
+    "Boa tarde! Tudo certo?\n\nSou o Pietro, responsável pela VOULT, uma empresa de tecnologia aqui da região.\n\nEstava pesquisando dentistas em Porto Alegre e encontrei a Clínica Teste.\n\nSe fizer sentido, posso te mostrar uma ideia de como eu imagino o site de vocês, sem compromisso.";
+  const falhas = checagemLocal(dossie, texto, REMETENTE).falhas.join("|");
+  assert.match(falhas, /saudação/);
+  assert.match(falhas, /trabalha justamente com isso/);
+});
+
+test("premium: oferecer site reprova, e atendimento e CRM deixam de ser 'outro serviço'", () => {
+  const premium =
+    "Quantos pacientes pedem orçamento no WhatsApp da Clínica Teste e somem por demora na resposta?\n\nA mensagem chega no fim do expediente e a resposta sai só no outro dia. Nessa hora a pessoa já falou com outro.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: um chatbot de atendimento no WhatsApp e um CRM de retorno, com agenda online.\n\nPosso te mandar um vídeo de exemplo de 2 minutos?";
+  assert.deepEqual(checagemLocal(dossie, premium, REMETENTE, "premium").falhas, []);
+  // a mesma mensagem na camada padrão continua sendo "outro serviço"
+  assert.ok(checagemLocal(dossie, premium, REMETENTE, "padrao").falhas.some((f) => f.includes("outro serviço")));
+
+  const comSite = premium.replace("com agenda online", "e um site novo");
+  assert.ok(checagemLocal(dossie, comSite, REMETENTE, "premium").falhas.some((f) => f.includes("site")));
 });
 
 test("linha do portfólio: WhatsApp e e-mail da VOULT, nunca Instagram nem outra empresa", () => {
