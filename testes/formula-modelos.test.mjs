@@ -1,0 +1,126 @@
+// A fórmula de 26/10/2026 nos modelos de abertura: impacto, dor, apresentação
+// com solução e CTA. A camada padrão vende site; a premium, serviços.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MODELOS_PADRAO, MODELOS_PREMIUM, modelosDaCamada } from "../.teste-build/modelos-padrao.js";
+import { escolherModeloDaCamada, renderizarMensagem, renderizarAssunto } from "../.teste-build/mensagem.js";
+import { falhasDaFormula, paragrafos } from "../.teste-build/formula-mensagem.js";
+
+const lead = (extra = {}) => ({
+  id: "1",
+  negocio: {
+    placeId: "abc123",
+    nome: "Clínica Sorriso",
+    endereco: "Rua A, 10, Canoas",
+    cidade: "Canoas",
+    uf: "RS",
+    telefone: null,
+    site: null,
+    instagram: null,
+    email: null,
+    nota: null,
+    totalAvaliacoes: null,
+    categoria: "dentist",
+    ...extra,
+  },
+  diagnostico: null,
+  canais: {},
+  anotacao: "",
+});
+const CONTEXTO = { remetente: "Pietro", empresa: "VOULT" };
+
+function todas(modelos) {
+  return modelos.map((m) => ({
+    id: m.id,
+    texto: renderizarMensagem(lead(), m, CONTEXTO),
+    assunto: renderizarAssunto(lead(), m, CONTEXTO),
+  }));
+}
+
+test("nenhuma mensagem de abertura começa com 'Oi' ou outra saudação", () => {
+  for (const { id, texto } of [...todas(MODELOS_PADRAO), ...todas(MODELOS_PREMIUM)]) {
+    assert.doesNotMatch(texto, /^\s*(oi|ol[aá]|bom dia|boa tarde|boa noite|tudo bem)/i, id);
+    assert.doesNotMatch(texto, /tudo bem\?/i, id);
+  }
+});
+
+test("nenhuma mensagem tem travessão, emoji ou chave sem preencher", () => {
+  for (const { id, texto, assunto } of [...todas(MODELOS_PADRAO), ...todas(MODELOS_PREMIUM)]) {
+    for (const t of [texto, assunto]) {
+      assert.doesNotMatch(t, /[—–]/, id);
+      assert.doesNotMatch(t, /\p{Extended_Pictographic}/u, id);
+      assert.doesNotMatch(t, /\{\w+\}|undefined|null|NaN/, id);
+    }
+  }
+});
+
+test("as mensagens premium não oferecem site", () => {
+  for (const { id, texto, assunto } of todas(MODELOS_PREMIUM)) {
+    assert.doesNotMatch(texto, /\bsites?\b|website|landing/i, id);
+    assert.doesNotMatch(assunto, /\bsites?\b/i, id);
+  }
+});
+
+test("as mensagens da camada padrão continuam oferecendo site", () => {
+  for (const { id, texto } of todas(MODELOS_PADRAO)) {
+    assert.match(texto, /\bsite\b/i, id);
+  }
+});
+
+test("todo modelo tem os quatro blocos na ordem da fórmula", () => {
+  for (const camada of ["padrao", "premium"]) {
+    for (const m of modelosDaCamada(camada)) {
+      const texto = renderizarMensagem(lead(), m, CONTEXTO);
+      const blocos = paragrafos(texto);
+      assert.equal(blocos.length, 4, m.id);
+      // 1 impacto: nada de apresentação
+      assert.doesNotMatch(blocos[0], /\bSou o\b/, m.id);
+      // 2 dor: sem interrogação e sem número inventado
+      assert.doesNotMatch(blocos[1], /\?|\d+\s?%/, m.id);
+      // 3 apresentação + solução
+      assert.match(blocos[2], /^Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: /, m.id);
+      // 4 CTA: uma pergunta curta, sem preço
+      assert.match(blocos[3], /\?/, m.id);
+      assert.ok(blocos[3].length < 130, m.id);
+      assert.doesNotMatch(blocos[3], /R\$|pre[cç]o|valor|desconto/i, m.id);
+      assert.deepEqual(falhasDaFormula(texto, camada), [], m.id);
+      assert.ok((texto.match(/\?/g) ?? []).length <= 2, m.id);
+    }
+  }
+});
+
+test("há cinco impactos diferentes no WhatsApp de cada camada", () => {
+  for (const camada of ["padrao", "premium"]) {
+    const zap = modelosDaCamada(camada).filter((m) => m.canal === "whatsapp");
+    assert.equal(zap.length, 5, camada);
+    const aberturas = zap.map((m) => paragrafos(renderizarMensagem(lead(), m, CONTEXTO))[0]);
+    assert.equal(new Set(aberturas).size, 5, camada);
+  }
+});
+
+test("o lead premium recebe sempre o mesmo modelo, e a cobertura passa pelos cinco", () => {
+  const a = escolherModeloDaCamada(lead(), "whatsapp", "premium");
+  assert.equal(a.id, escolherModeloDaCamada(lead(), "whatsapp", "premium").id);
+  const vistos = new Set();
+  for (let i = 0; i < 200; i++) {
+    vistos.add(escolherModeloDaCamada(lead({ placeId: `id-${i}-x` }), "whatsapp", "premium").id);
+  }
+  assert.equal(vistos.size, 5);
+  const padrao = escolherModeloDaCamada(lead(), "whatsapp", "padrao");
+  assert.equal(padrao.id, "wpp-sem-site");
+});
+
+test("sem empresa preenchida a apresentação não deixa buraco", () => {
+  const m = MODELOS_PADRAO.find((x) => x.id === "wpp-sem-site");
+  const texto = renderizarMensagem(lead(), m, { remetente: "Pietro" });
+  assert.match(texto, /Sou o Pietro e a gente trabalha justamente com isso/);
+});
+
+test("o validador pega os vícios da fórmula antiga", () => {
+  const velho = "Oi, tudo bem?\n\nVi o seu perfil — gostei.\n\nSou o Pietro, da VOULT.\n\nQuer ver o site?";
+  const falhas = falhasDaFormula(velho, "premium").join("|");
+  assert.match(falhas, /saudação/);
+  assert.match(falhas, /travessão/);
+  assert.match(falhas, /quatro blocos|apresentação/);
+  assert.match(falhas, /site/);
+});

@@ -1,7 +1,7 @@
 import { MOTIVO_FRASE, detectarMotivo } from "./motivo";
-import { MODELOS_PADRAO } from "./modelos-padrao";
+import { MODELOS_PADRAO, modelosDaCamada } from "./modelos-padrao";
 import { ramoDoNegocio } from "./segmentos";
-import type { CanalId, Lead, ModeloMensagem } from "./tipos";
+import type { Camada, CanalId, Lead, ModeloMensagem } from "./tipos";
 
 function formatarSegundos(ms: number | null): string {
   if (ms === null) return "alguns segundos";
@@ -25,6 +25,22 @@ export function escolherModelo(
   return (
     doCanal.find((m) => m.motivo === motivo) ?? doCanal[doCanal.length - 1]
   );
+}
+
+/// O modelo de abertura de uma camada. Na padrão (site) vale o motivo medido;
+/// na premium não há motivo de site, então os cinco impactos do teste A/B
+/// alternam de forma estável pelo lugar do negócio: abrir a tela de novo
+/// não troca o texto.
+export function escolherModeloDaCamada(
+  lead: Lead,
+  canal: CanalId,
+  camada: Camada,
+): ModeloMensagem {
+  if (camada !== "premium") return escolherModelo(lead, canal);
+  const doCanal = modelosDoCanal(canal, modelosDaCamada(camada));
+  let h = 0;
+  for (const c of lead.negocio.placeId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return doCanal[h % doCanal.length];
 }
 
 export type ContextoMensagem = {
@@ -172,6 +188,9 @@ function preencher(
   //  modelo próprio na tela de configurações continua podendo usar, e a
   //  limpeza é o que impede o buraco de aparecer para o cliente.
   texto = texto.replace(/\bresponsável\s+pel[ao]\s*,\s*/gi, "responsável pela ");
+  // Sem empresa, "Sou o Pietro, responsável pela e a gente trabalha" perde a
+  // apresentação inteira, e fica só "Sou o Pietro e a gente trabalha".
+  texto = texto.replace(/,?\s+responsável\s+pel[ao]\s+(?=e\s+a\s+gente\b)/gi, " ");
   texto = texto.replace(/\bd[ao]\s*,\s*/gi, "");
   // Sobrou preposição no fim da frase, sem nada depois.
   texto = texto.replace(/,?\s+d[ao]\s*$/gi, "");
