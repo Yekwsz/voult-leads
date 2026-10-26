@@ -1,5 +1,6 @@
 /// Regras puras da aba Leads Premium, separadas do componente para terem teste.
 
+import { camadaDe } from "./tipos";
 import { normalizarTelefone } from "./whatsapp";
 
 /// A mensagem tem o lugar do vídeo marcado com [vídeo]: o texto de antes vai
@@ -156,6 +157,9 @@ type DadosDaMensagem = {
   endereco?: string | null;
   video_url?: string | null;
   elogios?: string[] | null;
+  /// "premium" já tem site e compra serviço (agenda, atendimento, retorno,
+  /// painel, automações); "padrao" ainda precisa de site. Ausente é "padrao".
+  camada?: string | null;
 };
 
 function base(lead: DadosDaMensagem) {
@@ -196,60 +200,112 @@ export function elogioDaMensagem(elogios: string[] | null | undefined) {
   return proprio ? t : t[0].toLowerCase() + t.slice(1);
 }
 
-/// Primeira mensagem, versão 8 (21/10/2026), pedido do Pietro: o texto é o
-/// que vende e o vídeo NÃO vai junto. Tom de quem encontrou uma oportunidade:
+/// Primeira mensagem, versão 9 (26/10/2026): a fórmula nova, em quatro blocos.
 ///
-///   1. quem é, e que estava analisando quem atende na cidade pelo Google;
-///   2. o fato que chamou atenção: nota, avaliações e um elogio real;
-///   3. a oportunidade: reputação forte sem site (ou com site fraco), e o que
-///      um site traz: mais pacientes, imagem no Google, mais buscas;
-///   4. a ideia de site já montada e o risco invertido dos primeiros clientes;
-///   5. a pergunta que instiga: "posso te mandar um vídeo de como ficaria?".
+///   1. impacto        a primeira frase, uma pergunta do negócio dele. Sem
+///                     "Oi, tudo bem?", sem nome, sem apresentação
+///   2. dor            uma cena curta do dia dele
+///   3. apresentação   "Sou o Pietro, responsável pela VOULT, e a gente
+///      e solução      trabalha justamente com isso: ..."
+///   4. CTA            uma pergunta curta pedindo 2 minutos ou um vídeo de
+///                     exemplo, sem preço
 ///
-/// O vídeo só é feito para quem responder com interesse. Nada é inventado:
-/// os números e o elogio só entram se existirem.
+/// Camada "padrao" (ainda precisa de site) segue com site. Camada "premium"
+/// já tem site: vende agenda online com lembrete, atendimento automático,
+/// CRM de retorno, painel de dados e automações, e a palavra site não entra.
+///
+/// Os cinco impactos de cada camada são a variável do teste A/B, fixos pelo
+/// id do lead. Nada é inventado: nota e avaliações só entram se existirem, e
+/// o que o botão "Site" do Google mostra vem de `link_atual`.
 export function mensagemInicial(
   lead: DadosDaMensagem,
-  variante: VarianteInicial = "elogio",
+  variante: VarianteInicial = "i1",
 ) {
   const b = base(lead);
-  const { busca, publico } = b.nicho;
+  const n = Number(variante.slice(1));
   const solo = !!lead.solo;
-  const voce = solo ? "você" : "vocês";
+  const publico = b.nicho.publico;
+  const um = publico === "pacientes" ? "paciente" : "cliente";
+  const equipe = solo ? "você" : "a equipe";
+  const cta = n % 2 === 1 ? "Posso te mostrar em 2 minutos como funciona?" : "Posso te mandar um vídeo de exemplo de 2 minutos?";
 
-  const vocativo = b.quem.replace(/^(a|o)\s+/i, "").split(/\s+/).slice(0, 2).join(" ");
-  const oi = solo
-    ? vocativo
-      ? `Oi, ${vocativo}, tudo bem?`
-      : "Oi, tudo bem?"
-    : variante === "nome" && b.quem
-      ? `Oi, tudo bem? Esta mensagem é para ${b.quem}.`
-      : "Oi, tudo bem?";
-  const abertura = `${oi} Sou o Pietro, responsável pela VOULT.`;
+  const premium = camadaDe(lead.camada) === "premium";
+  const nome = solo ? "" : ` ${b.deCurto}`;
+  const noZap = solo ? "no seu WhatsApp" : `no WhatsApp${nome}`;
 
-  const onde = b.cidade ? ` de ${b.cidade}` : " da região";
-  const numeros = b.temNumeros ? `: nota ${b.nota} com ${lead.avaliacoes} avaliações` : "";
-  const elogio = elogioDaMensagem(lead.elogios);
-  const fato =
-    `Estava analisando ${solo ? "os consultórios" : "as clínicas"}${onde} no Google e ${solo ? "o seu" : b.oCurto} me chamou atenção${numeros}.` +
-    (elogio ? ` Os ${publico} destacam: ${elogio}.` : "") +
-    " Foi uma das melhores oportunidades que encontrei nesta semana.";
+  if (premium) {
+    const blocos: Record<number, [string, string, string]> = {
+      1: [
+        `Quantos ${publico} pedem orçamento ${noZap} e somem por demora na resposta?`,
+        `A mensagem chega no fim do expediente ou com ${solo ? "você" : "a recepção"} em atendimento, e a resposta sai só no outro dia. Nessa hora a pessoa já falou com outro lugar.`,
+        `um atendimento automático no WhatsApp que responde na hora, tira as dúvidas mais comuns e avisa ${equipe} quando alguém quer agendar.`,
+      ],
+      2: [
+        `Quantos horários ${solo ? "da sua agenda" : `da agenda${nome}`} ficam vazios porque o ${um} marcou e não apareceu?`,
+        `Ele marca com dias de antecedência, o dia chega e ninguém lembrou de confirmar. Ligar um por um toma tempo, e o horário vazio não volta.`,
+        `uma agenda online com lembrete automático no WhatsApp, em que o ${um} confirma ou remarca sozinho.`,
+      ],
+      3: [
+        `Quantos ${publico} vieram uma vez e nunca mais foram chamados para voltar?`,
+        `O ${um} some da rotina, ninguém lembra de chamar na hora certa e os contatos ficam parados no celular.`,
+        `um CRM de retorno que avisa quem já está na hora de voltar e deixa a mensagem pronta para ${equipe} enviar.`,
+      ],
+      4: [
+        `${solo ? "Você sabe" : "Vocês sabem"} quantos agendamentos, faltas e retornos ${solo ? "teve" : "tiveram"} este mês, e de onde veio cada contato?`,
+        `Esses números ficam espalhados entre agenda, WhatsApp e caderno. Sem eles, decidir onde investir vira palpite.`,
+        `um painel que reúne agendamentos, faltas, retornos e a origem dos contatos num lugar só, atualizado sozinho.`,
+      ],
+      5: [
+        solo
+          ? "Quanto do seu dia vai embora confirmando horário e respondendo as mesmas perguntas?"
+          : `Quanto tempo da equipe${nome} vai embora confirmando horário e respondendo as mesmas perguntas todo dia?`,
+        `São tarefas pequenas que se repetem o dia inteiro e tiram a atenção de quem está sendo atendido na frente.`,
+        `automações que fazem essas tarefas sozinhas, do lembrete de horário à resposta das perguntas comuns.`,
+      ],
+    };
+    const [impacto, dor, solucao] = blocos[n] ?? blocos[1];
+    return [
+      impacto,
+      dor,
+      `Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: ${solucao}`,
+      cta,
+    ].join("\n\n");
+  }
 
-  const reputacao = b.temNumeros ? "com uma reputação dessas" : "hoje";
+  // ── camada padrão: ainda precisa de site ──────────────────────
+  const { busca, mostrar } = b.nicho;
+  const sit = b.situacao;
+  const nota = b.temNumeros
+    ? solo
+      ? `a sua nota ${b.nota} com ${lead.avaliacoes} avaliações`
+      : `a nota ${b.nota} com ${lead.avaliacoes} avaliações ${b.deCurto}`
+    : "";
+  const impactos: Record<number, string> = {
+    1: `Quantos ${publico} procuram ${busca}${b.emCidade} no Google e escolhem quem mostra o que faz antes de ${solo ? "te encontrar" : `conhecer ${b.oCurto}`}?`,
+    2: `Quando alguém compara ${busca}${b.emCidade} pelo celular, o que mostra que ${solo ? "você é" : `${b.oCurto} é`} a melhor escolha?`,
+    3: nota
+      ? `Quantos ${publico} veem ${nota} no Google e não encontram onde conhecer o trabalho e agendar?`
+      : `Quantos ${publico} chegam ${solo ? "ao seu perfil" : `ao perfil ${b.deCurto}`} no Google e não encontram onde conhecer o trabalho e agendar?`,
+    4:
+      sit === "instagram" || sit === "facebook" || sit === "links" || sit === "whatsapp" || sit === "agendamento"
+        ? `Quantos ${publico} clicam no botão de site no Google e caem numa página de links ou numa rede social, em vez de ver os tratamentos e agendar?`
+        : `Quantos ${publico} abrem ${solo ? "o seu" : "o"} perfil no Google, procuram um endereço para conhecer o trabalho e não encontram?`,
+    5: `Quantos ${publico} decidem entre três opções só pelo que conseguem ver no celular, sem ligar para ninguém?`,
+  };
   const lacuna =
-    b.situacao === "site"
-      ? `o site atual pode trazer muito mais ${publico}`
-      : `${voce} ainda ${solo ? "não tem" : "não têm"} um site próprio`;
-  const imagem = solo ? "a sua imagem" : `a imagem ${b.deCurto}`;
-  const oportunidade = `E a oportunidade é esta: ${reputacao}, ${lacuna}. Quem procura ${busca} no Google compara antes de chamar, e quem tem um bom site passa mais confiança e recebe o contato primeiro. Um site bem feito traz mais ${publico}, fortalece ${imagem} no Google e faz ${voce} ${solo ? "aparecer" : "aparecerem"} em mais buscas.`;
-
-  const solucao = `Por isso eu já montei uma ideia de site ${solo ? "para você" : `para ${b.oCurto}`}, com ${b.temNumeros ? "as avaliações e " : ""}o agendamento direto no WhatsApp. Para os primeiros clientes deste mês, o site vai ao ar antes de qualquer pagamento, e ${voce} só ${solo ? "paga se aprovar" : "pagam se aprovarem"}.`;
-
-  const pergunta = solo
-    ? "Se tiver interesse, posso te mandar um vídeo curto mostrando como ficaria?"
-    : "Se tiverem interesse, posso mandar um vídeo curto mostrando como ficaria?";
-
-  return [abertura, fato, oportunidade, solucao, pergunta].join("\n\n");
+    sit === "site"
+      ? "Quando o site não deixa isso claro em poucos segundos, a chamada vai para o outro."
+      : sit === "sem_site"
+        ? "Quem só aparece no mapa fica fora dessa comparação."
+        : "Quem manda o cliente para um perfil ou uma página de links dá mais trabalho a quem só quer entender e agendar.";
+  const dor = `A pessoa compara duas ou três opções em poucos minutos e chama a que mostra o que faz, quem atende e como agendar. ${lacuna}`;
+  const solucao = `um site ${solo ? "para você" : `para ${b.oCurto}`} com ${mostrar}${b.temNumeros ? ", as avaliações do Google" : ""} e o agendamento direto no WhatsApp.`;
+  return [
+    impactos[n] ?? impactos[1],
+    dor,
+    `Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: ${solucao}`,
+    n % 2 === 1 ? "Posso te mostrar em 2 minutos como ficaria?" : "Posso te mandar um vídeo curto de exemplo?",
+  ].join("\n\n");
 }
 
 /// "ontem", "na segunda", "semana passada": quando foi o último toque, em
@@ -317,8 +373,26 @@ export function mensagemDeRetomada(
 ) {
   const b = base(lead);
   const { busca, publico } = b.nicho;
-  const doSite = lead.solo ? "do seu site" : `do site ${b.deCurto}`;
   const quando = quandoFoi(lead.retomado_em ?? lead.enviado_em, agora);
+
+  // Lead premium já tem site: o retorno fala do vídeo de exemplo de agenda,
+  // atendimento e retorno de clientes, nunca de site (26/10/2026).
+  if (camadaDe(lead.camada) === "premium") {
+    const paraQuem = lead.solo ? "para você" : `para ${b.oCurto}`;
+    if (numero === 2) {
+      return `Última mensagem, para não incomodar: o vídeo de exemplo ${paraQuem} continua guardado aqui. Se em algum momento fizer sentido ter agenda com lembrete, atendimento no WhatsApp e retorno de ${publico} funcionando sozinhos, é só responder esta conversa. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
+    }
+    if (lead.status === "encaminhou") {
+      const para = b.quem || "quem decide";
+      return `${lead.solo ? "Você ficou" : "Vocês ficaram"} de passar o vídeo de exemplo para ${para}. Deu para mostrar? Se for mais fácil, eu mando direto. Qual o melhor contato?`;
+    }
+    if (lead.status === "visto") {
+      return `Uma pergunta rápida para ajustar o exemplo: o que mais pesa hoje, as faltas na agenda, a demora para responder no WhatsApp ou os ${publico} que não voltam? Com essa resposta eu preparo o vídeo para ${lead.solo ? "você" : b.oCurto}.`;
+    }
+    return `A mensagem que mandei ${quando} deve ter se perdido por aqui. Em uma linha: a VOULT monta agenda online com lembrete no WhatsApp, atendimento automático e retorno de ${publico}${b.emCidade ? ` para negócios${b.emCidade}` : ""}. ${lead.solo ? "Posso te mandar" : "Posso mandar"} um vídeo curto de exemplo?`;
+  }
+
+  const doSite = lead.solo ? "do seu site" : `do site ${b.deCurto}`;
 
   if (numero === 2) {
     return `Oi! Última mensagem, para não incomodar: a demonstração ${doSite} continua guardada aqui. Se em algum momento fizer sentido aparecer melhor para quem procura ${busca}${b.emCidade}, é só responder esta conversa que eu deixo o site no ar em até 7 dias. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
@@ -350,19 +424,15 @@ export const RESPONDERAM = [
   "perdeu",
 ];
 
-export type VarianteInicial = "elogio" | "nome";
+/// Qual dos cinco impactos o lead recebe (i1 a i5).
+export type VarianteInicial = "i1" | "i2" | "i3" | "i4" | "i5";
 
-/// Qual versão cada lead recebe: metade "nome", metade "elogio", fixo pelo id
-/// (abrir a tela de novo não troca a versão). Sem decisor conhecido, "elogio".
-export function varianteDoLead(lead: {
-  id: string;
-  decisor?: string | null;
-  solo?: boolean | null;
-}): VarianteInicial {
-  if (lead.solo || !lead.decisor?.trim()) return "elogio";
+/// Qual dos cinco impactos cada lead recebe: fixo pelo id (abrir a tela de
+/// novo não troca o texto) e espalhado por igual, para o teste A/B comparar.
+export function varianteDoLead(lead: { id: string }): VarianteInicial {
   let h = 0;
   for (const c of lead.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h % 2 === 0 ? "nome" : "elogio";
+  return `i${(h % 5) + 1}` as VarianteInicial;
 }
 
 /// Dentista ou estética: no funil de 09/10, dentistas abriram 44% e

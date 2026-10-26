@@ -45,16 +45,6 @@ test("nenhuma resposta do roteiro termina em fico no aguardo", () => {
   for (const r of roteiroDeResposta({ nome: "Clínica Teste", nicho: null })) assert.ok(!/fico no aguardo/i.test(r.texto), r.situacao);
 });
 
-test("variante fixa pelo id, e sem decisor é sempre elogio", async () => {
-  const { varianteDoLead } = await import("../.teste-build/premium.js");
-  assert.equal(varianteDoLead({ id: "abc", decisor: null }), "elogio");
-  assert.equal(varianteDoLead({ id: "abc", decisor: "a Dra. X", solo: true }), "elogio");
-  const ids = Array.from({ length: 40 }, (_, i) => `id-${i}-x`);
-  const vs = ids.map((id) => varianteDoLead({ id, decisor: "a Dra. X" }));
-  assert.ok(vs.includes("nome") && vs.includes("elogio"), "as duas aparecem");
-  assert.equal(varianteDoLead({ id: "id-3-x", decisor: "a Dra. X" }), varianteDoLead({ id: "id-3-x", decisor: "a Dra. X" }));
-});
-
 test("funil por grupo: abriram e responderam, sem contar os novos", async () => {
   const { funilPorGrupo, segmentoDoNicho, periodoDoEnvio } = await import("../.teste-build/premium.js");
   const lista = [
@@ -169,37 +159,89 @@ const B_E_B = {
   endereco: "Av. Boqueirão, 100, Centro, Canoas", video_url: "BeB Odontologia Estetica.mp4",
 };
 
-test("primeira mensagem v8: oportunidade, elogio real, risco invertido e oferece o vídeo", async () => {
+const VARIANTES = ["i1", "i2", "i3", "i4", "i5"];
+const SOLO = { nome: "Grings", curto: "Dra. Bianca", solo: true, decisor: "a Dra. Bianca Grings", nicho: "Ortodontia", nota: 5, avaliacoes: 57, link_atual: "o link de site do Google leva ao Instagram", endereco: "Rua Y, 2, Taquara", elogios: ["explica tudo com calma"] };
+const SEM_NADA = { nome: "Espaço Luz", nicho: "Estética facial", link_atual: null, endereco: null };
+
+function leadsDeTeste(camada) {
+  return [
+    { ...B_E_B, camada },
+    { ...B_E_B, camada, link_atual: "bbodonto.com.br" },
+    { ...B_E_B, camada, link_atual: "o link de site do Google leva a uma página de links" },
+    { ...SOLO, camada },
+    { ...SEM_NADA, camada },
+  ];
+}
+
+test("primeira mensagem v9: quatro blocos, sem saudação, sem travessão, em todas as variantes", async () => {
   const { mensagemInicial } = await import("../.teste-build/premium.js");
-  const m = mensagemInicial({ ...B_E_B, elogios: ["Atendimento excelente e equipe atenciosa."] }, "elogio");
-  const partes = m.split("\n\n");
-  assert.equal(partes.length, 5, m);
-  assert.equal(partes[0], "Oi, tudo bem? Sou o Pietro, responsável pela VOULT.");
-  assert.equal(partes[1], "Estava analisando as clínicas de Canoas no Google e a B&B me chamou atenção: nota 5,0 com 116 avaliações. Os pacientes destacam: atendimento excelente e equipe atenciosa. Foi uma das melhores oportunidades que encontrei nesta semana.");
-  assert.match(partes[2], /^E a oportunidade é esta: com uma reputação dessas, vocês ainda não têm um site próprio\. Quem procura implante dentário no Google/);
-  assert.ok(partes[3].includes("vocês só pagam se aprovarem"));
-  assert.equal(partes[4], "Se tiverem interesse, posso mandar um vídeo curto mostrando como ficaria?");
-  assert.ok(!/Está no vídeo|olha no vídeo/.test(m), "o vídeo não vai junto");
-  const nome = mensagemInicial(B_E_B, "nome");
-  assert.ok(nome.startsWith("Oi, tudo bem? Esta mensagem é para a Dra. Letícia. Sou o Pietro"));
+  const { falhasDaFormula, paragrafos } = await import("../.teste-build/formula-mensagem.js");
+  for (const camada of ["padrao", "premium", undefined]) {
+    for (const lead of leadsDeTeste(camada)) {
+      for (const v of VARIANTES) {
+        const m = mensagemInicial(lead, v);
+        const alvo = camada === "premium" ? "premium" : "padrao";
+        assert.deepEqual(falhasDaFormula(m, alvo), [], `${camada} ${v}\n${m}`);
+        assert.equal(paragrafos(m).length, 4, m);
+        assert.doesNotMatch(m, /^\s*Oi\b/, m);
+        assert.doesNotMatch(m, /[–—]|undefined|null|NaN|\{\w+\}/, m);
+        assert.match(paragrafos(m)[2], /^Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: /, m);
+      }
+    }
+  }
 });
 
-test("primeira mensagem v8 muda com o que o lead tem, e não inventa", async () => {
-  const { mensagemInicial, elogioDaMensagem } = await import("../.teste-build/premium.js");
-  const solo = mensagemInicial({ nome: "Grings", curto: "Dra. Bianca", solo: true, decisor: "a Dra. Bianca Grings", nicho: "Ortodontia", nota: 5, avaliacoes: 57, link_atual: "o link de site do Google leva ao Instagram", endereco: "Rua Y, 2, Taquara", elogios: ["ele me deixou tranquila", "explica tudo com calma"] });
-  assert.ok(solo.startsWith("Oi, Dra. Bianca, tudo bem? Sou o Pietro, responsável pela VOULT."), solo);
-  assert.ok(solo.includes("os consultórios de Taquara") && solo.includes("o seu me chamou atenção") && solo.includes("destacam: explica tudo com calma."));
-  assert.ok(solo.includes("você ainda não tem um site próprio") && solo.includes("você só paga se aprovar"));
-  assert.ok(solo.endsWith("Se tiver interesse, posso te mandar um vídeo curto mostrando como ficaria?"));
-  const semNada = mensagemInicial({ nome: "Espaço Luz", nicho: "Estética facial", link_atual: null, endereco: null });
-  assert.ok(semNada.includes("as clínicas da região") && !/avalia[cç]/.test(semNada.split("\n\n")[1]), semNada);
-  assert.ok(!/destacam/.test(semNada), "sem elogio, não inventa");
-  assert.ok(!/implante/.test(semNada), "só cita serviço que o nicho diz");
-  const site = mensagemInicial({ ...B_E_B, link_atual: "bbodonto.com.br" });
-  assert.ok(site.includes("o site atual pode trazer muito mais pacientes") && !site.includes("não têm um site próprio"));
+test("lead premium nunca recebe oferta de site, e o padrão continua recebendo", async () => {
+  const { mensagemInicial, mensagemDeRetomada } = await import("../.teste-build/premium.js");
+  const agora = new Date("2026-10-13T18:00:00Z");
+  for (const lead of leadsDeTeste("premium")) {
+    for (const v of VARIANTES) assert.doesNotMatch(mensagemInicial(lead, v), /\bsites?\b/i, `${lead.nome} ${v}`);
+    for (const status of ["enviado", "visto", "encaminhou"]) {
+      for (const n of [1, 2]) {
+        const r = mensagemDeRetomada({ ...lead, status, enviado_em: "2026-10-08T13:00:00Z" }, n, agora);
+        assert.doesNotMatch(r, /\bsites?\b|prévia/i, r);
+        assert.doesNotMatch(r, /^\s*Oi\b/, r);
+        assert.doesNotMatch(r, /[–—]/, r);
+      }
+    }
+  }
+  for (const v of VARIANTES) assert.match(mensagemInicial({ ...B_E_B, camada: "padrao" }, v), /\bsite\b/i);
+});
+
+test("os cinco impactos de cada camada são diferentes entre si", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  for (const camada of ["padrao", "premium"]) {
+    const aberturas = VARIANTES.map((v) => mensagemInicial({ ...B_E_B, camada }, v).split("\n\n")[0]);
+    assert.equal(new Set(aberturas).size, 5, camada);
+  }
+});
+
+test("a variante é fixa pelo id e espalha os cinco impactos", async () => {
+  const { varianteDoLead } = await import("../.teste-build/premium.js");
+  assert.equal(varianteDoLead({ id: "abc" }), varianteDoLead({ id: "abc" }));
+  const vistos = new Set();
+  for (let i = 0; i < 300; i++) vistos.add(varianteDoLead({ id: `lead-${i}` }));
+  assert.deepEqual([...vistos].sort(), VARIANTES);
+});
+
+test("v9 padrão e premium usam só dados reais do lead", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const solo = mensagemInicial({ ...SOLO, camada: "padrao" }, "i3");
+  assert.ok(solo.startsWith("Quantos pacientes veem a sua nota 5,0 com 57 avaliações no Google"), solo);
+  const sem = mensagemInicial({ ...SEM_NADA, camada: "padrao" }, "i3");
+  assert.ok(!/avalia[cç]ões no Google e não/.test(sem) && !/nota/.test(sem), "sem números, não inventa");
+  assert.ok(!/implante/.test(sem), "só cita serviço que o nicho diz");
+  const prem = mensagemInicial({ ...B_E_B, camada: "premium" }, "i1");
+  assert.ok(prem.startsWith("Quantos pacientes pedem orçamento no WhatsApp da B&B e somem por demora na resposta?"), prem);
+  const premSolo = mensagemInicial({ ...SOLO, camada: "premium" }, "i2");
+  assert.ok(premSolo.startsWith("Quantos horários da sua agenda ficam vazios"), premSolo);
+});
+
+test("elogioDaMensagem continua tirando a primeira pessoa", async () => {
+  const { elogioDaMensagem } = await import("../.teste-build/premium.js");
+  assert.equal(elogioDaMensagem(["ele me deixou tranquila", "explica tudo com calma"]), "explica tudo com calma");
   assert.equal(elogioDaMensagem(["Bianca e Adriele da recepção são ótimas."]), "Bianca e Adriele da recepção são ótimas");
   assert.equal(elogioDaMensagem(["É muito delicada e atenciosa"]), "muito delicada e atenciosa");
-  for (const m of [solo, semNada, site]) assert.ok(!/[–—]/.test(m) && !/undefined|null|NaN/.test(m), m);
 });
 
 test("retomada considera o histórico e não repete a abordagem inicial", async () => {
@@ -214,7 +256,7 @@ test("retomada considera o histórico e não repete a abordagem inicial", async 
   assert.ok(encaminhou.includes("para a Dra. Letícia. Deu para mostrar?") && encaminhou.endsWith("Qual o melhor contato?"));
   const ultima = mensagemDeRetomada({ ...enviado, status: "visto" }, 2, agora);
   assert.ok(/Última mensagem/.test(ultima) && ultima.includes("7 dias") && ultima.includes("implante dentário em Canoas"));
-  const inicial = mensagemInicial(B_E_B);
+  const inicial = mensagemInicial(B_E_B, "i1");
   for (const r of [naoViu, viu, encaminhou, ultima]) {
     assert.notEqual(r, inicial);
     assert.ok(!r.includes("Pensa em alguém"), "não repete a história da primeira");
