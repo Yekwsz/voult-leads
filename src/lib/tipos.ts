@@ -296,3 +296,14 @@ export const BUSCA_VAZIA: Busca = {
   quantidade: 20,
   alvo: "qualquer",
 };
+
+/// A camada do lead em `leads_premium`. "padrao" ainda precisa de SITE;
+/// "premium" já tem site, e a VOULT vende agenda, atendimento, retorno de
+/// clientes, painel de dados e automações.
+export type Camada = "padrao" | "premium";
+
+/// Qualquer valor que não seja "premium" cai em "padrao", que é o comportamento
+/// de antes da camada existir.
+export function camadaDe(valor: string | null | undefined): Camada {
+  return valor === "premium" ? "premium" : "padrao";
+}
