@@ -730,3 +730,138 @@ export function roteiroDeResposta(lead: {
     },
   ];
 }
+
+/// ══════════════════════════════════════════════════════════════
+///  LIGAÇÃO
+/// ══════════════════════════════════════════════════════════════
+///
+///  Regras puras da aba Ligação (prospecção por telefone). A lista é a mesma
+///  dos Leads (camada "padrao"); muda a ordem e o que o card destaca.
+
+/// Mudança que o seletor de status grava. Um só lugar para a regra: o
+/// seletor dos Leads e o da Ligação usam esta função. Devolve null quando
+/// nada muda. `confirmar` é o aviso que a tela deve mostrar antes de gravar
+/// (voltar para "novo" apaga o que o envio registrou).
+export function mudancaDeStatus(
+  lead: {
+    status: string;
+    enviado_em: string | null;
+    nome: string;
+  },
+  status: string,
+  agora: Date = new Date(),
+): { mudanca: Record<string, unknown>; confirmar?: string } | null {
+  if (status === lead.status) return null;
+  if (status === "novo")
+    return {
+      mudanca: {
+        status,
+        enviado_em: null,
+        retomado_em: null,
+        retomadas: 0,
+        versao: null,
+        mensagem_enviada: null,
+        aberto_em: null,
+        aberto_etapa: null,
+      },
+      confirmar: lead.enviado_em
+        ? `Voltar ${lead.nome} para "Não contatado"? Isso apaga a data de envio e os retornos registrados. Use só se a mensagem não foi enviada.`
+        : undefined,
+    };
+  return {
+    mudanca: {
+      status,
+      enviado_em: lead.enviado_em ?? agora.toISOString(),
+      ...(lead.status === "novo" ? { aberto_em: null, aberto_etapa: null } : {}),
+    },
+  };
+}
+
+/// Ordem de quem ligar primeiro: quem já falou com a gente, depois quem
+/// recebeu e não respondeu, por último quem nunca foi contatado. Os outros
+/// status (reunião, fechou, não quis) ficam fora da fila de ligação.
+export const PRIORIDADE_LIGACAO = [
+  "respondeu",
+  "encaminhou",
+  "visto",
+  "enviado",
+  "novo",
+] as const;
+export type StatusLigacao = (typeof PRIORIDADE_LIGACAO)[number];
+
+export function statusDeLigacao(status: string): status is StatusLigacao {
+  return (PRIORIDADE_LIGACAO as readonly string[]).includes(status);
+}
+
+/// Só os leads da fila de ligação, na ordem: prioridade de status e, dentro
+/// dela, mais avaliações primeiro (sort estável: empate mantém a ordem de chegada).
+export function ordenarParaLigacao<
+  T extends { status: string; avaliacoes: number | null },
+>(lista: T[]): T[] {
+  const peso = (s: string) =>
+    (PRIORIDADE_LIGACAO as readonly string[]).indexOf(s);
+  return lista
+    .filter((l) => statusDeLigacao(l.status))
+    .sort(
+      (a, b) =>
+        peso(a.status) - peso(b.status) ||
+        (b.avaliacoes ?? 0) - (a.avaliacoes ?? 0),
+    );
+}
+
+/// "Rua X, 123 - Centro, Canoas - RS, 92010-000" → "Canoas - RS". Procura o
+/// trecho "Cidade - UF"; sem ele, cai na regra dos Leads Premium (último
+/// trecho sem número) e, se também falhar, devolve "".
+export function cidadeDaLigacao(endereco: string | null | undefined) {
+  const partes = String(endereco ?? "")
+    .split(",")
+    .map((p) => p.trim());
+  for (const p of partes) {
+    const m = /^([^\d]+?)\s+-\s+([A-Z]{2})$/.exec(p);
+    if (m) return `${m[1].trim()} - ${m[2]}`;
+  }
+  return cidadeDoEndereco(endereco);
+}
+
+/// Número limpo para `tel:`: só dígitos, com + e 55 na frente. Aceita
+/// "(51) 3333-4444", "51 99592-3078" e "+55 51 ...". Sem número plausível
+/// (menos de 10 dígitos), devolve "" e a tela não mostra botão de ligar.
+export function numeroParaLigar(telefone: string | null | undefined) {
+  let d = String(telefone ?? "").replace(/\D/g, "");
+  if (d.startsWith("0055")) d = d.slice(2);
+  if (d.startsWith("0") && d.length > 10) d = d.replace(/^0+/, "");
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return d.length >= 12 && d.length <= 13 && d.startsWith("55") ? `+${d}` : "";
+}
+
+/// Telefone para ler em voz alta: "(51) 3333-4444". Se não bater com o
+/// formato brasileiro, mostra como veio.
+export function telefoneLegivel(telefone: string | null | undefined) {
+  const n = numeroParaLigar(telefone);
+  if (!n) return String(telefone ?? "").trim();
+  const d = n.slice(3);
+  const ddd = d.slice(0, 2);
+  const resto = d.slice(2);
+  const corte = resto.length - 4;
+  return `(${ddd}) ${resto.slice(0, corte)}-${resto.slice(corte)}`;
+}
+
+/// Busca por nome ou telefone, sem acento. Para o telefone vale qualquer
+/// pedaço dos dígitos (4 ou mais), então "3078" acha "(51) 99592-3078".
+export function buscarNaLigacao<
+  T extends { nome: string; telefone: string | null; whatsapp?: string | null },
+>(lista: T[], busca: string): T[] {
+  const termo = semAcento(busca.trim());
+  if (!termo) return lista;
+  const digitos = busca.replace(/\D/g, "");
+  return lista.filter(
+    (l) =>
+      semAcento(l.nome).includes(termo) ||
+      (digitos.length >= 4 &&
+        [l.telefone, l.whatsapp].some((t) =>
+          String(t ?? "")
+            .replace(/\D/g, "")
+            .includes(digitos),
+        )),
+  );
+}

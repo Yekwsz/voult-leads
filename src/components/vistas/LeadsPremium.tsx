@@ -19,9 +19,11 @@ import {
   funilPorGrupo,
   segmentoDoNicho,
   periodoDoEnvio,
+  mudancaDeStatus,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { camadaDe } from "@/lib/tipos";
+import { gravarLeadPremium } from "./gravar-premium";
 
 /// ══════════════════════════════════════════════════════════════
 ///  LEADS PREMIUM
@@ -55,7 +57,7 @@ import { camadaDe } from "@/lib/tipos";
 /// 09/10: o funil passou a separar quem não viu (enviado), quem viu e não
 /// respondeu (visto) e quem repassou para o responsável (encaminhou). Sem essa
 /// marcação não dá para saber onde a prospecção está vazando.
-type Status =
+export type Status =
   | "novo"
   | "enviado"
   | "visto"
@@ -68,7 +70,7 @@ type Status =
 /// O que foi aberto e ainda espera a confirmação de envio.
 type Etapa = "inicial" | "retomada1" | "retomada2";
 
-type LeadPremium = {
+export type LeadPremium = {
   id: string;
   slug: string;
   nome: string;
@@ -102,10 +104,10 @@ type LeadPremium = {
   camada: string | null;
 };
 
-const COLUNAS =
+export const COLUNAS =
   "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada, camada";
 
-const STATUS: Record<Status, string> = {
+export const STATUS: Record<Status, string> = {
   novo: "Não contatado",
   enviado: "Enviado, não viu",
   visto: "Viu, não respondeu",
@@ -162,7 +164,7 @@ function textoDaEtapa(l: LeadPremium, etapa: Etapa, agora: Date) {
     : mensagemDeRetomada(l, etapa === "retomada2" ? 2 : 1, agora);
 }
 
-export function LeadsPremium() {
+export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "premium" }) {
   const [lista, setLista] = useState<LeadPremium[] | null>(null);
   const [erro, setErro] = useState("");
   const [copiado, setCopiado] = useState("");
@@ -194,7 +196,7 @@ export function LeadsPremium() {
   useEffect(() => {
     clienteNavegador()
       .from("leads_premium")
-      .select(COLUNAS)
+      .select(COLUNAS).eq("camada", camada)
       .order("criado_em", { ascending: true })
       .then(({ data, error }) => {
         if (error)
@@ -211,7 +213,7 @@ export function LeadsPremium() {
           setLista((data ?? []) as LeadPremium[]);
         }
       });
-  }, []);
+  }, [camada]);
 
   /// Grava uma mudança de um lead. A tela muda na hora; se o banco recusar,
   /// volta só os campos daquele lead (voltar a lista inteira apagaria o que
@@ -225,17 +227,11 @@ export function LeadsPremium() {
     setLista((atual) =>
       (atual ?? []).map((l) => (l.id === lead.id ? { ...l, ...mudanca } : l)),
     );
-    const { error } = await clienteNavegador()
-      .from("leads_premium")
-      .update(mudanca)
-      .eq("id", lead.id);
-    if (error) {
-      const desfazer = Object.fromEntries(
-        Object.keys(mudanca).map((k) => [k, lead[k as keyof LeadPremium]]),
-      );
+    const r = await gravarLeadPremium(lead, mudanca);
+    if (!r.ok) {
       setLista((atual) =>
         (atual ?? []).map((l) =>
-          l.id === lead.id ? { ...l, ...desfazer } : l,
+          l.id === lead.id ? { ...l, ...r.desfazer } : l,
         ),
       );
       setErro(falha);
@@ -246,42 +242,14 @@ export function LeadsPremium() {
 
   /// Mudança feita à mão no seletor de status.
   function mudarStatus(lead: LeadPremium, status: Status) {
-    if (status === lead.status) return;
-    if (status === "novo") {
-      // Voltar para "Não contatado" é a correção de quem foi marcado como
-      // enviado sem ter recebido nada: apaga o que o envio registrou.
-      if (
-        lead.enviado_em &&
-        !window.confirm(
-          `Voltar ${lead.nome} para "Não contatado"? Isso apaga a data de envio e os retornos registrados. Use só se a mensagem não foi enviada.`,
-        )
-      )
-        return;
-      void gravar(
-        lead,
-        {
-          status,
-          enviado_em: null,
-          retomado_em: null,
-          retomadas: 0,
-          versao: null,
-          mensagem_enviada: null,
-          aberto_em: null,
-          aberto_etapa: null,
-        },
-        "O status não foi salvo. Tente de novo.",
-      );
-      return;
-    }
+    const m = mudancaDeStatus(lead, status);
+    if (!m) return;
+    // Voltar para "Não contatado" é a correção de quem foi marcado como
+    // enviado sem ter recebido nada: apaga o que o envio registrou.
+    if (m.confirmar && !window.confirm(m.confirmar)) return;
     void gravar(
       lead,
-      {
-        status,
-        enviado_em: lead.enviado_em ?? new Date().toISOString(),
-        ...(lead.status === "novo"
-          ? { aberto_em: null, aberto_etapa: null }
-          : {}),
-      },
+      m.mudanca as Partial<LeadPremium>,
       "O status não foi salvo. Tente de novo.",
     );
   }
@@ -458,7 +426,7 @@ export function LeadsPremium() {
         <span className="text-ink-3">
           {n === 1 ? "1º retorno" : "2º e último retorno"} · {porque}
         </span>
-        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+        <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
           {texto}
         </p>
         {botaoAbrir(lead, etapa, texto, "Retomar lead")}
@@ -481,7 +449,9 @@ export function LeadsPremium() {
   return (
     <section>
       <div className="mb-6 flex flex-wrap items-center gap-4 border-b border-white/10 pb-4">
-        <h1 className="text-3xl font-light tracking-tight">Leads Premium</h1>
+        <h1 className="text-3xl font-light tracking-tight">
+          {camada === "premium" ? "Leads Premium" : "Leads"}
+        </h1>
         {lista && (
           <span className="tabular text-sm text-ink-3">
             {lista.length} escolhidos a dedo · {enviados} enviados · {retomados}{" "}
@@ -743,7 +713,7 @@ export function LeadsPremium() {
                       Melhor de terça a quinta, das 9h às 11h ou das 14h às
                       16h.
                     </span>
-                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                    <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
                       {inicial}
                     </p>
                     {botaoAbrir(l, "inicial", inicial, "Abrir conversa")}
@@ -768,7 +738,7 @@ export function LeadsPremium() {
                   {depois && (
                     <li className="flex flex-col gap-2">
                       <span className="text-ink-3">O fechamento</span>
-                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 leading-relaxed text-ink-2">
+                      <p className="whitespace-pre-line rounded-card border border-white/10 p-3 text-[15px] leading-relaxed text-off">
                         {depois}
                       </p>
                       <button
@@ -844,7 +814,7 @@ export function LeadsPremium() {
                     return (
                       <div key={chave} className="flex flex-col gap-2">
                         <span className="text-accent-lit">{r.situacao}</span>
-                        <p className="whitespace-pre-line leading-relaxed text-ink-2">
+                        <p className="whitespace-pre-line text-[15px] leading-relaxed text-off">
                           {r.texto}
                         </p>
                         <button

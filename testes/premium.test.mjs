@@ -294,3 +294,105 @@ test("Não contatados mostra todos, com Prioridade A, B, C e depois os sem marca
   assert.deepEqual(filtrarPremium(l, o).map((x) => x.nome), ["SA", "SB", "SC", "A1", "S0"]);
   assert.deepEqual(filtrarPremium(l, { aba: "responderam", ordem: "chegada" }).map((x) => x.nome), ["R"]);
 });
+
+// ── Aba Ligação ──
+import {
+  buscarNaLigacao,
+  cidadeDaLigacao,
+  mudancaDeStatus,
+  numeroParaLigar,
+  ordenarParaLigacao,
+  telefoneLegivel,
+} from "../.teste-build/premium.js";
+
+test("ligação: ordena por prioridade de status e depois por avaliações", () => {
+  const lista = [
+    { id: 1, status: "novo", avaliacoes: 500 },
+    { id: 2, status: "enviado", avaliacoes: 10 },
+    { id: 3, status: "respondeu", avaliacoes: 5 },
+    { id: 4, status: "visto", avaliacoes: 40 },
+    { id: 5, status: "visto", avaliacoes: 90 },
+    { id: 6, status: "encaminhou", avaliacoes: null },
+    { id: 7, status: "fechou", avaliacoes: 999 },
+    { id: 8, status: "perdeu", avaliacoes: 999 },
+  ];
+  assert.deepEqual(
+    ordenarParaLigacao(lista).map((l) => l.id),
+    [3, 6, 5, 4, 2, 1],
+  );
+});
+
+test("ligação: a cidade sai de 'Cidade - UF' e cai na regra antiga sem ele", () => {
+  assert.equal(
+    cidadeDaLigacao("Av. Getúlio Vargas, 4831 - Centro, Canoas - RS, 92010-000"),
+    "Canoas - RS",
+  );
+  assert.equal(cidadeDaLigacao("Rua A, 10, Porto Alegre - RS"), "Porto Alegre - RS");
+  assert.equal(cidadeDaLigacao("Rua A, 10, Centro, Canoas"), "Canoas");
+  assert.equal(cidadeDaLigacao(null), "");
+  assert.equal(cidadeDaLigacao("Rua A, 10"), "");
+});
+
+test("ligação: número limpo para tel:", () => {
+  assert.equal(numeroParaLigar("(51) 3333-4444"), "+555133334444");
+  assert.equal(numeroParaLigar("51 99592-3078"), "+5551995923078");
+  assert.equal(numeroParaLigar("+55 (51) 99592-3078"), "+5551995923078");
+  assert.equal(numeroParaLigar("0800 123"), "");
+  assert.equal(numeroParaLigar(null), "");
+  assert.equal(telefoneLegivel("5551995923078"), "(51) 99592-3078");
+  assert.equal(telefoneLegivel("51 3333 4444"), "(51) 3333-4444");
+});
+
+test("ligação: busca por nome sem acento ou por pedaço do telefone", () => {
+  const l = [
+    { nome: "Clínica Aurora", telefone: "(51) 99592-3078" },
+    { nome: "Dentista Sul", telefone: null, whatsapp: "5551988887777" },
+  ];
+  assert.equal(buscarNaLigacao(l, "clinica").length, 1);
+  assert.equal(buscarNaLigacao(l, "3078")[0].nome, "Clínica Aurora");
+  assert.equal(buscarNaLigacao(l, "7777")[0].nome, "Dentista Sul");
+  assert.equal(buscarNaLigacao(l, "30").length, 0);
+  assert.equal(buscarNaLigacao(l, "").length, 2);
+});
+
+test("ligação: mudar status mantém a regra dos Leads", () => {
+  const lead = { nome: "X", status: "novo", enviado_em: null };
+  const agora = new Date("2026-10-25T12:00:00Z");
+  assert.equal(mudancaDeStatus(lead, "novo", agora), null);
+  const r = mudancaDeStatus(lead, "respondeu", agora);
+  assert.equal(r.mudanca.status, "respondeu");
+  assert.equal(r.mudanca.enviado_em, "2026-10-25T12:00:00.000Z");
+  assert.equal(r.mudanca.aberto_em, null);
+  const volta = mudancaDeStatus({ ...lead, status: "enviado", enviado_em: "2026-10-20T00:00:00Z" }, "novo", agora);
+  assert.equal(volta.mudanca.retomadas, 0);
+  assert.ok(volta.confirmar.includes("Não contatado"));
+  assert.equal(mudancaDeStatus({ ...lead, status: "enviado" }, "novo", agora).confirmar, undefined);
+});
+
+// ── Registro local das ligações ──
+import { lerRegistro, marcarLigacao } from "../.teste-build/ligacao-local.js";
+
+test("ligação local: marcar soma no dia e guarda a data do lead", () => {
+  const t1 = new Date("2026-10-25T15:00:00Z");
+  let r = lerRegistro(null, t1);
+  assert.deepEqual(r, { dia: "2026-10-25", hoje: 0, ultima: {} });
+  r = marcarLigacao(r, "a", t1);
+  r = marcarLigacao(r, "b", new Date("2026-10-25T16:00:00Z"));
+  assert.equal(r.hoje, 2);
+  assert.equal(r.ultima.a, "2026-10-25T15:00:00.000Z");
+});
+
+test("ligação local: no dia seguinte o contador zera e as datas ficam", () => {
+  const r = marcarLigacao(lerRegistro(null, new Date("2026-10-25T15:00:00Z")), "a", new Date("2026-10-25T15:00:00Z"));
+  const amanha = new Date("2026-10-26T15:00:00Z");
+  const lido = lerRegistro(JSON.stringify(r), amanha);
+  assert.equal(lido.hoje, 0);
+  assert.ok(lido.ultima.a);
+  assert.equal(marcarLigacao(r, "b", amanha).hoje, 1);
+});
+
+test("ligação local: texto quebrado ou estranho volta vazio", () => {
+  const agora = new Date("2026-10-25T15:00:00Z");
+  for (const lixo of ["{", "[]", "123", '{"hoje":"x","ultima":{"a":5}}'])
+    assert.deepEqual(lerRegistro(lixo, agora), { dia: "2026-10-25", hoje: 0, ultima: {} });
+});

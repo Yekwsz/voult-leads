@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Crown, History, LayoutDashboard, Radio, Search, Settings, Users } from "lucide-react";
+import { Crown, History, LayoutDashboard, Phone, Radio, Search, Settings, Users } from "lucide-react";
 import { clienteNavegador } from "@/lib/supabase/navegador";
-import { CardLead } from "./CardLead";
 import { Fundo } from "./Fundo";
 import { SobreposicaoCarregando } from "./Carregando";
 import { ModalContato } from "./ModalContato";
@@ -18,6 +17,7 @@ import { Configuracoes } from "./vistas/Configuracoes";
 import { GerarLista } from "./vistas/GerarLista";
 import { Historico } from "./vistas/Historico";
 import { LeadsPremium } from "./vistas/LeadsPremium";
+import { Ligacao } from "./vistas/Ligacao";
 import { Resumo } from "./vistas/Resumo";
 import {
   gravarLeadsImportados,
@@ -31,19 +31,9 @@ import {
 } from "@/lib/armazenamento";
 import type { EstadoInicial } from "@/lib/armazenamento-servidor";
 import {
-  AVISO_WHATSAPP_SEM_RESPOSTA,
-  DIAS_PARA_RETORNAR,
-  JANELA_LIMITE_WHATSAPP_DIAS,
-  diasDesdeContato,
   montarCanais,
-  ordenarPorPotencial,
   precisaRetorno,
-  retornoPeloEmail,
-  semRespostaNoWhatsapp,
 } from "@/lib/canais";
-import { siteQuebrado } from "@/lib/gancho";
-import { paraCSV } from "@/lib/importacao";
-import { segmentoEmPortugues } from "@/lib/segmentos";
 import { DUR, EASE_GLASS } from "@/lib/utils";
 import type {
   Busca,
@@ -63,27 +53,10 @@ type Vista =
   | "gerar"
   | "leads"
   | "premium"
+  | "ligacao"
   | "historico"
   | "canais"
   | "config";
-
-function baixarCSV(leads: Lead[]) {
-  const blob = new Blob([paraCSV(leads)], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `voult-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-  // O link precisa estar no documento: o Firefox ignora `click()` em
-  // elemento solto, e o download simplesmente não acontece.
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revogar na mesma volta do laço de eventos cancela o download que
-  // acabou de começar em parte dos navegadores. Um passo depois, o
-  // download já segurou os dados e a memória pode ser liberada.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 type PainelProps = {
   usuarioId: string;
@@ -128,32 +101,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     lead: Lead;
     canal: CanalId;
   } | null>(null);
-  /// Quantos sites ainda estão sendo abertos em segundo plano.
-  const [analisando, setAnalisando] = useState(0);
-  const [soSemSite, setSoSemSite] = useState(false);
-  /// A fila de retorno: quem foi abordado, não respondeu, e já faz dias.
-  const [soParaRetornar, setSoParaRetornar] = useState(false);
-  /// Só os leads com o site quebrado (ver `siteQuebrado` em gancho.ts).
-  const [soSiteQuebrado, setSoSiteQuebrado] = useState(false);
-  /// Só quem espera retorno no WhatsApp e tem e-mail nunca usado (ver
-  /// `retornoPeloEmail` em canais.ts).
-  const [soRetornoPorEmail, setSoRetornoPorEmail] = useState(false);
-  /// Os filtros da LISTA, que são dele e não da busca. Começam abertos:
-  /// abrir a aba e ver tudo que se tem é o comportamento esperado, e
-  /// esconder por padrão foi justamente o que fez os 250 leads sumirem.
-  const [filtroCanal, setFiltroCanal] = useState<CanalId | "todos">("todos");
-  const [filtroCidade, setFiltroCidade] = useState("todas");
-  const [filtroSegmento, setFiltroSegmento] = useState("todos");
-  const [filtroTexto, setFiltroTexto] = useState("");
-  /// Ligado por padrão, a pedido dele: quem já foi marcado como contatado
-  /// sai da lista de trabalho, para não correr risco de abordar a mesma
-  /// pessoa duas vezes. Quem foi abordado SEM marcar continua aparecendo,
-  /// que é o comportamento que ele descreveu. O botão desliga quando quiser
-  /// rever, e o histórico guarda tudo de qualquer jeito.
-  const [escondeTratados, setEscondeTratados] = useState(true);
-  /// Os leads que o ICP de hoje descartaria (rede, instituição) ficam
-  /// escondidos por padrão. Ver `foraDoPerfil` em tipos.ts.
-  const [mostrarForaDoPerfil, setMostrarForaDoPerfil] = useState(false);
   /// Quantos leads vieram do navegador na primeira carga depois da troca.
   const [trazidos, setTrazidos] = useState(0);
 
@@ -558,8 +505,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     const comSite = leadsParaAnalisar.filter((l) => l.negocio.site);
     if (comSite.length === 0) return;
 
-    setAnalisando(comSite.length);
-
     const TAMANHO_LOTE = 8;
     for (let i = 0; i < comSite.length; i += TAMANHO_LOTE) {
       const lote = comSite.slice(i, i + TAMANHO_LOTE);
@@ -648,8 +593,6 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
         // Um lote que falha não interrompe os seguintes: o lead fica sem
         // diagnóstico, mas continua contatável pelo telefone que já veio.
         console.warn("Lote de diagnóstico falhou:", e);
-      } finally {
-        setAnalisando((n) => Math.max(0, n - lote.length));
       }
     }
   }
@@ -675,171 +618,12 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
     }
   }
 
-  /// ══════════════════════════════════════════════════════════════
-  ///  O CANAL DA BUSCA NÃO É FILTRO ETERNO DA LISTA
-  /// ══════════════════════════════════════════════════════════════
-  ///
-  ///  Ele viu "56 de 306" e perguntou onde estavam os outros 250. Estavam
-  ///  na conta dele, escondidos: a lista filtrava por `busca.alvo`, que é
-  ///  o canal escolhido na ÚLTIMA busca. Quem buscou uma vez com WhatsApp
-  ///  perdia de vista, para sempre, todo lead que só tinha Instagram.
-  ///
-  ///  Confundir os dois é o erro: o canal decide o que a BUSCA vai atrás,
-  ///  não o que a lista guardada mostra. Depois de salvo, o lead é dele.
-  ///
-  ///  Os filtros agora são explícitos, ficam na tela e começam abertos.
-  const cidadesNaLista = useMemo(
-    () =>
-      [...new Set(leads.map((l) => l.negocio.cidade).filter(Boolean))].sort(
-        (a, b) => a.localeCompare(b, "pt-BR"),
-      ),
-    [leads],
-  );
-
-  const segmentosNaLista = useMemo(
-    () =>
-      [...new Set(leads.map((l) => l.negocio.categoria).filter(Boolean))].sort(
-        (a, b) =>
-          segmentoEmPortugues(a).localeCompare(segmentoEmPortugues(b), "pt-BR"),
-      ),
-    [leads],
-  );
-
-  const visiveis = useMemo(() => {
-    const procurado = filtroTexto.trim().toLowerCase();
-
-    const filtrados = leads.filter((lead) => {
-      if (!mostrarForaDoPerfil && lead.foraDoPerfil) return false;
-      if (filtroCanal !== "todos" && !lead.canais[filtroCanal]) return false;
-      if (filtroCidade !== "todas" && lead.negocio.cidade !== filtroCidade) {
-        return false;
-      }
-      if (
-        filtroSegmento !== "todos" &&
-        lead.negocio.categoria !== filtroSegmento
-      ) {
-        return false;
-      }
-      if (procurado && !lead.negocio.nome.toLowerCase().includes(procurado)) {
-        return false;
-      }
-      if (soSemSite && lead.negocio.site) return false;
-      if (soParaRetornar && !precisaRetorno(lead)) return false;
-      if (soRetornoPorEmail && !retornoPeloEmail(lead)) return false;
-      if (soSiteQuebrado && !siteQuebrado(lead.negocio, lead.diagnostico)) {
-        return false;
-      }
-      // ═══════════════════════════════════════════════════════
-      //  OS DOIS BOTÕES SE CANCELAVAM
-      // ═══════════════════════════════════════════════════════
-      //
-      //  "Esconder tratados" nasce LIGADO e esconde todo mundo que já foi
-      //  contatado. A fila de retorno é feita só de gente contatada.
-      //  Somados sem cuidado, clicar em "Para retornar" devolveria uma
-      //  lista vazia, e ele concluiria que a função não funciona.
-      //
-      //  Quando a fila de retorno está ligada, ela manda: é justamente
-      //  esse o pedido.
-      if (escondeTratados && !soParaRetornar && !soRetornoPorEmail) {
-        const algum = Object.values(lead.canais).some(
-          (c) => c.status !== "nao_contatado",
-        );
-        if (algum) return false;
-      }
-      return true;
-    });
-
-    // ═══════════════════════════════════════════════════════════
-    //  A FILA DE RETORNO TEM OUTRA ORDEM
-    // ═══════════════════════════════════════════════════════════
-    //
-    //  `pontuar` ordena por quem vale mais abordar, e desconta 10 de quem
-    //  já foi tratado. Numa lista feita SÓ de tratados, esse desconto é
-    //  igual para todos e a ordem vira quase aleatória.
-    //
-    //  O que importa aqui é outra coisa: quem está esperando há mais
-    //  tempo vai primeiro. É a ordem em que um vendedor de verdade
-    //  trabalharia a fila.
-    if (soParaRetornar || soRetornoPorEmail) {
-      // Em 24/09/2026 eram 187 retornos, e os 10 com o site quebrado (o
-      // retorno mais forte que existe) ficavam perdidos no meio. Eles vêm
-      // primeiro; dentro de cada grupo, quem espera há mais tempo.
-      return [...filtrados].sort(
-        (a, b) =>
-          Number(siteQuebrado(b.negocio, b.diagnostico)) -
-            Number(siteQuebrado(a.negocio, a.diagnostico)) ||
-          diasDesdeContato(b) - diasDesdeContato(a),
-      );
-    }
-
-    // Quem não tem site e dá para chamar no WhatsApp sobe. Ver `pontuar`
-    // para o critério: sem ordem, o melhor contato do dia fica na posição
-    // sessenta e nunca é visto.
-    return ordenarPorPotencial(filtrados);
-  }, [
-    leads,
-    filtroCanal,
-    filtroCidade,
-    filtroSegmento,
-    filtroTexto,
-    soSemSite,
-    soParaRetornar,
-    soRetornoPorEmail,
-    soSiteQuebrado,
-    escondeTratados,
-    mostrarForaDoPerfil,
-  ]);
-
-  /// ═══════════════════════════════════════════════════════════
-  ///  PARA HOJE
-  /// ═══════════════════════════════════════════════════════════
-  ///
-  ///  Pedido dele em 24/09/2026: o VOULT Leads 100% independente, sem
-  ///  arquivo preparado à mão dizendo por quem começar. Os dois montes que
-  ///  mais rendem ficam no topo da lista, contados e clicáveis: quem espera
-  ///  retorno, e quem tem o site quebrado e ainda não recebeu nada.
-  const retornosQuebrados = useMemo(
-    () =>
-      leads.filter(
-        (l) =>
-          !l.foraDoPerfil &&
-          precisaRetorno(l) &&
-          siteQuebrado(l.negocio, l.diagnostico),
-      ).length,
-    [leads],
-  );
-  const quebradosSemMensagem = useMemo(
-    () =>
-      leads.filter(
-        (l) =>
-          !l.foraDoPerfil &&
-          siteQuebrado(l.negocio, l.diagnostico) &&
-          Object.values(l.canais).every((c) => c.status === "nao_contatado"),
-      ).length,
-    [leads],
-  );
-
   /// Quantos estão esperando retorno hoje. Fica no botão, porque um botão
   /// que diz "Para retornar (18)" é um pedido de trabalho; um que só diz
   /// "Para retornar" é mais um filtro que ninguém clica. Rede e instituição
   /// não contam: retorno para quem nunca ia comprar é tempo jogado fora.
   const aguardandoRetorno = useMemo(
     () => leads.filter((l) => !l.foraDoPerfil && precisaRetorno(l)).length,
-    [leads],
-  );
-  /// Dos que esperam retorno, quantos podem receber por e-mail. Trocar de
-  /// canal alivia o limite do WhatsApp; ver `retornoPeloEmail`.
-  const retornosPorEmail = useMemo(
-    () => leads.filter((l) => !l.foraDoPerfil && retornoPeloEmail(l)).length,
-    [leads],
-  );
-  /// Quanto do limite mensal do WhatsApp já foi gasto com quem não
-  /// respondeu. Conta todo mundo: para o WhatsApp não existe "fora do
-  /// perfil". Ver `semRespostaNoWhatsapp`.
-  const whatsSemResposta = useMemo(() => semRespostaNoWhatsapp(leads), [leads]);
-  const whatsNoAviso = whatsSemResposta.mensagens >= AVISO_WHATSAPP_SEM_RESPOSTA;
-  const quantosForaDoPerfil = useMemo(
-    () => leads.filter((l) => l.foraDoPerfil).length,
     [leads],
   );
 
@@ -853,6 +637,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           { id: "gerar", rotulo: "Gerar lista", Icone: Search, grupo: "prospectar" },
           { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar", badge: leads.length || null },
           { id: "premium", rotulo: "Leads Premium", Icone: Crown, grupo: "prospectar" },
+          { id: "ligacao", rotulo: "Ligação", Icone: Phone, grupo: "prospectar" },
           { id: "historico", rotulo: "Histórico", Icone: History, grupo: "acompanhar", badge: aguardandoRetorno || null },
           { id: "canais", rotulo: "Canais", Icone: Radio, grupo: "acompanhar" },
           { id: "config", rotulo: "Configurações", Icone: Settings, grupo: "conta" },
@@ -940,7 +725,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
               canaisProprios={{ whatsapp: Boolean(config.whatsappProprio), instagram: config.instagramUsername || null }}
               onGerar={() => setVista("gerar")}
               onImportar={() => setImportando(true)}
-              onRetornos={() => { setSoParaRetornar(true); setVista("leads"); }}
+              onRetornos={() => setVista("leads")}
               onCanais={() => setVista("canais")}
             />
           )}
@@ -956,298 +741,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             />
           )}
 
-          {vista === "leads" && (
-            <section>
-              <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 pb-4">
-                <h1 className="text-3xl font-light tracking-tight">Leads</h1>
-                <span className="tabular text-sm text-ink-3">
-                  {visiveis.length} de {leads.length}
-                </span>
-                <span className="text-sm text-ink-3">
-                  {analisando > 0 && (
-                    <span className="flex items-center gap-2 text-accent-lit">
-                      <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-accent-lit" />
-                      analisando {analisando}{" "}
-                      {analisando === 1 ? "site" : "sites"}
-                    </span>
-                  )}
-                </span>
-                <span className="flex-1" />
-                <button
-                  onClick={() => setSoSemSite((v) => !v)}
-                  className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                    soSemSite
-                      ? "border-accent bg-accent/12"
-                      : "border-white/10 text-ink-3 hover:text-off"
-                  }`}
-                >
-                  Só sem site
-                </button>
-                {/* Só aparece quando há alguém esperando. Botão que vive
-                    marcando zero vira paisagem e para de ser lido. */}
-                {aguardandoRetorno > 0 && (
-                  <button
-                    onClick={() => {
-                      setSoParaRetornar((v) => !v);
-                      setSoRetornoPorEmail(false);
-                    }}
-                    className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                      soParaRetornar
-                        ? "border-accent bg-accent/12"
-                        : "border-white/10 text-ink-3 hover:text-off"
-                    }`}
-                    title={`Contatados há ${DIAS_PARA_RETORNAR} dias ou mais que ainda não responderam. Os mais antigos primeiro.`}
-                  >
-                    Para retornar ({aguardandoRetorno})
-                  </button>
-                )}
-                <button
-                  onClick={() => setEscondeTratados((v) => !v)}
-                  className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                    escondeTratados
-                      ? "border-accent bg-accent/12"
-                      : "border-white/10 text-ink-3 hover:text-off"
-                  }`}
-                >
-                  Esconder tratados
-                </button>
-                {quantosForaDoPerfil > 0 && (
-                  <button
-                    onClick={() => setMostrarForaDoPerfil((v) => !v)}
-                    className={`rounded-btn border px-3 py-1.5 text-sm transition ${
-                      mostrarForaDoPerfil
-                        ? "border-accent bg-accent/12"
-                        : "border-white/10 text-ink-3 hover:text-off"
-                    }`}
-                    title="Leads que entraram antes dos filtros e que hoje seriam descartados: rede, franquia, instituição. Nada foi apagado."
-                  >
-                    {mostrarForaDoPerfil ? "Esconder" : "Mostrar"} fora do perfil ({quantosForaDoPerfil})
-                  </button>
-                )}
-                {leads.length > 0 && (
-                  <button
-                    onClick={() => baixarCSV(visiveis)}
-                    className="rounded-btn border border-white/10 px-3 py-1.5 text-sm text-ink-3 transition hover:border-white/25 hover:text-off"
-                    title="Exporta o que está na tela, com os filtros aplicados"
-                  >
-                    Exportar CSV
-                  </button>
-                )}
-              </div>
 
-              {/* Para hoje: ver o comentário de `quebradosSemMensagem`. A
-                  linha do WhatsApp aparece mesmo sem retorno esperando:
-                  ver `semRespostaNoWhatsapp`. */}
-              {(aguardandoRetorno > 0 ||
-                quebradosSemMensagem > 0 ||
-                whatsSemResposta.mensagens > 0) && (
-                <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
-                  {(aguardandoRetorno > 0 || quebradosSemMensagem > 0) && (
-                    <span className="text-ink-2">Para hoje:</span>
-                  )}
-                  {retornosQuebrados > 0 && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setSoParaRetornar(true);
-                          setSoSiteQuebrado(true);
-                          setSoRetornoPorEmail(false);
-                        }}
-                        className="font-medium text-accent-lit underline underline-offset-2 transition hover:text-off"
-                      >
-                        {retornosQuebrados}{" "}
-                        {retornosQuebrados === 1
-                          ? "retorno com o site quebrado"
-                          : "retornos com o site quebrado"}
-                      </button>
-                      <span className="text-ink-3">·</span>
-                    </>
-                  )}
-                  {aguardandoRetorno > 0 && (
-                    <button
-                      onClick={() => {
-                        setSoParaRetornar(true);
-                        setSoSiteQuebrado(false);
-                        setSoRetornoPorEmail(false);
-                      }}
-                      className="text-accent-lit underline underline-offset-2 transition hover:text-off"
-                    >
-                      {aguardandoRetorno}{" "}
-                      {aguardandoRetorno === 1 ? "retorno esperando" : "retornos esperando"}
-                    </button>
-                  )}
-                  {retornosPorEmail > 0 && (
-                    <>
-                      <span className="text-ink-3">·</span>
-                      <button
-                        onClick={() => {
-                          setSoRetornoPorEmail(true);
-                          setSoParaRetornar(false);
-                          setSoSiteQuebrado(false);
-                        }}
-                        className="text-accent-lit underline underline-offset-2 transition hover:text-off"
-                        title="Esperam retorno no WhatsApp e têm um e-mail que nunca recebeu nada. Trocar de canal chega em quem ignorou o WhatsApp, e o e-mail não pesa no limite dele. No card, use o botão de e-mail."
-                      >
-                        {retornosPorEmail}{" "}
-                        {retornosPorEmail === 1 ? "pode ir por e-mail" : "podem ir por e-mail"}
-                      </button>
-                    </>
-                  )}
-                  {aguardandoRetorno > 0 && quebradosSemMensagem > 0 && (
-                    <span className="text-ink-3">·</span>
-                  )}
-                  {quebradosSemMensagem > 0 && (
-                    <button
-                      onClick={() => {
-                        setSoSiteQuebrado(true);
-                        setSoParaRetornar(false);
-                        setSoRetornoPorEmail(false);
-                        setEscondeTratados(true);
-                      }}
-                      className="text-accent-lit underline underline-offset-2 transition hover:text-off"
-                    >
-                      {quebradosSemMensagem} com o site quebrado, ainda sem
-                      mensagem
-                    </button>
-                  )}
-                  {(soParaRetornar || soSiteQuebrado || soRetornoPorEmail) && (
-                    <button
-                      onClick={() => {
-                        setSoParaRetornar(false);
-                        setSoSiteQuebrado(false);
-                        setSoRetornoPorEmail(false);
-                      }}
-                      className="ml-auto text-xs text-ink-3 transition hover:text-off"
-                    >
-                      Ver todos
-                    </button>
-                  )}
-                  {whatsSemResposta.mensagens > 0 && (
-                    <p
-                      className={`w-full text-xs ${whatsNoAviso ? "text-warn" : "text-ink-3"}`}
-                      title="Desde outubro de 2025 o WhatsApp limita por mês as mensagens para quem não responde. O número não é público; perto dele, o WhatsApp mostra um contador no topo da conversa. Quem respondeu sai desta conta quando é marcado aqui."
-                    >
-                      WhatsApp, últimos {JANELA_LIMITE_WHATSAPP_DIAS} dias:{" "}
-                      {whatsSemResposta.conversas}{" "}
-                      {whatsSemResposta.conversas === 1 ? "conversa" : "conversas"} sem
-                      resposta, com {whatsSemResposta.mensagens}{" "}
-                      {whatsSemResposta.mensagens === 1 ? "mensagem" : "mensagens"}.
-                      {whatsNoAviso &&
-                        " O WhatsApp limita isso por mês. Confira se ele mostra um contador ao abrir conversa com número novo, marque quem respondeu e mande por e-mail os retornos que puder."}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* ═══════════════════════════════════════════════════════
-                  OS FILTROS DA LISTA
-                  ═══════════════════════════════════════════════════════
-
-                  Cidade e segmento saem do que ELE tem, não de uma lista
-                  fixa: quem nunca buscou em Pelotas não precisa ver
-                  Pelotas na caixa. */}
-              {leads.length > 0 && (
-                <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <input
-                    value={filtroTexto}
-                    onChange={(e) => setFiltroTexto(e.target.value)}
-                    placeholder="Procurar pelo nome"
-                    className="campo w-full"
-                  />
-                  <select
-                    value={filtroCidade}
-                    onChange={(e) => setFiltroCidade(e.target.value)}
-                    className="campo w-full"
-                  >
-                    <option value="todas">
-                      Todas as cidades ({cidadesNaLista.length})
-                    </option>
-                    {cidadesNaLista.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={filtroSegmento}
-                    onChange={(e) => setFiltroSegmento(e.target.value)}
-                    className="campo w-full"
-                  >
-                    <option value="todos">
-                      Todos os segmentos ({segmentosNaLista.length})
-                    </option>
-                    {segmentosNaLista.map((s) => (
-                      <option key={s} value={s}>
-                        {segmentoEmPortugues(s)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={filtroCanal}
-                    onChange={(e) =>
-                      setFiltroCanal(e.target.value as CanalId | "todos")
-                    }
-                    className="campo w-full"
-                  >
-                    <option value="todos">Qualquer canal</option>
-                    <option value="whatsapp">Só com WhatsApp</option>
-                    <option value="instagram">Só com Instagram</option>
-                    <option value="email">Só com e-mail</option>
-                  </select>
-                </div>
-              )}
-
-              {visiveis.length === 0 ? (
-                <p className="py-16 text-center text-sm text-ink-3">
-                  {leads.length === 0
-                    ? "Nenhum lead ainda. Gere uma lista ou importe a sua."
-                    : "Nenhum lead com os filtros atuais."}
-                </p>
-              ) : (
-                <>
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {visiveis.map((lead) => (
-                      <CardLead
-                        key={lead.negocio.placeId}
-                        lead={lead}
-                        onProspectar={(canal) =>
-                          setProspectando({ lead, canal })
-                        }
-                        onNumeroVazio={() =>
-                          marcarCanal(
-                            lead.negocio.placeId,
-                            "whatsapp",
-                            "numero_vazio",
-                          )
-                        }
-                        onMarcarStatus={(canal, status) =>
-                          marcarCanal(lead.negocio.placeId, canal, status)
-                        }
-                      />
-                    ))}
-                  </div>
-
-                  {/* A licença ODbL do OpenStreetMap exige crédito visível. */}
-                  {origem === "osm" && (
-                    <p className="mt-8 text-xs text-ink-3">
-                      Dados ©{" "}
-                      <a
-                        href="https://www.openstreetmap.org/copyright"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline transition hover:text-off"
-                      >
-                        colaboradores do OpenStreetMap
-                      </a>
-                      , sob licença ODbL.
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          )}
-
-          {vista === "premium" && <LeadsPremium />}
+          {vista === "leads" && <LeadsPremium camada="padrao" />}
+          {vista === "premium" && <LeadsPremium camada="premium" />}
+          {vista === "ligacao" && <Ligacao />}
           {vista === "historico" && <Historico registros={historico} />}
 
           {vista === "canais" && (
