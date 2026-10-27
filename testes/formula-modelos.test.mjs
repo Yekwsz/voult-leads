@@ -157,3 +157,17 @@ test("conversa e gancho: o lead premium não recebe oferta de site", async () =>
   assert.equal(ganchoDoLead(l.negocio, null, "premium").texto, "Agenda, atendimento e retorno de clientes");
   assert.equal(ganchoDoLead(l.negocio, null, "premium").forte, false);
 });
+
+test("as respostas do lead premium não oferecem site nem inventam preço", async () => {
+  const { roteiroDeResposta } = await import("../.teste-build/premium.js");
+  const dados = { nome: "Clínica Sorriso", nicho: "Odontologia", decisor: "a Dra. Ana" };
+  const premium = roteiroDeResposta({ ...dados, camada: "premium" });
+  const padrao = roteiroDeResposta(dados);
+  assert.deepEqual(premium.map((r) => r.situacao.length > 0), padrao.map(() => true));
+  assert.equal(premium.length, padrao.length);
+  for (const r of premium) {
+    assert.doesNotMatch(r.texto, /\bsites?\b|prévia|R\$|Oi, tudo bem/i, r.situacao);
+    assert.doesNotMatch(`${r.situacao} ${r.texto}`, /[—–]/, r.situacao);
+  }
+  assert.ok(padrao.some((r) => /\bsite\b/.test(r.texto)), "o padrão continua com site");
+});

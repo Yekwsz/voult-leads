@@ -664,9 +664,11 @@ export function roteiroDeResposta(lead: {
   nome: string;
   nicho: string | null;
   decisor?: string | null;
+  camada?: string | null;
 }): Resposta[] {
   const nome = lead.nome;
   const quem = lead.decisor?.trim() || "a pessoa responsável";
+  if (camadaDe(lead.camada) === "premium") return respostasPremium(nome, quem);
   return [
     {
       situacao: "Quer ver o vídeo (peça o vídeo ao Claude e mande junto)",
@@ -727,6 +729,76 @@ export function roteiroDeResposta(lead: {
     {
       situacao: "Fechou",
       texto: `Perfeito! Os próximos passos: te mando agora o Pix da primeira metade (R$ 600), vocês me mandam o logo, as fotos que quiserem e a lista de tratamentos, e o site fica no ar em até 7 dias. A segunda metade é só quando estiver no ar. Pode ser?`,
+    },
+  ];
+}
+
+/// As mesmas 15 situações, para o lead premium (26/10/2026). Ele já tem site,
+/// então nada aqui oferece site: o assunto é agenda online com lembrete,
+/// atendimento no WhatsApp, retorno de clientes, painel de dados e
+/// automações. O preço dos serviços não está definido, então a resposta não
+/// inventa número: conduz para entender o cenário e mostrar o exemplo.
+function respostasPremium(nome: string, quem: string): Resposta[] {
+  return [
+    {
+      situacao: "Quer ver o vídeo (peça o vídeo ao Claude e mande junto)",
+      texto: `Claro! Aqui está o exemplo de como ficariam a agenda online, o atendimento no WhatsApp e o retorno de clientes da ${nome}.\n\nMe diz o que achou e o que mudaria. Qual parte faria mais diferença no dia a dia de vocês?`,
+    },
+    {
+      situacao: "A recepção vai passar para o responsável",
+      texto: `Perfeito, muito obrigado! Qual o nome de quem decide? Se puder me passar o contato, eu mando direto um vídeo curto de exemplo, assim ninguém precisa repassar nada.`,
+    },
+    {
+      situacao: "Passaram o contato do responsável",
+      texto: `Quantos clientes pedem orçamento na ${nome} e somem por demora na resposta?\n\nA recepção me passou o seu contato. Quando a mensagem chega com a equipe ocupada, a resposta sai no dia seguinte e a pessoa já falou com outro lugar.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: atendimento automático no WhatsApp, agenda online com lembrete e retorno de clientes.\n\nPosso te mandar um vídeo de exemplo de 2 minutos?`,
+    },
+    {
+      situacao: "Perguntou o preço",
+      texto: `O valor depende do que faz sentido para a ${nome}: agenda com lembrete, atendimento automático, retorno de clientes ou painel de dados. Prefiro entender o cenário e mostrar o exemplo antes de falar de número, para não passar algo fora de contexto.\n\nComo funciona a agenda de vocês hoje?`,
+    },
+    {
+      situacao: "Perguntou da manutenção",
+      texto: `Depois de funcionando, eu acompanho e ajusto o que vocês pedirem: horários, mensagens automáticas, lembretes. Vocês não precisam mexer em nada.`,
+    },
+    {
+      situacao: "Pediu para mandar por e-mail",
+      texto: `Claro! Mando ainda hoje o vídeo de exemplo e um resumo. Qual o melhor e-mail? E para quem eu endereço?`,
+    },
+    {
+      situacao: "Mandou por e-mail (avisar no WhatsApp)",
+      texto: `Enviei agora para o e-mail, com o vídeo e o resumo. Posso te chamar na quinta para saber o que ${quem} achou?`,
+    },
+    {
+      situacao: "Vão avaliar ou disse que vai pensar",
+      texto: `Combinado! Posso te chamar na quinta para saber o que acharam? Se ajudar na decisão, deixo um exemplo funcionando para ${quem} ver no celular antes, sem compromisso.`,
+    },
+    {
+      situacao: "Gostou e quer saber mais",
+      texto: `Que bom! Para ajustar ao que vocês precisam: o que mais pesa hoje, as faltas na agenda, a demora na resposta ou os clientes que não voltam? Com isso eu te mostro a proposta numa conversa de 10 minutos. Qual o melhor horário amanhã?`,
+    },
+    {
+      situacao: "Disse que nunca pensou nisso",
+      texto: `É bem comum! Muita coisa se resolve no WhatsApp e na agenda, e o que se perde fica no meio: a resposta que demora, o horário que vaga, o cliente que não volta. Posso te mostrar em 2 minutos como isso fica automático?`,
+    },
+    {
+      situacao: "Disse que já tem agenda ou WhatsApp",
+      texto: `Faz sentido, e dá para seguir do jeito que vocês trabalham. A diferença é o lembrete que sai sozinho, a resposta na hora e o aviso de quem precisa voltar. Posso mostrar como isso entra no que vocês já usam?`,
+    },
+    {
+      situacao: "Achou caro",
+      texto: `Entendo. Dá para começar por uma parte só, como a agenda com lembrete, e crescer depois. Quer que eu te passe as opções?`,
+    },
+    {
+      situacao: "Disse que não tem interesse",
+      texto: `Sem problema, obrigado por ver! Se quiser, te mando 3 ajustes simples no atendimento e na agenda de vocês, sem custo. Posso mandar?`,
+    },
+    {
+      situacao: "Perguntou quem é você ou desconfiou",
+      texto: `Sou o Pietro, da VOULT, aqui de Canoas. Faço sistemas de atendimento e gestão para clínicas e negócios da região, e os trabalhos estão em www.voult.net.br. Vi a ${nome} no Google e montei um exemplo por conta própria, sem compromisso. Se preferir, passo aí para conversar pessoalmente.`,
+    },
+    {
+      situacao: "Fechou",
+      texto: `Perfeito! Os próximos passos: te mando a proposta com o que combinamos, vocês me passam os horários, as mensagens que usam hoje e a lista de procedimentos, e eu configuro tudo. Pode ser?`,
     },
   ];
 }

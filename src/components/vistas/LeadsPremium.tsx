@@ -809,6 +809,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                     nome: l.nome,
                     nicho: l.nicho,
                     decisor: l.decisor,
+                    camada: l.camada,
                   }).map((r) => {
                     const chave = `${l.id}-${r.situacao}`;
                     return (
