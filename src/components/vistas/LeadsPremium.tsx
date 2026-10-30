@@ -20,6 +20,7 @@ import {
   segmentoDoNicho,
   periodoDoEnvio,
   mudancaDeStatus,
+  mensagemDoBanco,
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { camadaDe } from "@/lib/tipos";
@@ -143,7 +144,7 @@ const BOTAO_LEVE =
 function textoInicial(l: LeadPremium) {
   // Teste A/B de 22/10: os leads com versao hook1..hook5 trazem a mensagem
   // pronta no banco; {prazo} vira "dia da semana, dd/mm", 2 dias depois de hoje.
-  if (l.versao?.startsWith("hook") && l.mensagem) {
+  if (mensagemDoBanco(l.versao) && l.mensagem) {
     const d = new Date(Date.now() + 2 * 86_400_000);
     const prazo = new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Sao_Paulo",
@@ -283,7 +284,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
             // que o funil compara as taxas de resposta
             versao:
               lead.status === "novo"
-                ? lead.versao?.startsWith("hook")
+                ? mensagemDoBanco(lead.versao)
                   ? lead.versao
                   : `v9-${camadaDe(lead.camada)}-${varianteDoLead(lead)}`
                 : lead.versao,

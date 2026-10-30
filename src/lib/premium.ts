@@ -586,6 +586,13 @@ export function contarAbas<T extends ComHistorico>(
 /// Abas da tela: cada lead aparece em uma, e só uma. A ordem alfabética ajuda
 /// a achar o lead pelo nome.
 
+/// Versões cuja mensagem já vem pronta no banco: "hook1".."hook5" (teste A/B de
+/// 22/10) e as da fórmula nova de 26/10 (impacto, dor, solução e CTA), "impacto-*"
+/// para a aba Leads e "premium-*" para a Leads Premium. As outras são geradas no código.
+export function mensagemDoBanco(versao: string | null | undefined) {
+  return /^(hook|impacto|premium)/.test(versao ?? "");
+}
+
 /// "hook1".."hook5" do teste A/B; o resto vem depois.
 function pesoHook(versao: string | null | undefined) {
   const m = /^hook(\d)/.exec(versao ?? "");
