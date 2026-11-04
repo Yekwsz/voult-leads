@@ -1,0 +1,330 @@
+/// ══════════════════════════════════════════════════════════════
+///  RETOMADA (04/11/2026)
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido do Pietro: uma lista só de quem JÁ conversou (respondeu, viu,
+///  encaminhou, ficou de ver), para retomar sem tratar como contato frio.
+///  Diferente da aba "Para retomar" da Leads Premium, que agenda o 1º e o 2º
+///  retorno por prazo: aqui o filtro é pela situação da conversa, e a
+///  mensagem pergunta o que aconteceu desde a última conversa.
+///
+///  Nenhuma coluna nova no banco. O status segue o que o app já grava
+///  (`respondeu`, `reuniao`, `perdeu`), e o que o banco não sabe (quem
+///  perguntou preço, quem já recebeu a retomada hoje) fica só neste
+///  navegador, como o contador de ligações.
+
+export type FaixaRetomada =
+  | "interesse"
+  | "preco"
+  | "vouver"
+  | "visto"
+  | "sem"
+  | "nao";
+
+export const FAIXAS_RETOMADA: FaixaRetomada[] = [
+  "interesse",
+  "preco",
+  "vouver",
+  "visto",
+  "sem",
+  "nao",
+];
+
+export const ROTULO_FAIXA_RETOMADA: Record<FaixaRetomada, string> = {
+  interesse: "Demonstrou interesse",
+  preco: "Perguntou preço",
+  vouver: "Vou ver",
+  visto: "Visto sem resposta",
+  sem: "Sem resposta",
+  nao: "Não",
+};
+
+/// Status do banco que entram na lista. "novo" nunca conversou e "fechou" já é cliente.
+const FAIXA_DO_STATUS: Record<string, FaixaRetomada> = {
+  respondeu: "interesse",
+  reuniao: "interesse",
+  encaminhou: "vouver",
+  visto: "visto",
+  enviado: "sem",
+  perdeu: "nao",
+};
+
+export type LeadRetomada = {
+  id: string;
+  status: string;
+  nicho: string | null;
+  avaliacoes: number | null;
+  enviado_em: string | null;
+  retomado_em: string | null;
+  retomadas?: number | null;
+};
+
+/// Em qual faixa o lead cai. `perguntouPreco` vem do registro local, porque o
+/// banco não guarda isso. Quem já disse não ou ainda não foi contatado não vira
+/// "perguntou preço". Devolve null para quem não entra na lista.
+export function faixaDaRetomada(
+  lead: Pick<LeadRetomada, "status">,
+  perguntouPreco = false,
+): FaixaRetomada | null {
+  const base = FAIXA_DO_STATUS[lead.status];
+  if (!base) return null;
+  if (perguntouPreco && base !== "nao") return "preco";
+  return base;
+}
+
+/// Data da última interação registrada: o último retorno ou, sem ele, o envio.
+export function ultimaInteracao(lead: LeadRetomada): string | null {
+  return lead.retomado_em ?? lead.enviado_em ?? null;
+}
+
+/// Mensagem-padrão do Pietro (04/11/2026): uma pergunta, sem pressão, sem preço.
+export const MENSAGEM_RETOMADA_PADRAO =
+  "Oi, tudo bem? Desde a nossa última conversa, aconteceu alguma coisa que a gente não conseguiu fechar? Queria saber como vocês estão agora. Se fizer sentido, podemos ter uma conversa rápida e simples com o responsável, no horário que for melhor.";
+
+/// Quem perguntou preço recebe o valor primeiro e a faixa depois. Preços oficiais
+/// de 03/11/2026; só vão para quem perguntou.
+export const MENSAGEM_RETOMADA_PRECO =
+  "Oi, tudo bem? Sobre o valor que você perguntou: a entrada é o Raio-X do Atendimento, R$ 147, entregue em 48 horas e abatido se você contratar algo em até 30 dias. Depois disso, a landing page custa R$ 750, o site completo R$ 1.200 mais R$ 120 por mês, e o site com integração R$ 2.500. Qual desses faz mais sentido para vocês?";
+
+export const MENSAGEM_AGRADECIMENTO =
+  "Obrigado pela resposta. Fica registrado, e não vou mais te procurar sobre isso.";
+
+export function mensagemDaRetomada(faixa: FaixaRetomada): string {
+  if (faixa === "preco") return MENSAGEM_RETOMADA_PRECO;
+  if (faixa === "nao") return MENSAGEM_AGRADECIMENTO;
+  return MENSAGEM_RETOMADA_PADRAO;
+}
+
+export type ResultadoRetomada = "respondeu" | "marcou" | "nao";
+
+export const ROTULO_RESULTADO: Record<ResultadoRetomada, string> = {
+  respondeu: "Respondeu",
+  marcou: "Marcou conversa",
+  nao: "Não",
+};
+
+/// Quanto cada status "avançou" no funil. O resultado nunca faz um lead voltar
+/// para trás (quem já tem reunião marcada não vira só "respondeu").
+const PESO_STATUS: Record<string, number> = {
+  novo: 0,
+  enviado: 1,
+  visto: 2,
+  encaminhou: 3,
+  respondeu: 4,
+  reuniao: 5,
+  fechou: 6,
+};
+
+/// Que status gravar para o resultado da retomada. Devolve null quando não
+/// há nada a mudar (o status atual já é igual ou mais adiantado).
+export function statusDoResultado(
+  statusAtual: string,
+  resultado: ResultadoRetomada,
+): string | null {
+  if (statusAtual === "fechou") return null;
+  if (resultado === "nao") return statusAtual === "perdeu" ? null : "perdeu";
+  const novo = resultado === "marcou" ? "reuniao" : "respondeu";
+  if (statusAtual === "perdeu") return novo;
+  return (PESO_STATUS[novo] ?? 0) > (PESO_STATUS[statusAtual] ?? 0) ? novo : null;
+}
+
+const ORDEM_FAIXA: Record<FaixaRetomada, number> = {
+  interesse: 0,
+  preco: 1,
+  vouver: 2,
+  visto: 3,
+  sem: 4,
+  nao: 5,
+};
+
+/// Grupo do nicho para o filtro. O nicho vem livre do banco ("Implantes e
+/// odontologia", "Estética avançada"), então agrupa por palavra.
+export function grupoDoNicho(nicho: string | null | undefined): string {
+  const n = String(nicho ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+  if (/veter/.test(n)) return "Veterinária";
+  if (/odont|dent|implant|ortodon|protese|endodon|periodon|bucomax/.test(n))
+    return "Odontologia";
+  if (/fisio/.test(n)) return "Fisioterapia";
+  if (/estetic|harmon|massot|depila|biomed|full face|spa|beleza|cabel/.test(n))
+    return "Estética";
+  if (/oficina|automot|mecanic/.test(n)) return "Oficina";
+  if (/imobili/.test(n)) return "Imobiliária";
+  if (/escola|educa|ensino/.test(n)) return "Escola";
+  return "Outros";
+}
+
+/// A fila: só quem entra na lista, na ordem de chance (interesse, preço, vou ver,
+/// visto, sem resposta, não); dentro da faixa, quem tem reunião, depois mais
+/// retornos já feitos, depois mais avaliações. Sort estável.
+export function filaDeRetomada<T extends LeadRetomada>(
+  lista: T[],
+  precos: Record<string, boolean> = {},
+): { lead: T; faixa: FaixaRetomada }[] {
+  const itens: { lead: T; faixa: FaixaRetomada }[] = [];
+  for (const lead of lista) {
+    const faixa = faixaDaRetomada(lead, !!precos[lead.id]);
+    if (faixa) itens.push({ lead, faixa });
+  }
+  return itens.sort(
+    (a, b) =>
+      ORDEM_FAIXA[a.faixa] - ORDEM_FAIXA[b.faixa] ||
+      (b.lead.status === "reuniao" ? 1 : 0) - (a.lead.status === "reuniao" ? 1 : 0) ||
+      (b.lead.retomadas ?? 0) - (a.lead.retomadas ?? 0) ||
+      (b.lead.avaliacoes ?? 0) - (a.lead.avaliacoes ?? 0),
+  );
+}
+
+/// ─── Registro local (só neste navegador) ───
+export type RegistroRetomada = {
+  /// quem perguntou preço (o banco não guarda isso)
+  preco: Record<string, boolean>;
+  /// quando o Pietro marcou "Enviei" (ISO) e o último resultado marcado
+  enviei: Record<string, string>;
+  resultado: Record<string, { tipo: ResultadoRetomada; em: string }>;
+};
+
+export function registroRetomadaVazio(): RegistroRetomada {
+  return { preco: {}, enviei: {}, resultado: {} };
+}
+
+const TIPOS_RESULTADO: ResultadoRetomada[] = ["respondeu", "marcou", "nao"];
+
+/// Lê o que estava no localStorage sem confiar nele: formato errado ou texto
+/// quebrado volta ao registro vazio, e entradas inválidas são descartadas.
+export function lerRegistroRetomada(texto: string | null): RegistroRetomada {
+  const vazio = registroRetomadaVazio();
+  if (!texto) return vazio;
+  try {
+    const x = JSON.parse(texto) as Partial<RegistroRetomada> | null;
+    if (!x || typeof x !== "object") return vazio;
+    const r = registroRetomadaVazio();
+    for (const [id, v] of Object.entries(x.preco ?? {})) if (v === true) r.preco[id] = true;
+    for (const [id, v] of Object.entries(x.enviei ?? {}))
+      if (typeof v === "string") r.enviei[id] = v;
+    for (const [id, v] of Object.entries(x.resultado ?? {}))
+      if (v && TIPOS_RESULTADO.includes(v.tipo) && typeof v.em === "string")
+        r.resultado[id] = { tipo: v.tipo, em: v.em };
+    return r;
+  } catch {
+    return vazio;
+  }
+}
+
+export type LeadInteressado = LeadRetomada & {
+  nome?: string;
+  endereco?: string | null;
+};
+
+/// Um interessado tem status de conversa ativa ou foi marcado como "Não"
+/// nesta aba e está registrado localmente com esse resultado.
+export function ehInteressado(
+  lead: Pick<LeadRetomada, "id" | "status">,
+  forcados: Set<string>,
+): boolean {
+  return (
+    lead.status === "respondeu" ||
+    lead.status === "reuniao" ||
+    lead.status === "encaminhou" ||
+    (lead.status === "perdeu" && forcados.has(lead.id))
+  );
+}
+
+/// Organiza os interessados pela data da última interação, preservando a
+/// ordem original quando as datas forem iguais ou estiverem ausentes.
+export function filaDeInteressados<T extends LeadRetomada>(
+  lista: T[],
+  precos: Record<string, boolean> = {},
+  forcados: Set<string> = new Set(),
+): { lead: T; faixa: FaixaRetomada }[] {
+  return lista
+    .map((lead, indice) => ({ lead, indice }))
+    .filter(({ lead }) => ehInteressado(lead, forcados))
+    .sort((a, b) => {
+      const da = ultimaInteracao(a.lead);
+      const db = ultimaInteracao(b.lead);
+      if (!da && !db) return a.indice - b.indice;
+      if (!da) return 1;
+      if (!db) return -1;
+      const diferenca = new Date(da).getTime() - new Date(db).getTime();
+      return (Number.isNaN(diferenca) ? 0 : diferenca) || a.indice - b.indice;
+    })
+    .map(({ lead }) => ({
+      lead,
+      faixa: faixaDaRetomada(lead, !!precos[lead.id]) ?? "interesse",
+    }));
+}
+
+/// Resumo do combinado conforme o status atual do lead.
+export function combinadoDoLead(lead: Pick<LeadRetomada, "status">): string {
+  if (lead.status === "respondeu") return "Respondeu; a conversa terminou sem fechar.";
+  if (lead.status === "reuniao") return "Reunião marcada; ainda não fechou.";
+  if (lead.status === "encaminhou")
+    return "Encaminhou para quem decide; sem retorno registrado.";
+  if (lead.status === "perdeu") return "Disse que não.";
+  return "";
+}
+
+export type EntradaNovoInteressado = {
+  usuario_id: string;
+  nome: string;
+  telefone: string;
+  nicho?: string;
+  data: string;
+  observacao?: string;
+  camada: "padrao" | "premium";
+};
+
+export type LinhaNovoInteressado = {
+  usuario_id: string;
+  slug: string;
+  nome: string;
+  nicho: string | null;
+  telefone: string;
+  whatsapp: string;
+  observacao: string | null;
+  status: "respondeu";
+  enviado_em: string;
+  camada: "padrao" | "premium";
+};
+
+/// Valida e monta somente os campos necessários para inserir um interessado.
+export function validarNovoInteressado(
+  entrada: EntradaNovoInteressado,
+):
+  | { ok: true; linha: LinhaNovoInteressado }
+  | { ok: false; erro: string } {
+  const nome = String(entrada?.nome ?? "").trim();
+  const telefone = String(entrada?.telefone ?? "").trim();
+  const data = String(entrada?.data ?? "");
+  if (nome.length < 2) return { ok: false, erro: "Informe um nome com pelo menos 2 letras." };
+  if (telefone.replace(/\D/g, "").length < 10)
+    return { ok: false, erro: "Informe um telefone com pelo menos 10 dígitos." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(new Date(`${data}T12:00:00-03:00`).getTime()))
+    return { ok: false, erro: "Informe uma data válida para a última conversa." };
+  if (!entrada.usuario_id) return { ok: false, erro: "Não foi possível identificar o usuário." };
+  if (entrada.camada !== "padrao" && entrada.camada !== "premium")
+    return { ok: false, erro: "Selecione uma camada válida." };
+
+  const slugNome = nome
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const linha: LinhaNovoInteressado = {
+    usuario_id: entrada.usuario_id,
+    slug: `interessado-${slugNome}-${Date.now().toString(36)}`,
+    nome,
+    nicho: String(entrada.nicho ?? "").trim() || null,
+    telefone,
+    whatsapp: telefone,
+    observacao: String(entrada.observacao ?? "").trim() || null,
+    status: "respondeu",
+    enviado_em: new Date(`${data}T12:00:00-03:00`).toISOString(),
+    camada: entrada.camada,
+  };
+  return { ok: true, linha };
+}
