@@ -91,13 +91,14 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
 - Sugestão feita a ele: ligar o projeto da Vercel ao GitHub (Settings, Git) para cada push publicar sozinho, como o site da VOULT.
 - Tela do limite ainda não vista: o painel fica atrás do login e o Chrome dele estava deslogado. Pedir um print do "Para hoje".
 
-17. **Achar dono pelo CNPJ** (09/11/2026, pedido dele: o telefone do Google cai em chatbot ou secretária, ele quer o dono):
-   - `src/lib/receita.ts`: CNPJ do campo colado, do rodapé do site ou da Brave Search API; BrasilAPI com reserva em minhareceita.org (cache 24 h, uma consulta a cada 400 ms); confere cidade, situação ATIVA e nome/endereço; dono = sócio-administrador (MEI: razão social sem o CPF); celular do cadastro vira o WhatsApp só de lead "novo" nunca aberto. Nenhum CPF é lido.
-   - `/api/dono` (60 por hora), linha "Dono: ... · telefone do cadastro" e botão "Achar dono (CNPJ)" no card de `LeadsPremium`; sem CNPJ, campo "Colar CNPJ".
-   - Migração `supabase/dono-receita.sql` (só colunas em `leads_premium`) **NÃO aplicada**: o classificador barrou. As colunas do dono são lidas à parte, então a lista abre mesmo sem ela, mas o botão só grava depois.
-   - Raspar Bing/DuckDuckGo foi descartado: DuckDuckGo devolve desafio anti-robô e Bing devolve resultado sem relação. Busca automática só com `BRAVE_SEARCH_API_KEY` na Vercel. Gemini com Google Search deu 429 (cota).
-   - Rodada em 20 leads "novo" (odontologia, RS): com a busca do Bing ainda funcionando, 1 de 20 achou CNPJ (Behenck Odontologia: dono Juliano Behenck, sócio-administrador; telefone do cadastro fixo, então não virou WhatsApp). 19 sem CNPJ achável: a maioria é dentista autônomo, sem CNPJ próprio. 0 ganharam telefone direto.
-   - 11 testes em `testes/receita.test.mjs` (181 no total).
+17. **Achar dono pelo CNPJ** (09/11/2026, pedido dele: o telefone do Google cai em chatbot ou secretária, ele quer o dono; "os leads de amanhã em diante são direto com o dono"):
+   - `src/lib/receita.ts`: CNPJ colado no card, do rodapé do site ou da busca pela Serper (`SERPER_API_KEY`, a mesma dos scripts de lead; Brave de reserva). BrasilAPI com reserva em minhareceita.org (cache 24 h, uma consulta a cada 400 ms). Confere cidade, situação ATIVA, nome e endereço; nome só em parte exige atividade do CNPJ no mesmo ramo do lead; CEP terminado em 000 não conta como endereço. Dono = sócio cujo nome está no nome do negócio, senão o administrador (MEI: razão social sem o CPF). O celular do cadastro vira o WhatsApp só de lead "novo" nunca aberto. Nenhum CPF é lido.
+   - Card de `LeadsPremium`: "Achar dono (CNPJ)", linha "Dono: ... · telefone do cadastro" e campo "Colar CNPJ". Rota `/api/dono` (60 por hora).
+   - Em lote, ligado por padrão para todo lead novo: `node scripts/achar-donos.mjs` depois de cada leva de leads (`--ver` só mostra).
+   - Migração `supabase/dono-receita.sql` (só colunas em `leads_premium`) **NÃO aplicada**: o classificador barrou. A lista abre sem ela; o botão e o script só gravam depois.
+   - Raspar Bing/DuckDuckGo/cnpj.biz foi descartado (desafio anti-robô, 403, resultado sem relação). Gemini com busca: 429. Perplexity: sem crédito.
+   - Rodada nos 20 leads "novo" mais recentes (odontologia, RS), sem gravar: 10 com CNPJ e dono conferidos (eram 1 com o Bing). 0 com telefone direto: nos 10, o telefone do cadastro é fixo (muitas vezes o do contador). Nos 10 sem CNPJ, a busca só trouxe homônimos de outro ramo ou cidade: profissional sem CNPJ próprio. O OmniRoute não foi usado para escolher: o candidato certo não estava na lista em nenhum caso.
+   - 12 testes em `testes/receita.test.mjs` (182 no total).
 
 ## PRÓXIMA TAREFA
 

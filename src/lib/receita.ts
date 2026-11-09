@@ -1,5 +1,7 @@
 import { classificarTelefone, normalizarTelefone } from "./whatsapp";
 
+export { normalizarTelefone as normalizarTelefoneBr };
+
 /// ══════════════════════════════════════════════════════════════
 ///  O DONO PELO CNPJ
 /// ══════════════════════════════════════════════════════════════
@@ -33,6 +35,8 @@ export type DadosCnpj = {
   telefones: string[];
   email: string | null;
   socios: Socio[];
+  /// Descrição da atividade principal (CNAE), para conferir o ramo.
+  atividade: string;
   /// MEI ou empresário individual: o dono é a própria razão social.
   individual: boolean;
 };
@@ -44,6 +48,8 @@ export type NegocioParaCnpj = {
   cidade: string;
   uf: string;
   telefone: string | null;
+  /// Ramo do lead ("Odontologia"), quando se sabe.
+  ramo?: string | null;
 };
 
 // ─── CNPJ ────────────────────────────────────────────────────
@@ -137,6 +143,7 @@ export function mapearRespostaCnpj(json: unknown): DadosCnpj | null {
     telefones,
     email: email.includes("@") ? email : null,
     socios,
+    atividade: texto(r.cnae_fiscal_descricao),
     individual,
   };
 }
@@ -151,10 +158,17 @@ function prioridade(qualificacao: string): number {
   return 3;
 }
 
-export function donoDoCnpj(dados: DadosCnpj): Socio | null {
+/// O sócio cujo nome aparece no nome do negócio ("Dra. Iguiane Fontana")
+/// vem antes; depois, o administrador antes do sócio.
+export function donoDoCnpj(dados: DadosCnpj, nomeNegocio = ""): Socio | null {
   if (dados.socios.length > 0) {
+    const doNegocio = new Set(palavras(nomeEssencial(nomeNegocio)));
+    const emComum = (s: Socio) =>
+      palavras(s.nome).filter((p) => p.length >= 4 && doNegocio.has(p)).length;
     return [...dados.socios].sort(
-      (a, b) => prioridade(a.qualificacao) - prioridade(b.qualificacao),
+      (a, b) =>
+        emComum(b) - emComum(a) ||
+        prioridade(a.qualificacao) - prioridade(b.qualificacao),
     )[0];
   }
   if (dados.individual) {
@@ -201,13 +215,28 @@ export function semelhancaNome(nome: string, dados: DadosCnpj): number {
 /// De 0 a 1: o CEP, ou a rua e o número da Receita, no endereço do mapa.
 export function semelhancaEndereco(endereco: string, dados: DadosCnpj): number {
   const alvo = normalizar(endereco);
-  if (dados.cep.length === 8 && alvo.replace(/\D/g, "").includes(dados.cep)) return 1;
+  // CEP terminado em 000 é o da cidade inteira (Flores da Cunha, 95270-000):
+  // não diz que é o mesmo lugar.
+  const cepProprio = dados.cep.length === 8 && !dados.cep.endsWith("000");
+  if (cepProprio && alvo.replace(/\D/g, "").includes(dados.cep)) return 1;
   const rua = palavras(dados.logradouro);
   if (rua.length === 0) return 0;
   const doEndereco = new Set(palavras(endereco));
   if (!rua.every((p) => doEndereco.has(p))) return 0;
   const numero = dados.numero.replace(/\D/g, "");
   return numero && new RegExp(`(^|\\D)${numero}(\\D|$)`).test(alvo) ? 1 : 0.6;
+}
+
+/// O ramo do lead e a atividade do CNPJ têm um radical em comum
+/// ("Odontologia" e "Atividade odontológica"). Sem ramo ou sem atividade,
+/// não dá para dizer que não é, e passa.
+export function mesmoRamo(ramo: string | null | undefined, atividade: string): boolean {
+  const radicais = (t: string) =>
+    new Set(palavras(t).filter((p) => p.length >= 5).map((p) => p.slice(0, 5)));
+  const doRamo = radicais(ramo ?? "");
+  const daAtividade = radicais(atividade);
+  if (doRamo.size === 0 || daAtividade.size === 0) return true;
+  return [...doRamo].some((r) => daAtividade.has(r));
 }
 
 export function mesmaCidade(negocio: NegocioParaCnpj, dados: DadosCnpj): boolean {
@@ -233,6 +262,10 @@ export function pontuarCandidato(
   const nome = semelhancaNome(negocio.nome, dados);
   const endereco = semelhancaEndereco(negocio.endereco, dados);
   const pontos = 0.6 * nome + 0.3 * endereco + 0.1;
+  // Nome só em parte (um sobrenome) com atividade de outro ramo é outra
+  // empresa: "Sofia Horn" dentista e "Hoppe & Horn Advocacia" no mesmo
+  // prédio; "Carolina Gavazzoni" e o "Matadouro Gavazzoni".
+  if (fonte !== "informado" && nome < 1 && !mesmoRamo(negocio.ramo, dados.atividade)) return 0;
   if (fonte === "informado") return Math.max(pontos, PONTOS_MINIMOS);
   if (fonte === "site" && (nome > 0 || endereco > 0)) return Math.max(pontos, PONTOS_MINIMOS);
   if (nome >= 0.5 || (nome > 0 && endereco === 1)) return pontos;
@@ -329,32 +362,58 @@ export async function consultarCnpj(
   return dados;
 }
 
-/// CNPJs que a busca na web associa ao nome e à cidade, pela Brave Search
-/// API (oficial, 2.000 consultas grátis por mês, chave em
-/// BRAVE_SEARCH_API_KEY). Sem chave, não busca: raspar a página de
+/// Chaves das APIs de busca. Só APIs oficiais: raspar a página de
 /// resultados do Bing ou do DuckDuckGo esbarra na proteção contra robô
 /// (medido em 09/11/2026: DuckDuckGo devolve desafio, Bing devolve
 /// resultados sem relação), e contornar isso não é caminho.
+export type ChavesBusca = {
+  /// Serper (Google Search), a mesma que os scripts de lead já usam.
+  serper?: string;
+  /// Brave Search API, plano grátis de 2.000 por mês.
+  brave?: string;
+};
+
+/// CNPJs que a busca na web associa ao nome e à cidade. Serper primeiro;
+/// Brave se a Serper não trouxer nada. Sem chave nenhuma, não busca.
 export async function cnpjsNaWeb(
   negocio: NegocioParaCnpj,
-  chave: string | undefined,
+  chaves: ChavesBusca = {},
   buscar: Buscar = fetch,
 ): Promise<string[]> {
-  if (!chave) return [];
-  const q = encodeURIComponent(`${nomeEssencial(negocio.nome)} ${negocio.cidade} CNPJ`);
-  try {
-    const r = await buscar(
-      `https://api.search.brave.com/res/v1/web/search?q=${q}&country=br&search_lang=pt-br&count=10`,
-      {
+  const termo = `${nomeEssencial(negocio.nome)} ${negocio.cidade} CNPJ`;
+  const pedidos: (() => Promise<Response>)[] = [];
+  if (chaves.serper) {
+    pedidos.push(() =>
+      buscar("https://google.serper.dev/search", {
+        method: "POST",
         signal: AbortSignal.timeout(8_000),
-        headers: { Accept: "application/json", "X-Subscription-Token": chave },
-      },
+        headers: { "X-API-KEY": chaves.serper!, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: termo, gl: "br", hl: "pt-br", num: 10 }),
+      }),
     );
-    if (!r.ok) return [];
-    return extrairCnpjs(textoDaPagina(await r.text())).slice(0, 4);
-  } catch {
-    return [];
   }
+  if (chaves.brave) {
+    pedidos.push(() =>
+      buscar(
+        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(termo)}&country=br&search_lang=pt-br&count=10`,
+        {
+          signal: AbortSignal.timeout(8_000),
+          headers: { Accept: "application/json", "X-Subscription-Token": chaves.brave! },
+        },
+      ),
+    );
+  }
+  for (const pedir of pedidos) {
+    try {
+      const r = await pedir();
+      if (!r.ok) continue;
+      const achados = extrairCnpjs(textoDaPagina(await r.text())).slice(0, 5);
+      if (achados.length > 0) return achados;
+    } catch {
+      // A próxima fonte tenta.
+    }
+  }
+  return [];
 }
 
 /// HTML para texto corrido: sem script, sem tags, entidades comuns trocadas.
@@ -388,8 +447,8 @@ export type OpcoesDono = {
   htmlSite?: string | null;
   /// CNPJ que ele colou no card.
   cnpjInformado?: string | null;
-  /// Chave da Brave Search API.
-  chaveBusca?: string;
+  /// Chaves das APIs de busca na web.
+  chaves?: ChavesBusca;
   buscar?: Buscar;
 };
 
@@ -408,7 +467,7 @@ export async function acharDono(
   por(extrairCnpjs(opcoes.cnpjInformado ?? "").slice(0, 1), "informado");
   if (opcoes.htmlSite) por(extrairCnpjs(textoDaPagina(opcoes.htmlSite)).slice(0, 3), "site");
   // A busca paga cota: só quando o colado e o site não bastaram.
-  if (fila.length === 0) por(await cnpjsNaWeb(negocio, opcoes.chaveBusca, buscar), "busca");
+  if (fila.length === 0) por(await cnpjsNaWeb(negocio, opcoes.chaves, buscar), "busca");
   if (fila.length === 0) return { achou: false, motivo: "sem_cnpj" };
 
   const candidatos: Candidato[] = [];
@@ -425,7 +484,7 @@ export async function acharDono(
     cnpj: dados.cnpj,
     razaoSocial: dados.razaoSocial,
     situacao: dados.situacao,
-    dono: donoDoCnpj(dados),
+    dono: donoDoCnpj(dados, negocio.nome),
     telefones: dados.telefones,
     email: dados.email,
     ...decidirTelefone(negocio.telefone, dados.telefones),

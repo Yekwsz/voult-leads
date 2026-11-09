@@ -148,21 +148,23 @@ test("mudança no lead: troca o WhatsApp só de quem não foi contatado", () => 
   assert.equal(nada.dono_nome, null);
 });
 
-test("acharDono: Brave com chave, BrasilAPI fora, minhareceita responde", async () => {
+test("acharDono: Serper fora, Brave responde, BrasilAPI fora, minhareceita responde", async () => {
   const pedidos = [];
   const buscar = async (url) => {
     pedidos.push(String(url));
+    if (url.includes("serper")) return new Response("", { status: 500 });
     if (url.includes("search.brave.com")) return Response.json({ web: { results: [{ description: "CNPJ <strong>11.222.333</strong>/0001-81" }] } });
     if (url.includes("brasilapi")) return new Response("", { status: 503 });
     if (url.includes("minhareceita")) return Response.json(resposta());
     return new Response("", { status: 404 });
   };
-  const r = await acharDono(negocio, { chaveBusca: "teste", buscar });
+  const r = await acharDono(negocio, { chaves: { serper: "s", brave: "b" }, buscar });
   assert.equal(r.achou, true);
   assert.equal(r.fonte, "busca");
   assert.equal(r.dono.nome, "Joao dos Santos");
   assert.equal(r.donoTelefone, "5555999931947");
   assert.ok(pedidos.some((p) => p.includes("minhareceita")));
+  assert.ok(pedidos.some((p) => p.includes("serper")));
 });
 
 test("acharDono: sem chave não busca na web; CNPJ colado vale com cidade igual", async () => {
@@ -185,4 +187,23 @@ test("nome do Google sem a cauda de palavras-chave", async () => {
   assert.equal(nomeEssencial("Sofia Horn | Dentista Lajeado | Canal"), "Sofia Horn");
   assert.equal(nomeEssencial("Dr. Leandro Dumke - MD Odontologia"), "Dr. Leandro Dumke");
   assert.equal(nomeEssencial("Max Odonto"), "Max Odonto");
+});
+
+test("falsos positivos medidos em 09/11: outro ramo, CEP da cidade, sócio do nome", () => {
+  const dentista = { nome: "Sofia Horn | Dentista Lajeado", endereco: "Av. Benjamin Constant, 852 - Centro, Lajeado - RS, 95900-104, Brasil", cidade: "Lajeado", uf: "RS", telefone: null, ramo: "Odontologia" };
+  const advocacia = mapearRespostaCnpj(resposta({ municipio: "LAJEADO", nome_fantasia: "", razao_social: "HOPPE & HORN ADVOCACIA EMPRESARIAL", logradouro: "BENJAMIN CONSTANT", numero: "852", cep: "95900104", cnae_fiscal_descricao: "Serviços advocatícios" }));
+  assert.equal(pontuarCandidato(dentista, advocacia), 0);
+  const clinica = mapearRespostaCnpj(resposta({ municipio: "LAJEADO", nome_fantasia: "", razao_social: "HORN ODONTOLOGIA LTDA", logradouro: "BENJAMIN CONSTANT", numero: "852", cep: "95900104", cnae_fiscal_descricao: "Atividade odontológica" }));
+  assert.ok(pontuarCandidato(dentista, clinica) > 0);
+
+  const flores = { nome: "Carolina Gavazzoni | Ortodontia", endereco: "R. Dr. Montaury, 419 - Centro, Flores da Cunha - RS, 95270-000, Brasil", cidade: "Flores da Cunha", uf: "RS", telefone: null };
+  const matadouro = mapearRespostaCnpj(resposta({ municipio: "FLORES DA CUNHA", nome_fantasia: "", razao_social: "MATADOURO GAVAZZONI LTDA", logradouro: "OUTRA", numero: "1", cep: "95270000", cnae_fiscal_descricao: "Abate de suínos" }));
+  assert.equal(escolherCnpj(flores, [{ dados: matadouro, fonte: "busca" }]), null);
+
+  const dois = mapearRespostaCnpj(resposta({ qsa: [
+    { nome_socio: "RODRIGO FONTANA", qualificacao_socio: "Sócio-Administrador" },
+    { nome_socio: "IGUIANE FONTANA", qualificacao_socio: "Sócio" },
+  ] }));
+  assert.equal(donoDoCnpj(dois, "DRA. IGUIANE FONTANA").nome, "Iguiane Fontana");
+  assert.equal(donoDoCnpj(dois).nome, "Rodrigo Fontana");
 });

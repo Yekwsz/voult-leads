@@ -15,7 +15,7 @@ import { clienteServidor } from "@/lib/supabase/servidor";
 ///  dentro da busca de 100 leads isso estouraria os 60 s da função.
 ///
 ///  De onde sai o CNPJ, em ordem: o que ele colou no card, o rodapé do site
-///  da empresa e a Brave Search API (só com BRAVE_SEARCH_API_KEY).
+///  da empresa e a busca na web (SERPER_API_KEY, ou BRAVE_SEARCH_API_KEY).
 ///
 ///  O navegador manda só o id do lead; nome, endereço e site saem do banco,
 ///  pela RLS, então ninguém consulta lead de outra conta nem faz o servidor
@@ -33,6 +33,7 @@ const Entrada = z.object({
 
 type Linha = {
   nome: string;
+  nicho: string | null;
   endereco: string | null;
   telefone: string | null;
   whatsapp: string | null;
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
   const supabase = await clienteServidor();
   const { data } = await supabase
     .from("leads_premium")
-    .select("nome, endereco, telefone, whatsapp, link_atual, status, aberto_em")
+    .select("nome, nicho, endereco, telefone, whatsapp, link_atual, status, aberto_em")
     .eq("id", corpo.data.id)
     .maybeSingle();
   const lead = data as Linha | null;
@@ -86,11 +87,15 @@ export async function POST(request: Request) {
       cidade: local.cidade,
       uf: local.uf,
       telefone: lead.whatsapp || lead.telefone,
+      ramo: lead.nicho,
     },
     {
       htmlSite: html,
       cnpjInformado: corpo.data.cnpj,
-      chaveBusca: process.env.BRAVE_SEARCH_API_KEY,
+      chaves: {
+        serper: process.env.SERPER_API_KEY,
+        brave: process.env.BRAVE_SEARCH_API_KEY,
+      },
     },
   );
 
