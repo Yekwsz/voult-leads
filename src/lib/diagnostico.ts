@@ -1071,3 +1071,25 @@ export function sinaisDeRedeNoSite(perfil: PerfilSite | null): string | null {
 
   return null;
 }
+
+/// Só o HTML da página inicial, pelo mesmo caminho seguro do diagnóstico
+/// (host público revalidado a cada redirecionamento, corpo limitado). Usado
+/// para achar o CNPJ que a empresa publica no rodapé. Nulo em qualquer falha.
+export async function lerHtmlDoSite(
+  site: string,
+  limiteMs = 6_000,
+): Promise<string | null> {
+  const url = normalizarUrl(site);
+  if (!url) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), limiteMs);
+  try {
+    const { resposta } = await buscarSeguindoRedirects(url, controller.signal);
+    if (!resposta.ok) return null;
+    return await lerLimitado(resposta);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

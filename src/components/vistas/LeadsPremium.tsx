@@ -24,6 +24,7 @@ import {
 } from "@/lib/premium";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { camadaDe } from "@/lib/tipos";
+import { formatarTelefone } from "@/lib/whatsapp";
 import { gravarLeadPremium } from "./gravar-premium";
 
 /// ══════════════════════════════════════════════════════════════
@@ -103,7 +104,19 @@ export type LeadPremium = {
   /// "premium" já tem site e recebe oferta de serviços; "padrao" ainda
   /// precisa de site. Define o texto da primeira mensagem e dos retornos.
   camada: string | null;
+  /// Do cadastro público do CNPJ, depois do "Achar dono" (09/11/2026).
+  /// Lidos à parte (`COLUNAS_DONO`): sem a migração, a lista abre igual.
+  cnpj?: string | null;
+  dono_nome?: string | null;
+  dono_qualificacao?: string | null;
+  dono_telefone?: string | null;
+  telefone_origem?: string | null;
+  telefone_atendimento?: string | null;
+  dono_buscado_em?: string | null;
 };
+
+const COLUNAS_DONO =
+  "id, cnpj, dono_nome, dono_qualificacao, dono_telefone, telefone_origem, telefone_atendimento, dono_buscado_em";
 
 export const COLUNAS =
   "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada, camada";
@@ -174,6 +187,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
   const [busca, setBusca] = useState("");
   // Trava contra clique duplo na confirmação: o mesmo envio não conta duas vezes.
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
+  const [buscandoDono, setBuscandoDono] = useState<Record<string, boolean>>({});
   // As abas dependem da data (o retorno vence em dias); a hora anda sozinha.
   const [agora, setAgora] = useState(() => new Date());
 
@@ -212,9 +226,52 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
             if (salvo.ordem === "chegada") setOrdem("chegada");
           } catch {}
           setLista((data ?? []) as LeadPremium[]);
+          // O dono vem numa segunda leitura: se a coluna ainda não existir
+          // no banco, só esta falha, e os leads continuam na tela.
+          clienteNavegador()
+            .from("leads_premium")
+            .select(COLUNAS_DONO)
+            .eq("camada", camada)
+            .then(({ data: donos }) => {
+              if (!donos) return;
+              const porId = new Map(
+                (donos as unknown as Partial<LeadPremium>[]).map((d) => [d.id, d]),
+              );
+              setLista((atual) =>
+                (atual ?? []).map((l) => ({ ...l, ...porId.get(l.id) })),
+              );
+            });
         }
       });
   }, [camada]);
+
+  /// "Achar dono": a rota consulta o CNPJ e já grava; aqui só entra o que
+  /// voltou. Ver src/lib/receita.ts.
+  async function acharDono(lead: LeadPremium, cnpj?: string) {
+    setErro("");
+    setBuscandoDono((b) => ({ ...b, [lead.id]: true }));
+    try {
+      const r = await fetch("/api/dono", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lead.id, ...(cnpj ? { cnpj } : {}) }),
+      });
+      const corpo = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setErro(corpo.erro ?? "Não consegui procurar o dono agora.");
+        return;
+      }
+      setLista((atual) =>
+        (atual ?? []).map((l) =>
+          l.id === lead.id ? { ...l, ...corpo.mudanca } : l,
+        ),
+      );
+    } catch {
+      setErro("Não consegui procurar o dono agora.");
+    } finally {
+      setBuscandoDono((b) => ({ ...b, [lead.id]: false }));
+    }
+  }
 
   /// Grava uma mudança de um lead. A tela muda na hora; se o banco recusar,
   /// volta só os campos daquele lead (voltar a lista inteira apagaria o que
@@ -664,6 +721,12 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                 <span className="tabular text-ink-3">{l.telefone}</span>
               </div>
 
+              <LinhaDono
+                lead={l}
+                buscando={!!buscandoDono[l.id]}
+                onAchar={(cnpj) => void acharDono(l, cnpj)}
+              />
+
               <p className="text-sm leading-relaxed text-ink-2">
                 {l.observacao}
               </p>
@@ -835,5 +898,91 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
         })}
       </div>
     </section>
+  );
+}
+
+/// "Dono: Fulano (Sócio-Administrador) · telefone do cadastro", ou o botão
+/// para procurar. O telefone do cadastro só vira o WhatsApp do lead quando é
+/// celular, outro número e ninguém falou com ele ainda (`mudancaDoDono`).
+function LinhaDono({
+  lead,
+  buscando,
+  onAchar,
+}: {
+  lead: LeadPremium;
+  buscando: boolean;
+  onAchar: (cnpj?: string) => void;
+}) {
+  const [colado, setColado] = useState("");
+  const botao = (rotulo: string) => (
+    <button
+      onClick={() => onAchar()}
+      disabled={buscando}
+      className="text-ink-3 underline underline-offset-2 transition hover:text-off disabled:opacity-50"
+    >
+      {buscando ? "Procurando no CNPJ…" : rotulo}
+    </button>
+  );
+
+  if (!lead.dono_buscado_em) {
+    return <div className="text-sm">{botao("Achar dono (CNPJ)")}</div>;
+  }
+  if (!lead.dono_nome && !lead.dono_telefone) {
+    // Sem CNPJ no site nem na busca: uma pesquisa no Google com o nome e
+    // a cidade costuma achar, e colar aqui faz o resto (BrasilAPI e a
+    // conferência de cidade e situação).
+    return (
+      <form
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (colado.replace(/\D/g, "").length === 14) onAchar(colado);
+        }}
+      >
+        <span>CNPJ não encontrado.</span>
+        <input
+          value={colado}
+          onChange={(e) => setColado(e.target.value)}
+          placeholder="Colar CNPJ"
+          inputMode="numeric"
+          aria-label={`CNPJ de ${lead.nome}`}
+          className="w-44 rounded-btn border border-white/15 bg-transparent px-2 py-1 text-off"
+        />
+        <button
+          type="submit"
+          disabled={buscando || colado.replace(/\D/g, "").length !== 14}
+          className="underline underline-offset-2 transition hover:text-off disabled:opacity-50"
+        >
+          {buscando ? "Consultando…" : "Consultar"}
+        </button>
+        {botao("Tentar de novo")}
+      </form>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+      {lead.dono_nome && (
+        <span className="text-off">
+          Dono: {lead.dono_nome}
+          {lead.dono_qualificacao && ` (${lead.dono_qualificacao.toLowerCase()})`}
+        </span>
+      )}
+      {lead.dono_telefone && (
+        <span className="tabular text-ink-2">
+          {lead.telefone_origem === "receita"
+            ? "telefone do cadastro, agora é o WhatsApp do lead"
+            : `telefone do cadastro: ${formatarTelefone(lead.dono_telefone)}`}
+        </span>
+      )}
+      {lead.telefone_atendimento && lead.telefone_origem === "receita" && (
+        <span className="tabular text-ink-3">
+          atendimento: {lead.telefone_atendimento}
+        </span>
+      )}
+      <span className="text-ink-3">
+        fonte: Receita/CNPJ{" "}
+        {lead.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")}
+      </span>
+    </div>
   );
 }
