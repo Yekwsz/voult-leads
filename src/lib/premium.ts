@@ -227,9 +227,13 @@ export function mensagemInicial(
   const publico = b.nicho.publico;
   const um = publico === "pacientes" ? "paciente" : "cliente";
   const equipe = solo ? "você" : "a equipe";
-  const cta = n % 2 === 1 ? "Posso te mostrar em 2 minutos como funciona?" : "Posso te mandar um vídeo de exemplo de 2 minutos?";
+  // Fechamento (estilo Belfort): micro-compromisso baixo + escolha alternativa, sem prometer vídeo nem prévia.
+  const cta = n % 2 === 1
+    ? `Faz sentido eu te mostrar em 10 minutos como ficaria${solo ? " pra você" : " aí"}? Amanhã fica melhor de manhã ou de tarde?`
+    : `Posso te explicar em 10 minutos como funcionaria${solo ? " pra você" : " aí"}? Prefere hoje ou amanhã?`;
 
-  const premium = camadaDe(lead.camada) === "premium";
+  // Premium sem site de verdade (só Instagram, links, mapa) recebe a oferta de site + CRM.
+  const premium = camadaDe(lead.camada) === "premium" && b.situacao === "site";
   const nome = solo ? "" : ` ${b.deCurto}`;
   const noZap = solo ? "no seu WhatsApp" : `no WhatsApp${nome}`;
 
@@ -266,8 +270,8 @@ export function mensagemInicial(
     const [impacto, dor, solucao] = blocos[n] ?? blocos[1];
     return [
       impacto,
-      dor,
-      `Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: ${solucao}`,
+      `${dor} Isso acontece ${solo ? "com você" : "aí"} também?`,
+      `Sou o Pietro, responsável pela VOULT, e a gente resolve exatamente isso: ${solucao}`,
       cta,
     ].join("\n\n");
   }
@@ -299,12 +303,12 @@ export function mensagemInicial(
         ? "Quem só aparece no mapa fica fora dessa comparação."
         : "Quem manda o cliente para um perfil ou uma página de links dá mais trabalho a quem só quer entender e agendar.";
   const dor = `A pessoa compara duas ou três opções em poucos minutos e chama a que mostra o que faz, quem atende e como agendar. ${lacuna}`;
-  const solucao = `um site ${solo ? "para você" : `para ${b.oCurto}`} com ${mostrar}${b.temNumeros ? ", as avaliações do Google" : ""} e o agendamento direto no WhatsApp.`;
+  const solucao = `um site ${solo ? "para você" : `para ${b.oCurto}`} com ${mostrar}${b.temNumeros ? ", as avaliações do Google" : ""} e o agendamento direto no WhatsApp, junto com um CRM simples que organiza os contatos e o retorno dos ${publico}.`;
   return [
     impactos[n] ?? impactos[1],
-    dor,
-    `Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: ${solucao}`,
-    n % 2 === 1 ? "Posso te mostrar em 2 minutos como ficaria?" : "Posso te mandar um vídeo curto de exemplo?",
+    `${dor} Hoje, quando alguém ${solo ? "te" : "os"} acha no Google, pra onde essa pessoa vai?`,
+    `Sou o Pietro, responsável pela VOULT, e a gente resolve exatamente isso: ${solucao}`,
+    cta,
   ].join("\n\n");
 }
 
@@ -380,11 +384,11 @@ export function mensagemDeRetomada(
   if (camadaDe(lead.camada) === "premium") {
     const paraQuem = lead.solo ? "para você" : `para ${b.oCurto}`;
     if (numero === 2) {
-      return `Última mensagem, para não incomodar: o vídeo de exemplo ${paraQuem} continua guardado aqui. Se em algum momento fizer sentido ter agenda com lembrete, atendimento no WhatsApp e retorno de ${publico} funcionando sozinhos, é só responder esta conversa. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
+      return `Última mensagem, para não incomodar: a proposta ${paraQuem} continua de pé. Se em algum momento fizer sentido ter agenda com lembrete, atendimento no WhatsApp e retorno de ${publico} funcionando sozinhos, é só responder esta conversa. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
     }
     if (lead.status === "encaminhou") {
       const para = b.quem || "quem decide";
-      return `${lead.solo ? "Você ficou" : "Vocês ficaram"} de passar o vídeo de exemplo para ${para}. Deu para mostrar? Se for mais fácil, eu mando direto. Qual o melhor contato?`;
+      return `${lead.solo ? "Você ficou" : "Vocês ficaram"} de passar a proposta para ${para}. Deu para mostrar? Se for mais fácil, eu falo direto com ele. Qual o melhor contato?`;
     }
     if (lead.status === "visto") {
       return `Uma pergunta rápida para ajustar o exemplo: o que mais pesa hoje, as faltas na agenda, a demora para responder no WhatsApp ou os ${publico} que não voltam? Com essa resposta eu preparo o vídeo para ${lead.solo ? "você" : b.oCurto}.`;
@@ -757,7 +761,7 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
     },
     {
       situacao: "Passaram o contato do responsável",
-      texto: `Quantos clientes pedem orçamento na ${nome} e somem por demora na resposta?\n\nA recepção me passou o seu contato. Quando a mensagem chega com a equipe ocupada, a resposta sai no dia seguinte e a pessoa já falou com outro lugar.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: atendimento automático no WhatsApp, agenda online com lembrete e retorno de clientes.\n\nPosso te mandar um vídeo de exemplo de 2 minutos?`,
+      texto: `Quantos clientes pedem orçamento na ${nome} e somem por demora na resposta?\n\nA recepção me passou o seu contato. Quando a mensagem chega com a equipe ocupada, a resposta sai no dia seguinte e a pessoa já falou com outro lugar.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: atendimento automático no WhatsApp, agenda online com lembrete e retorno de clientes.\n\nFaz sentido a gente conversar 10 minutos amanhã?`,
     },
     {
       situacao: "Perguntou o preço",
@@ -769,7 +773,7 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
     },
     {
       situacao: "Pediu para mandar por e-mail",
-      texto: `Claro! Mando ainda hoje o vídeo de exemplo e um resumo. Qual o melhor e-mail? E para quem eu endereço?`,
+      texto: `Claro! Mando ainda hoje um resumo da proposta. Qual o melhor e-mail? E para quem eu endereço?`,
     },
     {
       situacao: "Mandou por e-mail (avisar no WhatsApp)",
