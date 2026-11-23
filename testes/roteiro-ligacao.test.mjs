@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dividirRoteiro, ehFala } from "../.teste-build/roteiro-ligacao.js";
+import { dividirRoteiro, ehFala, preencherOferta } from "../.teste-build/roteiro-ligacao.js";
 import { ROTEIRO_LIGACAO_MD } from "../.teste-build/roteiro-ligacao-texto.js";
 
 // No Windows o Git converte o .md para CRLF (core.autocrlf); o texto embutido usa LF.
@@ -33,7 +33,12 @@ test("o roteiro tem o que foi pedido e nada proibido", () => {
   const subs = (n) => s[n - 1].blocos.filter((b) => b.tipo === "subtitulo").map((b) => b.texto);
   assert.equal(subs(1).filter((t) => t.startsWith("Variação")).length, 3);
   assert.deepEqual(subs(6), ["“Está caro”", "“Vou pensar”", "“Já tenho Instagram”", "“Não tenho tempo”", "“Manda por WhatsApp”", "“Já tenho site”"]);
-  assert.ok(md.includes("R$ 697") && md.includes("R$ 348,50") && md.includes("R$ 150"));
+  const cheio = preencherOferta(md);
+  assert.ok(!cheio.includes("{{"), "todo marcador tem valor");
+  for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 1.048,50", "R$ 697", "R$ 1.200", "R$ 348,50", "R$ 150", "31 de dezembro de 2026"])
+    assert.ok(cheio.includes(v), v);
+  assert.ok(cheio.indexOf("R$ 2.097") < cheio.indexOf("R$ 697"), "o combo vem antes do site");
+  assert.ok(!/7 dias/.test(cheio), "sem prazo inventado");
   assert.ok(!md.includes("—") && !md.includes(" – "), "sem travessão");
   assert.ok(!/\p{Extended_Pictographic}/u.test(md), "sem emoji");
 });

@@ -1,6 +1,19 @@
 /// Regras puras da aba Leads Premium, separadas do componente para terem teste.
 
 import { camadaDe } from "./tipos";
+import {
+  ATE,
+  FRASE_PAGAMENTO,
+  PACOTE_COMBO,
+  PACOTE_SITE,
+  PERGUNTA_FINAL,
+  TABELA,
+  blocoDaOferta,
+  fraseCombo,
+  fraseSite,
+  ofertaVigente,
+  reais,
+} from "./oferta";
 import { normalizarTelefone } from "./whatsapp";
 
 /// A mensagem tem o lugar do vídeo marcado com [vídeo]: o texto de antes vai
@@ -217,9 +230,24 @@ export function elogioDaMensagem(elogios: string[] | null | undefined) {
 /// Os cinco impactos de cada camada são a variável do teste A/B, fixos pelo
 /// id do lead. Nada é inventado: nota e avaliações só entram se existirem, e
 /// o que o botão "Site" do Google mostra vem de `link_atual`.
+/// 23/11/2026: com a condição especial vigente (src/lib/oferta.ts), o CTA do
+/// quarto bloco dá lugar à oferta: o combo com a comparação com a tabela e,
+/// depois, o site sozinho, o pagamento e a pergunta de qual ele prefere.
 export function mensagemInicial(
   lead: DadosDaMensagem,
   variante: VarianteInicial = "i1",
+  agora: Date = new Date(),
+) {
+  const texto = mensagemInicialSemOferta(lead, variante);
+  if (!ofertaVigente(agora)) return texto;
+  const blocos = texto.split("\n\n");
+  blocos.splice(-1, 1, fraseCombo(), `${fraseSite()} ${FRASE_PAGAMENTO} ${PERGUNTA_FINAL}`);
+  return blocos.join("\n\n");
+}
+
+function mensagemInicialSemOferta(
+  lead: DadosDaMensagem,
+  variante: VarianteInicial,
 ) {
   const b = base(lead);
   const n = Number(variante.slice(1));
@@ -375,6 +403,7 @@ export function mensagemDeRetomada(
   numero: 1 | 2 = 1,
   agora: Date = new Date(),
 ) {
+  if (ofertaVigente(agora)) return retomadaComOferta(lead, numero, agora);
   const b = base(lead);
   const { busca, publico } = b.nicho;
   const quando = quandoFoi(lead.retomado_em ?? lead.enviado_em, agora);
@@ -414,6 +443,27 @@ export function mensagemDeRetomada(
 
   // não viu: o mais provável é a mensagem ter se perdido
   return `Oi, tudo bem? Acho que a mensagem que mandei ${quando} se perdeu por aqui. Em uma linha: montei uma ideia ${doSite} para quem procura ${busca}${b.emCidade}. ${lead.solo ? "Posso te mandar" : "Posso mandar"} um vídeo curto mostrando como ficaria?`;
+}
+
+/// Retornos com a condição especial (23/11/2026): a mesma abertura de cada
+/// situação, a oferta (combo primeiro, depois o site) e uma pergunta no meio
+/// que combina com o que aconteceu.
+function retomadaComOferta(lead: DadosDaRetomada, numero: 1 | 2, agora: Date) {
+  const b = base(lead);
+  const quando = quandoFoi(lead.retomado_em ?? lead.enviado_em, agora);
+  const voces = lead.solo ? "você" : "vocês";
+  const { publico } = b.nicho;
+  if (numero === 2) {
+    return `Oi! Última mensagem, para não incomodar. Antes do fim do ano, queria deixar ${lead.solo ? "com você" : "com vocês"} a condição especial que estou fazendo.\n\n${blocoDaOferta(`Se não for o momento, tudo bem: é só ignorar esta mensagem. Se for, ${voces} ${lead.solo ? "prefere" : "preferem"} começar pelo mais completo ou pelo mais simples?`)}`;
+  }
+  if (lead.status === "encaminhou") {
+    const para = b.quem || "quem decide";
+    return `Oi, tudo bem? ${lead.solo ? "Você ficou" : "Vocês ficaram"} de passar a ideia para ${para}. Para facilitar essa conversa, seguem os valores.\n\n${blocoDaOferta(`Deu para mostrar para ${para}?`)}`;
+  }
+  if (lead.status === "visto") {
+    return `Oi, tudo bem? Sei que a rotina aí é corrida, então vou direto.\n\n${blocoDaOferta(`O que mais pesa hoje: atrair ${publico} novos pelo Google ou responder e acompanhar quem já chama no WhatsApp?`)}`;
+  }
+  return `Oi, tudo bem? Acho que a mensagem que mandei ${quando} se perdeu por aqui, então vou resumir.\n\n${blocoDaOferta(`Hoje, quando alguém procura ${voces} no Google, encontra um site próprio?`)}`;
 }
 
 /// Status que ainda pedem retorno de quem prospecta.
@@ -671,19 +721,47 @@ export type Resposta = { situacao: string; texto: string };
 /// 7 dias, e para os primeiros clientes do mês o site vai ao ar antes de
 /// qualquer pagamento (só paga se aprovar); 3 primeiros meses de manutenção
 /// por conta da VOULT e depois R$ 120 por mês.
-export function roteiroDeResposta(lead: {
-  nome: string;
-  nicho: string | null;
-  decisor?: string | null;
-  camada?: string | null;
-}): Resposta[] {
+export function roteiroDeResposta(
+  lead: {
+    nome: string;
+    nicho: string | null;
+    decisor?: string | null;
+    camada?: string | null;
+  },
+  agora: Date = new Date(),
+): Resposta[] {
   const nome = lead.nome;
   const quem = lead.decisor?.trim() || "a pessoa responsável";
-  if (camadaDe(lead.camada) === "premium") return respostasPremium(nome, quem);
+  const lista =
+    camadaDe(lead.camada) === "premium" ? respostasPremium(nome, quem) : respostasPadrao(nome, quem);
+  // As situações de dinheiro saem de src/lib/oferta.ts, iguais nas duas camadas.
+  const dinheiro = respostasDeValor(ofertaVigente(agora));
+  return lista.map((r) => ({ situacao: r.situacao, texto: dinheiro[r.situacao] ?? r.texto }));
+}
+
+/// Preço, manutenção, "achou caro" e "fechou". Com a condição vigente, a
+/// oferta dos dois pacotes; vencida, os preços de tabela.
+function respostasDeValor(vigente: boolean): Record<string, string> {
+  const metadeSite = reais(PACOTE_SITE.preco / 2);
+  const metadeCombo = reais(PACOTE_COMBO.preco / 2);
+  const manutencao = `${reais(TABELA.manutencaoMensal)} por mês`;
+  return {
+    "Perguntou o preço": vigente
+      ? blocoDaOferta("Hoje vocês já têm um jeito de organizar os contatos e os orçamentos, ou fica tudo no WhatsApp?")
+      : `O site completo, com ${PACOTE_SITE.inclui}, sai por ${reais(PACOTE_SITE.precoTabela)}. O pacote completo, com ${PACOTE_COMBO.inclui}, fica ${reais(PACOTE_COMBO.precoTabela)}. ${FRASE_PAGAMENTO} ${PERGUNTA_FINAL}`,
+    "Perguntou da manutenção": `No combo, os ${TABELA.mesesDeManutencaoNoCombo} primeiros meses de manutenção já estão incluídos. Depois deles, ou no site sozinho, a manutenção é ${manutencao} e cobre ajustes como trocar uma foto, incluir um serviço ou mudar um horário. Vocês não precisam mexer em nada.`,
+    "Achou caro": vigente
+      ? `Entendo. Por isso existe a opção mais simples: só o site, com ${PACOTE_SITE.inclui}, por ${reais(PACOTE_SITE.preco)} até ${ATE()}, metade agora e metade na entrega. O CRM e a automação podem vir depois. Prefere começar por ele?`
+      : `Entendo. Dá para começar só pelo site e deixar o CRM e a automação para depois. Quer que eu te passe como ficaria?`,
+    Fechou: `Perfeito! Os próximos passos: te mando a chave do Pix da primeira metade (${metadeSite} no site ou ${metadeCombo} no combo), no meu nome, e vocês me mandam o logo, as fotos e as informações do negócio. O prazo a gente combina depois que eu receber o material, e a segunda metade é na entrega. Pode ser?`,
+  };
+}
+
+function respostasPadrao(nome: string, quem: string): Resposta[] {
   return [
     {
       situacao: "Quer ver o vídeo (peça o vídeo ao Claude e mande junto)",
-      texto: `Claro! Aqui está como ficaria o site da ${nome}, com as avaliações e o agendamento direto no WhatsApp.\n\nSe gostar, eu deixo ele no ar e vocês só pagam se aprovarem. O que achou?`,
+      texto: `Claro! Aqui está como ficaria o site da ${nome}, com as avaliações e o agendamento direto no WhatsApp.\n\nO que achou? Se gostar, te passo as duas opções de valor.`,
     },
     {
       situacao: "A recepção vai passar para o responsável",
@@ -711,7 +789,7 @@ export function roteiroDeResposta(lead: {
     },
     {
       situacao: "Vão avaliar ou disse que vai pensar",
-      texto: `Combinado! Posso te chamar na quinta para saber o que acharam? Se ajudar na decisão, deixo a versão funcionando para ${quem} navegar no celular antes, sem compromisso.`,
+      texto: `Combinado! Posso te chamar na quinta para saber o que acharam? Se ajudar na decisão, mando um vídeo curto de como ficaria para ${quem} ver no celular.`,
     },
     {
       situacao: "Gostou e quer saber mais",
@@ -719,7 +797,7 @@ export function roteiroDeResposta(lead: {
     },
     {
       situacao: "Disse que nunca pensou em ter site",
-      texto: `É bem comum! Hoje quem pesquisa no Google encontra a nota da ${nome}, mas o link leva para o Instagram ou para lugar nenhum. O site é onde a pessoa vê o espaço, os tratamentos e as avaliações, e já chama no WhatsApp. Posso deixar o de vocês funcionando para verem como fica no celular?`,
+      texto: `É bem comum! Hoje quem pesquisa no Google encontra a nota da ${nome}, mas o link leva para o Instagram ou para lugar nenhum. O site é onde a pessoa vê o espaço, os tratamentos e as avaliações, e já chama no WhatsApp. Posso te mandar um vídeo curto de como ficaria o de vocês?`,
     },
     {
       situacao: "Disse que já tem Instagram",

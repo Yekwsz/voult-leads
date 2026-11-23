@@ -11,16 +11,14 @@ import {
   telefoneLegivel,
 } from "@/lib/premium";
 import {
-  OFERTA_SITE,
   ROTULO_FAIXA_RETOMADA,
   ROTULO_GRUPO_RETOMADA,
   ROTULO_RESULTADO,
   combinadoDoLead,
-  dataPorExtenso,
   filaDaRetomada,
   grupoDoNicho,
   ofertaVigente,
-  reais,
+
   lerRegistroRetomada,
   mensagemDaRetomada,
   statusDoResultado,
@@ -31,6 +29,7 @@ import {
   type ResultadoRetomada,
 } from "@/lib/retomada";
 import { camadaDe } from "@/lib/tipos";
+import { ATE, PACOTE_COMBO, PACOTE_SITE, reais } from "@/lib/oferta";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { COLUNAS, STATUS, type LeadPremium, type Status } from "./LeadsPremium";
 import { gravarLeadPremium } from "./gravar-premium";
@@ -324,7 +323,7 @@ export function Interessados() {
       <div className="mb-6 flex flex-col gap-4">
         {oferta && (
           <p className="rounded-card border border-accent/40 bg-accent/[0.06] px-4 py-3 text-sm leading-relaxed text-ink-2">
-            Oferta na mensagem: site completo por {reais(OFERTA_SITE.preco)} (normal {reais(OFERTA_SITE.precoNormal)}), com domínio e otimização do Google Meu Negócio, até {dataPorExtenso(OFERTA_SITE.validaAte)}. Para mudar preço ou data: <code className="text-ink-3">OFERTA_SITE</code> em src/lib/retomada.ts. Depois da data, a mensagem volta sozinha para a retomada sem preço.
+            Condição especial nas mensagens, até {ATE()}: combo completo por {reais(PACOTE_COMBO.preco)} (tabela {reais(PACOTE_COMBO.precoTabela)}) e site sozinho por {reais(PACOTE_SITE.preco)} (tabela {reais(PACOTE_SITE.precoTabela)}). Preços, itens e data ficam em src/lib/oferta.ts; a tabela completa, em docs/tabela-de-precos.md. Depois da data, a mensagem volta sozinha para a retomada sem preço.
           </p>
         )}
         <div role="group" aria-label="Filtrar por situação" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">

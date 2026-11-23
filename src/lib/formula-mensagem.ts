@@ -12,7 +12,8 @@ import type { Camada } from "./tipos";
 ///  4. CTA            uma pergunta curta pedindo 2 minutos ou um vídeo de
 ///                    exemplo, sem preço
 ///
-///  Sem emoji, sem travessão, no máximo duas interrogações no total.
+///  Sem emoji, sem travessão, no máximo quatro interrogações no total (impacto,
+///  pergunta da dor e as duas do CTA, como no texto de 26/10 em diante).
 ///
 ///  Camada "padrao" vende SITE. Camada "premium" não vende site (eles já
 ///  têm): vende agenda online, chatbot, CRM de retorno, painel de dados e
@@ -49,8 +50,8 @@ export function falhasDaFormula(texto: string, camada: Camada): string[] {
   }
   if (/[—–]/.test(texto)) falhas.push("tem travessão");
   if (EMOJI.test(texto)) falhas.push("tem emoji");
-  if ((texto.match(/\?/g) ?? []).length > 2) {
-    falhas.push("tem mais de duas interrogações");
+  if ((texto.match(/\?/g) ?? []).length > 4) {
+    falhas.push("tem mais de quatro interrogações");
   }
   if (DINHEIRO.test(texto)) falhas.push("fala de preço, valor ou desconto");
 
@@ -63,8 +64,8 @@ export function falhasDaFormula(texto: string, camada: Camada): string[] {
     )) {
       falhas.push("falta a apresentação (Sou o Pietro, responsável pela VOULT)");
     }
-    if (!/trabalha justamente com isso/i.test(texto)) {
-      falhas.push("falta 'a gente trabalha justamente com isso' antes da solução");
+    if (!/trabalha justamente com isso|resolve exatamente isso/i.test(texto)) {
+      falhas.push("falta 'a gente resolve exatamente isso' antes da solução");
     }
     if (!/\?/.test(blocos[blocos.length - 1])) {
       falhas.push("o último bloco não é a pergunta curta do CTA");

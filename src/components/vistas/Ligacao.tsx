@@ -22,7 +22,7 @@ import {
   type Anotacoes,
   type RegistroLigacao,
 } from "@/lib/ligacao-local";
-import { dividirRoteiro, type BlocoRoteiro } from "@/lib/roteiro-ligacao";
+import { dividirRoteiro, preencherOferta, type BlocoRoteiro } from "@/lib/roteiro-ligacao";
 import { ROTEIRO_LIGACAO_MD } from "@/lib/roteiro-ligacao-texto";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import {
@@ -48,7 +48,7 @@ import { gravarLeadPremium } from "./gravar-premium";
 ///  navegador (localStorage); o banco não ganha coluna. O status e a
 ///  observação, sim, são os mesmos da aba Leads.
 
-const SECOES = dividirRoteiro(ROTEIRO_LIGACAO_MD);
+const SECOES = dividirRoteiro(preencherOferta(ROTEIRO_LIGACAO_MD));
 const CHAVE_LOCAL = "ligacao-registro";
 const CHAVE_ROTEIRO = "ligacao-roteiro-aberto";
 const CHAVE_ANOTACOES = "ligacao-anotacoes";

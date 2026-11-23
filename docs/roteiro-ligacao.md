@@ -64,17 +64,21 @@ Faça a pergunta e fique em silêncio. A resposta mostra por onde entrar.
 
 Não complete a frase pela pessoa e não sugira número. Se ela não souber, siga em frente: o objetivo é ela perceber o problema com as palavras dela.
 
-## 4. A oferta de R$ 697
+## 4. A oferta: o combo primeiro, depois o site
 
-Fale com calma e confiança, sem pedir desculpa pelo preço.
+Fale com calma e confiança, sem pedir desculpa pelo preço. O combo vem primeiro, com a comparação; o site sozinho vem depois, como a opção mais simples. Os valores e a data abaixo saem de src/lib/oferta.ts.
 
-“Então é o seguinte: eu monto uma página para o [nome do negócio], com o que vocês fazem, endereço, horário, fotos e um botão que abre o seu WhatsApp direto. Quem te achar no Google clica e já fala com você. Fica pronta em até 7 dias depois que você me manda as fotos e as informações. O valor é R$ 697.”
+“Então é o seguinte: até {{ATE}} estou com uma condição especial em dois pacotes. O mais completo é o combo: {{COMBO_INCLUI}}. Pela tabela, isso daria {{COMBO_TABELA}}; no combo sai por {{COMBO}}, {{COMBO_ECONOMIA}} a menos.”
 
-Se perguntarem o que entra:
+A pergunta do meio:
 
-“Uma página só, bem feita, com as informações do negócio e o botão de WhatsApp. Eu monto, te mostro antes de publicar e ajusto o que você pedir.”
+“Hoje vocês organizam os contatos e os orçamentos em algum lugar, ou fica tudo no WhatsApp?”
 
-Não prometa número de clientes, posição no Google nem aumento de faturamento. O que você vende é o caminho pronto: a pessoa acha e chama no WhatsApp.
+Depois da resposta:
+
+“Se quiser algo mais simples, o site completo sozinho, com {{SITE_INCLUI}}, sai por {{SITE}}, quando o normal é {{SITE_TABELA}}. O prazo a gente combina depois que eu receber o material. Qual dos dois faz mais sentido para vocês?”
+
+Não prometa número de clientes, posição no Google nem aumento de faturamento, e não invente prazo nem vaga acabando. Diga só o que entra em cada pacote.
 
 ## 5. Fechamento: hoje ou amanhã
 
@@ -84,7 +88,7 @@ Dê duas opções, as duas de sim.
 
 Quando a pessoa escolher:
 
-“Fechado. Para começar, é metade no Pix, R$ 348,50, e a outra metade, R$ 348,50, só na entrega, quando a página estiver pronta e você aprovar. O Pix fica no meu nome, Pietro. Te mando a chave agora no WhatsApp, junto com a lista do que eu preciso de você. Pode ser neste número?”
+“Fechado. Para começar, é metade no Pix e a outra metade só na entrega, quando estiver pronto e você aprovar. No combo, são {{COMBO_METADE}} agora e {{COMBO_METADE}} na entrega; no site, {{SITE_METADE}} agora e {{SITE_METADE}} na entrega. O Pix fica no meu nome, Pietro. Te mando a chave agora no WhatsApp, junto com a lista do que eu preciso de você. Pode ser neste número?”
 
 Depois do sim, confirme o WhatsApp e mande a chave e a lista na mesma hora, enquanto a pessoa ainda está com o celular na mão.
 
@@ -98,7 +102,7 @@ Só se a conversa terminou bem e a pessoa fechou:
 
 ### “Está caro”
 
-“Entendo. Faz a conta comigo: quanto vale um cliente novo para você? Se a página trouxer um ou dois clientes que hoje vão para o concorrente, ela já se pagou. E você paga metade agora e a outra metade só quando vir pronta.”
+“Entendo. Por isso existem os dois: se o combo pesar agora, o site sozinho sai por {{SITE}} até {{ATE}}, metade agora e metade só quando vir pronto. O CRM e a automação podem vir depois. Prefere começar por ele?”
 
 ### “Vou pensar”
 
@@ -120,7 +124,7 @@ Se mesmo assim quiser pensar, combine dia e horário para a resposta e anote no 
 
 ### “Já tenho site”
 
-“Que bom. Me diz uma coisa: ele tem botão que abre o WhatsApp direto e abre rápido no celular? Se já tem, você está bem servido e eu não vou te empurrar nada. Se não tem, vale eu te mostrar como ficaria.”
+“Que bom. Me diz uma coisa: ele tem botão que abre o WhatsApp direto e abre rápido no celular? Se já tem, o site está bem servido, e o que pode fazer sentido é a parte do combo que organiza os contatos e responde no WhatsApp. Se não tem, vale eu te mostrar como ficaria.”
 
 ## 7. Caixa postal ou secretária eletrônica
 

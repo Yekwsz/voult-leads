@@ -1,3 +1,5 @@
+import { ATE, ECONOMIA_COMBO, PACOTE_COMBO, PACOTE_SITE, reais } from "./oferta";
+
 /// Divide o roteiro de ligação (docs/roteiro-ligacao.md) nas seções numeradas
 /// "## 1. Título" e, dentro delas, nos blocos "### Subtítulo". O texto em si
 /// não é alterado: cada bloco guarda as linhas como estão no markdown.
@@ -40,4 +42,23 @@ export function dividirRoteiro(md: string): SecaoRoteiro[] {
     );
   }
   return secoes;
+}
+
+/// Troca os marcadores {{...}} do roteiro pelos valores de src/lib/oferta.ts,
+/// para preço e data ficarem num lugar só. Marcador desconhecido fica como
+/// está, e o teste reprova.
+export function preencherOferta(md: string): string {
+  const valores: Record<string, string> = {
+    ATE: ATE(),
+    COMBO: reais(PACOTE_COMBO.preco),
+    COMBO_TABELA: reais(PACOTE_COMBO.precoTabela),
+    COMBO_ECONOMIA: reais(ECONOMIA_COMBO()),
+    COMBO_METADE: reais(PACOTE_COMBO.preco / 2),
+    COMBO_INCLUI: PACOTE_COMBO.inclui,
+    SITE: reais(PACOTE_SITE.preco),
+    SITE_TABELA: reais(PACOTE_SITE.precoTabela),
+    SITE_METADE: reais(PACOTE_SITE.preco / 2),
+    SITE_INCLUI: PACOTE_SITE.inclui,
+  };
+  return md.replace(/\{\{([A-Z_]+)\}\}/g, (m, chave: string) => valores[chave] ?? m);
 }

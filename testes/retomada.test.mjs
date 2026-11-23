@@ -19,7 +19,6 @@ import {
   mensagemOfertaInteressado,
   mensagemOfertaSemResposta,
   ofertaVigente,
-  OFERTA_SITE,
   reais,
   dataPorExtenso,
 } from "../.teste-build/retomada.js";
@@ -93,26 +92,24 @@ test("oferta vigente: interessados e quem pediu preço recebem uma, sem resposta
   assert.ok(!n.includes("?") && !/R\$/.test(n));
 });
 
-test("as duas ofertas dizem só o combinado: preço, preço normal, domínio, Google Meu Negócio e a data", () => {
+test("as duas mensagens da aba trazem o combo com a comparação, o site, o pagamento e qual prefere", () => {
   for (const m of [mensagemOfertaInteressado(), mensagemOfertaSemResposta()]) {
-    assert.ok(m.includes("R$ 697") && m.includes("R$ 1.200") && m.includes("31 de dezembro de 2026"));
-    assert.ok(m.includes("domínio") && m.includes("Google Meu Negócio"));
-    assert.ok(m.includes("?"), "tem pergunta");
+    for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "domínio", "Google Meu Negócio", "até 5 páginas", "metade no início e metade na entrega"])
+      assert.ok(m.includes(v), `${v} em: ${m}`);
+    assert.ok(m.indexOf("R$ 2.097") < m.indexOf("R$ 697"), "combo antes do site");
+    assert.ok(m.trim().endsWith("Qual dos dois faz mais sentido para vocês?"));
+    assert.ok((m.match(/\?/g) ?? []).length >= 2, "pergunta no meio e no fim");
     assert.ok(!/[–—]/.test(m) && !/\p{Extended_Pictographic}/u.test(m));
-    assert.ok(!/hospedagem|grátis|garant|mensalidade|por mês/i.test(m), "nada que ele não confirmou");
+    assert.ok(!/hospedagem|grátis|garant|aumento de vendas|últimas vagas/i.test(m), "nada que ele não confirmou");
   }
-  assert.ok(mensagemOfertaSemResposta().includes("R$ 503 a menos"));
 });
 
-test("a data e o preço da oferta mudam num lugar só e a oferta vence no fim do dia em Brasília", () => {
+test("a data por extenso, o valor em reais e o fim da oferta em Brasília", () => {
   assert.equal(dataPorExtenso("2027-03-05"), "5 de março de 2027");
   assert.equal(reais(1200), "R$ 1.200");
   assert.equal(reais(348.5), "R$ 348,50");
-  assert.equal(OFERTA_SITE.validaAte, "2026-12-31");
   assert.equal(ofertaVigente(new Date("2027-01-01T02:59:00Z")), true);
   assert.equal(ofertaVigente(new Date("2027-01-01T03:01:00Z")), false);
-  const outra = mensagemOfertaInteressado({ preco: 500, precoNormal: 900, validaAte: "2027-02-10" });
-  assert.ok(outra.includes("R$ 500") && outra.includes("10 de fevereiro de 2027"));
 });
 
 test("fila da retomada: interessados primeiro, depois sem resposta, depois disse não; mais antigo antes", () => {

@@ -33,12 +33,21 @@ test("o roteiro leva o nome do lugar, não tem travessão e cobre as respostas c
 
 
 
-test("preço do roteiro é o atual: R$ 1.500, 7 dias, só paga se aprovar", () => {
-  const preco = roteiroDeResposta({ nome: "X", nicho: "Clínica odontológica" }).find((r) => r.situacao === "Perguntou o preço").texto;
-  assert.ok(preco.includes("R$ 1.500") && preco.includes("só pagam se aprovarem"));
-  assert.match(preco, /7 dias/);
-  assert.ok(preco.includes("R$ 120 por mês"));
-  assert.ok(!preco.includes("6.000") && !preco.includes("4.500"));
+test("preço do roteiro: a condição especial com os dois pacotes; vencida, a tabela", () => {
+  const dados = { nome: "X", nicho: "Clínica odontológica" };
+  const preco = (agora) => roteiroDeResposta(dados, agora).find((r) => r.situacao === "Perguntou o preço").texto;
+  const agora = preco(new Date("2026-11-23T15:00:00Z"));
+  for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "metade no início e metade na entrega"])
+    assert.ok(agora.includes(v), `${v} em: ${agora}`);
+  assert.ok(agora.indexOf("R$ 2.097") < agora.indexOf("R$ 697"), "o combo vem antes do site");
+  assert.ok(agora.trim().endsWith("Qual dos dois faz mais sentido para vocês?"));
+  const depois = preco(new Date("2027-01-15T15:00:00Z"));
+  assert.ok(depois.includes("R$ 1.200") && depois.includes("R$ 4.620") && !depois.includes("R$ 697"));
+  for (const t of [agora, depois]) {
+    assert.ok(!/R\$ 1\.500|só pagam se aprovarem|7 dias|grátis|hospedagem/.test(t), t);
+  }
+  const fechou = roteiroDeResposta(dados).find((r) => r.situacao === "Fechou").texto;
+  assert.ok(fechou.includes("R$ 348,50") && fechou.includes("R$ 1.048,50") && fechou.includes("no meu nome"));
 });
 
 test("nenhuma resposta do roteiro termina em fico no aguardo", () => {
@@ -174,38 +183,70 @@ function leadsDeTeste(camada) {
 }
 
 test("primeira mensagem v9: quatro blocos, sem saudação, sem travessão, em todas as variantes", async () => {
-  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const { mensagemInicial, situacaoDoLink } = await import("../.teste-build/premium.js");
   const { falhasDaFormula, paragrafos } = await import("../.teste-build/formula-mensagem.js");
   for (const camada of ["padrao", "premium", undefined]) {
     for (const lead of leadsDeTeste(camada)) {
       for (const v of VARIANTES) {
-        const m = mensagemInicial(lead, v);
-        const alvo = camada === "premium" ? "premium" : "padrao";
+        // A régua da fórmula vale para o pitch: com a oferta vencida a
+        // mensagem volta aos quatro blocos. A oferta tem teste próprio.
+        const m = mensagemInicial(lead, v, new Date("2027-01-15T15:00:00Z"));
+        // Desde c127781, premium sem site de verdade recebe o pitch de site.
+        const alvo = camada === "premium" && situacaoDoLink(lead.link_atual) === "site" ? "premium" : "padrao";
         assert.deepEqual(falhasDaFormula(m, alvo), [], `${camada} ${v}\n${m}`);
         assert.equal(paragrafos(m).length, 4, m);
         assert.doesNotMatch(m, /^\s*Oi\b/, m);
         assert.doesNotMatch(m, /[–—]|undefined|null|NaN|\{\w+\}/, m);
-        assert.match(paragrafos(m)[2], /^Sou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: /, m);
+        assert.match(paragrafos(m)[2], /^Sou o Pietro, responsável pela VOULT, e a gente (trabalha justamente com isso|resolve exatamente isso): /, m);
       }
     }
   }
 });
 
-test("lead premium nunca recebe oferta de site, e o padrão continua recebendo", async () => {
+test("o pitch do lead premium nunca fala de site; a condição especial entra só no fim, igual para todos", async () => {
   const { mensagemInicial, mensagemDeRetomada } = await import("../.teste-build/premium.js");
-  const agora = new Date("2026-10-13T18:00:00Z");
-  for (const lead of leadsDeTeste("premium")) {
-    for (const v of VARIANTES) assert.doesNotMatch(mensagemInicial(lead, v), /\bsites?\b/i, `${lead.nome} ${v}`);
+  const { paragrafos } = await import("../.teste-build/formula-mensagem.js");
+  const depois = new Date("2027-01-15T15:00:00Z");
+  const agora = new Date("2026-11-23T15:00:00Z");
+  // Desde c127781, o premium sem site de verdade recebe o pitch de site e CRM;
+  // a regra "não fala de site" vale para quem já tem site.
+  for (const lead of leadsDeTeste("premium").map((l) => ({ ...l, link_atual: "https://exemplo.com.br" }))) {
+    for (const v of VARIANTES) {
+      assert.doesNotMatch(mensagemInicial(lead, v, depois), /\bsites?\b/i, `${lead.nome} ${v}`);
+      const com = paragrafos(mensagemInicial(lead, v, agora));
+      assert.equal(com.length, 5);
+      assert.doesNotMatch(com.slice(0, 3).join(" "), /\bsites?\b/i, "o pitch premium não oferece site");
+    }
     for (const status of ["enviado", "visto", "encaminhou"]) {
       for (const n of [1, 2]) {
-        const r = mensagemDeRetomada({ ...lead, status, enviado_em: "2026-10-08T13:00:00Z" }, n, agora);
+        const r = mensagemDeRetomada({ ...lead, status, enviado_em: "2027-01-08T13:00:00Z" }, n, depois);
         assert.doesNotMatch(r, /\bsites?\b|prévia/i, r);
         assert.doesNotMatch(r, /^\s*Oi\b/, r);
         assert.doesNotMatch(r, /[–—]/, r);
       }
     }
   }
-  for (const v of VARIANTES) assert.match(mensagemInicial({ ...B_E_B, camada: "padrao" }, v), /\bsite\b/i);
+  for (const v of VARIANTES) assert.match(mensagemInicial({ ...B_E_B, camada: "padrao" }, v, depois), /\bsite\b/i);
+});
+
+test("primeira mensagem com a condição especial: pitch, combo com a comparação, site, pagamento e qual prefere", async () => {
+  const { mensagemInicial } = await import("../.teste-build/premium.js");
+  const { paragrafos } = await import("../.teste-build/formula-mensagem.js");
+  const agora = new Date("2026-11-23T15:00:00Z");
+  const depois = new Date("2027-01-15T15:00:00Z");
+  for (const camada of ["padrao", "premium"]) {
+    for (const v of VARIANTES) {
+      const lead = { ...B_E_B, camada };
+      const com = paragrafos(mensagemInicial(lead, v, agora));
+      const sem = paragrafos(mensagemInicial(lead, v, depois));
+      assert.deepEqual(com.slice(0, 3), sem.slice(0, 3), "o pitch não muda");
+      assert.match(com[1], /\?/, "pergunta no meio");
+      assert.ok(com[3].includes("R$ 4.620") && com[3].includes("R$ 2.097") && com[3].includes("R$ 2.523"), com[3]);
+      assert.ok(com[4].includes("R$ 697") && com[4].includes("R$ 1.200") && com[4].includes("metade no início"), com[4]);
+      assert.ok(com[4].endsWith("Qual dos dois faz mais sentido para vocês?"));
+      assert.doesNotMatch(com.join(" "), /[–—]|\p{Extended_Pictographic}|garant|aumento de vendas|últimas vagas/u);
+    }
+  }
 });
 
 test("os cinco impactos de cada camada são diferentes entre si", async () => {
@@ -231,9 +272,9 @@ test("v9 padrão e premium usam só dados reais do lead", async () => {
   const sem = mensagemInicial({ ...SEM_NADA, camada: "padrao" }, "i3");
   assert.ok(!/avalia[cç]ões no Google e não/.test(sem) && !/nota/.test(sem), "sem números, não inventa");
   assert.ok(!/implante/.test(sem), "só cita serviço que o nicho diz");
-  const prem = mensagemInicial({ ...B_E_B, camada: "premium" }, "i1");
+  const prem = mensagemInicial({ ...B_E_B, camada: "premium", link_atual: "https://exemplo.com.br" }, "i1");
   assert.ok(prem.startsWith("Quantos pacientes pedem orçamento no WhatsApp da B&B e somem por demora na resposta?"), prem);
-  const premSolo = mensagemInicial({ ...SOLO, camada: "premium" }, "i2");
+  const premSolo = mensagemInicial({ ...SOLO, camada: "premium", link_atual: "https://exemplo.com.br" }, "i2");
   assert.ok(premSolo.startsWith("Quantos horários da sua agenda ficam vazios"), premSolo);
 });
 
@@ -244,26 +285,28 @@ test("elogioDaMensagem continua tirando a primeira pessoa", async () => {
   assert.equal(elogioDaMensagem(["É muito delicada e atenciosa"]), "muito delicada e atenciosa");
 });
 
-test("retomada considera o histórico e não repete a abordagem inicial", async () => {
+test("retomada considera o histórico, traz a condição especial e não repete a abordagem inicial", async () => {
   const { mensagemDeRetomada, mensagemInicial } = await import("../.teste-build/premium.js");
-  const agora = new Date("2026-10-13T18:00:00Z");
-  const enviado = { ...B_E_B, status: "enviado", enviado_em: "2026-10-08T13:00:00Z" };
+  const agora = new Date("2026-11-23T18:00:00Z");
+  const enviado = { ...B_E_B, status: "enviado", enviado_em: "2026-11-19T13:00:00Z" };
   const naoViu = mensagemDeRetomada(enviado, 1, agora);
-  assert.ok(naoViu.includes("a mensagem que mandei na quinta se perdeu") && naoViu.endsWith("Posso mandar um vídeo curto mostrando como ficaria?"), naoViu);
+  assert.ok(naoViu.includes("a mensagem que mandei na quinta se perdeu"), naoViu);
   const viu = mensagemDeRetomada({ ...enviado, status: "visto" }, 1, agora);
-  assert.ok(viu.includes("atrair pacientes novos pelo Google ou facilitar o agendamento"), viu);
+  assert.ok(viu.includes("atrair pacientes novos pelo Google"), viu);
   const encaminhou = mensagemDeRetomada({ ...enviado, status: "encaminhou" }, 1, agora);
-  assert.ok(encaminhou.includes("para a Dra. Letícia. Deu para mostrar?") && encaminhou.endsWith("Qual o melhor contato?"));
+  assert.ok(encaminhou.includes("para a Dra. Letícia") && encaminhou.includes("Deu para mostrar para a Dra. Letícia?"), encaminhou);
   const ultima = mensagemDeRetomada({ ...enviado, status: "visto" }, 2, agora);
-  assert.ok(/Última mensagem/.test(ultima) && ultima.includes("7 dias") && ultima.includes("implante dentário em Canoas"));
-  const inicial = mensagemInicial(B_E_B, "i1");
+  assert.ok(/Última mensagem/.test(ultima), ultima);
+  const inicial = mensagemInicial(B_E_B, "i1", agora);
   for (const r of [naoViu, viu, encaminhou, ultima]) {
     assert.notEqual(r, inicial);
-    assert.ok(!r.includes("Pensa em alguém"), "não repete a história da primeira");
-    assert.ok(r.length < 400, `curta: ${r.length}`);
+    assert.ok(r.includes("R$ 2.097") && r.includes("R$ 697") && r.indexOf("R$ 2.097") < r.indexOf("R$ 697"), r);
+    assert.ok(r.trim().endsWith("Qual dos dois faz mais sentido para vocês?"), r);
     assert.ok(!/[–—]/.test(r) && !/undefined|null/.test(r), r);
   }
-  const solo = mensagemDeRetomada({ nome: "Dra. Ana", solo: true, status: "visto" }, 1, agora);
+  const depois = mensagemDeRetomada({ ...enviado, status: "visto", enviado_em: "2027-01-12T13:00:00Z" }, 1, new Date("2027-01-15T18:00:00Z"));
+  assert.ok(!/R\$/.test(depois) && depois.includes("atrair pacientes novos pelo Google ou facilitar o agendamento"), depois);
+  const solo = mensagemDeRetomada({ nome: "Dra. Ana", solo: true, status: "visto" }, 1, new Date("2027-01-15T18:00:00Z"));
   assert.ok(solo.includes("se você tivesse um site") && solo.includes("do seu site"));
 });
 

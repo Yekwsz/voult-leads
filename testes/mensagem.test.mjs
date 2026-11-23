@@ -126,7 +126,7 @@ test("revisão local reprova saudação no começo e fora da fórmula", () => {
     "Boa tarde! Tudo certo?\n\nSou o Pietro, responsável pela VOULT, uma empresa de tecnologia aqui da região.\n\nEstava pesquisando dentistas em Porto Alegre e encontrei a Clínica Teste.\n\nSe fizer sentido, posso te mostrar uma ideia de como eu imagino o site de vocês, sem compromisso.";
   const falhas = checagemLocal(dossie, texto, REMETENTE).falhas.join("|");
   assert.match(falhas, /saudação/);
-  assert.match(falhas, /trabalha justamente com isso/);
+  assert.match(falhas, /resolve exatamente isso/);
 });
 
 test("premium: oferecer site reprova, e atendimento e CRM deixam de ser 'outro serviço'", () => {
