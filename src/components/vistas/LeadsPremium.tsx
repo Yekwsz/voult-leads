@@ -23,6 +23,8 @@ import {
   mensagemDoBanco,
 } from "@/lib/premium";
 import { comOferta } from "@/lib/oferta";
+import { lerReunioes, marcarReuniao, pertoDeMim, type Reuniao, type Reunioes } from "@/lib/perto";
+import { ReuniaoPresencial } from "./ReuniaoPresencial";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { camadaDe } from "@/lib/tipos";
 import { formatarTelefone } from "@/lib/whatsapp";
@@ -187,6 +189,24 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
   const [aba, setAba] = useState<AbaPremium>("contatar");
   const [ordem, setOrdem] = useState<OrdemPremium>("alfabetica");
   const [busca, setBusca] = useState("");
+  const [soPerto, setSoPerto] = useState(false);
+  const [reunioes, setReunioes] = useState<Reunioes>(() => {
+    try {
+      return lerReunioes(localStorage.getItem("reunioes-presenciais"));
+    } catch {
+      return {};
+    }
+  });
+
+  function mudarReuniao(lead: LeadPremium, m: Partial<Omit<Reuniao, "em">>) {
+    setReunioes((atual) => {
+      const novo = marcarReuniao(atual, lead.id, m);
+      try {
+        localStorage.setItem("reunioes-presenciais", JSON.stringify(novo));
+      } catch {}
+      return novo;
+    });
+  }
   // Trava contra clique duplo na confirmação: o mesmo envio não conta duas vezes.
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
   const [buscandoDono, setBuscandoDono] = useState<Record<string, boolean>>({});
@@ -511,12 +531,17 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
     );
   }
 
-  const filtrados = filtrarPremium(lista ?? [], {
+  const filtradosNaAba = filtrarPremium(lista ?? [], {
     aba,
     ordem,
     busca,
     agora,
   });
+  // "Perto de mim" (Rio Branco e arredores, em Canoas): vale em qualquer aba.
+  const filtrados = soPerto
+    ? filtradosNaAba.filter((l) => pertoDeMim(l.endereco))
+    : filtradosNaAba;
+  const quantosPerto = (lista ?? []).filter((l) => pertoDeMim(l.endereco)).length;
 
   return (
     <section>
@@ -580,15 +605,9 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
         </details>
       )}
       <p className="mb-8 max-w-3xl text-sm leading-relaxed text-ink-3">
-        Negócios bem avaliados no Google, cada um com o motivo da escolha e a
-        mensagem própria. A primeira mensagem abre com uma pergunta sobre o
-        negócio e termina oferecendo 2 minutos ou um vídeo de exemplo: nos
-        leads premium, que já têm site, o exemplo é de agenda online,
-        atendimento no WhatsApp e retorno de clientes; nos demais, de como
-        ficaria o site. O vídeo é feito para quem pedir e fica em{" "}
-        {PASTA_VIDEOS}. Abrir a conversa não conta como
-        envio: depois de mandar, confirme no card, e o lead passa para
-        Enviados. Quando chega o dia do retorno, ele aparece em Para retomar.
+        Cada lead tem a mensagem pronta com a condição especial. Abrir a
+        conversa não conta como envio: depois de mandar, confirme no card e o
+        lead passa para Enviados; no dia do retorno, ele aparece em Para retomar.
       </p>
 
       {abertos.length > 0 && (
@@ -650,6 +669,14 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
           aria-label="Buscar lead pelo nome"
           className="rounded-btn border border-white/15 bg-transparent px-3 py-1 text-ink-2 placeholder:text-ink-3"
         />
+        <button
+          type="button"
+          aria-pressed={soPerto}
+          onClick={() => setSoPerto((v) => !v)}
+          className={`rounded-btn border px-3 py-1 transition ${soPerto ? "border-transparent bg-accent text-white" : "border-white/15 text-ink-2 hover:border-white/30"}`}
+        >
+          Perto de mim ({quantosPerto})
+        </button>
         <label className="flex items-center gap-2 text-ink-3">
           Ordem
           <select
@@ -743,6 +770,15 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                 </span>
                 <span className="tabular text-ink-3">{l.telefone}</span>
               </div>
+
+              {pertoDeMim(l.endereco) && (
+                <ReuniaoPresencial
+                  nome={l.curto || l.nome}
+                  whatsapp={l.whatsapp || l.telefone}
+                  reuniao={reunioes[l.id]}
+                  onMudar={(m) => mudarReuniao(l, m)}
+                />
+              )}
 
               <LinhaDono
                 lead={l}
