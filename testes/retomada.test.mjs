@@ -15,7 +15,13 @@ import {
   combinadoDoLead,
   validarNovoInteressado,
   MENSAGEM_RETOMADA_PADRAO,
-  MENSAGEM_RETOMADA_PRECO,
+  filaDaRetomada,
+  mensagemOfertaInteressado,
+  mensagemOfertaSemResposta,
+  ofertaVigente,
+  OFERTA_SITE,
+  reais,
+  dataPorExtenso,
 } from "../.teste-build/retomada.js";
 
 const lead = (id, status, extra = {}) => ({
@@ -70,22 +76,58 @@ test("a fila só tem quem conversou e vem em ordem de chance", () => {
   );
 });
 
-test("a mensagem-padrão é a do Pietro: sem preço e sem travessão", () => {
+test("vencida a oferta, a mensagem volta a ser a do Pietro: sem preço e sem travessão", () => {
+  const depois = new Date("2027-01-01T12:00:00Z");
   assert.ok(MENSAGEM_RETOMADA_PADRAO.includes("aconteceu alguma coisa que a gente não conseguiu fechar"));
   assert.ok(!/R\$/.test(MENSAGEM_RETOMADA_PADRAO));
   assert.ok(!/[–—]/.test(MENSAGEM_RETOMADA_PADRAO));
-  for (const f of ["interesse", "vouver", "visto", "sem"])
-    assert.equal(mensagemDaRetomada(f), MENSAGEM_RETOMADA_PADRAO);
+  for (const f of ["interesse", "preco", "vouver", "visto", "sem"])
+    assert.equal(mensagemDaRetomada(f, depois), MENSAGEM_RETOMADA_PADRAO);
 });
 
-test("quem perguntou preço recebe o valor primeiro; quem disse não só recebe agradecimento", () => {
-  const p = mensagemDaRetomada("preco");
-  assert.equal(p, MENSAGEM_RETOMADA_PRECO);
-  assert.ok(p.indexOf("R$ 147") < p.indexOf("R$ 750"));
-  for (const v of ["R$ 147", "R$ 750", "R$ 1.200", "R$ 120", "R$ 2.500"]) assert.ok(p.includes(v));
-  assert.ok(!/[–—]/.test(p));
-  const n = mensagemDaRetomada("nao");
+test("oferta vigente: interessados e quem pediu preço recebem uma, sem resposta a outra, não só agradecimento", () => {
+  const hoje = new Date("2026-11-23T15:00:00Z");
+  for (const f of ["interesse", "preco", "vouver"]) assert.equal(mensagemDaRetomada(f, hoje), mensagemOfertaInteressado());
+  for (const f of ["visto", "sem"]) assert.equal(mensagemDaRetomada(f, hoje), mensagemOfertaSemResposta());
+  const n = mensagemDaRetomada("nao", hoje);
   assert.ok(!n.includes("?") && !/R\$/.test(n));
+});
+
+test("as duas ofertas dizem só o combinado: preço, preço normal, domínio, Google Meu Negócio e a data", () => {
+  for (const m of [mensagemOfertaInteressado(), mensagemOfertaSemResposta()]) {
+    assert.ok(m.includes("R$ 697") && m.includes("R$ 1.200") && m.includes("31 de dezembro de 2026"));
+    assert.ok(m.includes("domínio") && m.includes("Google Meu Negócio"));
+    assert.ok(m.includes("?"), "tem pergunta");
+    assert.ok(!/[–—]/.test(m) && !/\p{Extended_Pictographic}/u.test(m));
+    assert.ok(!/hospedagem|grátis|garant|mensalidade|por mês/i.test(m), "nada que ele não confirmou");
+  }
+  assert.ok(mensagemOfertaSemResposta().includes("R$ 503 a menos"));
+});
+
+test("a data e o preço da oferta mudam num lugar só e a oferta vence no fim do dia em Brasília", () => {
+  assert.equal(dataPorExtenso("2027-03-05"), "5 de março de 2027");
+  assert.equal(reais(1200), "R$ 1.200");
+  assert.equal(reais(348.5), "R$ 348,50");
+  assert.equal(OFERTA_SITE.validaAte, "2026-12-31");
+  assert.equal(ofertaVigente(new Date("2027-01-01T02:59:00Z")), true);
+  assert.equal(ofertaVigente(new Date("2027-01-01T03:01:00Z")), false);
+  const outra = mensagemOfertaInteressado({ preco: 500, precoNormal: 900, validaAte: "2027-02-10" });
+  assert.ok(outra.includes("R$ 500") && outra.includes("10 de fevereiro de 2027"));
+});
+
+test("fila da retomada: interessados primeiro, depois sem resposta, depois disse não; mais antigo antes", () => {
+  const lista = [
+    lead("sem-novo", "enviado", { enviado_em: "2026-11-20T12:00:00Z" }),
+    lead("nao", "perdeu"),
+    lead("sem-velho", "visto", { enviado_em: "2026-10-01T12:00:00Z" }),
+    lead("int", "respondeu", { enviado_em: "2026-11-21T12:00:00Z" }),
+    lead("preco", "enviado", { enviado_em: "2026-11-22T12:00:00Z" }),
+    lead("novo", "novo"),
+    lead("fechou", "fechou"),
+  ];
+  const f = filaDaRetomada(lista, { preco: true });
+  assert.deepEqual(f.map((x) => x.lead.id), ["int", "preco", "sem-velho", "sem-novo", "nao"]);
+  assert.deepEqual(f.map((x) => x.grupo), ["interessados", "interessados", "semResposta", "semResposta", "disseNao"]);
 });
 
 test("o resultado grava status mas nunca volta uma etapa nem mexe em cliente fechado", () => {

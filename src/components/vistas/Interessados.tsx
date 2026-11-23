@@ -11,16 +11,22 @@ import {
   telefoneLegivel,
 } from "@/lib/premium";
 import {
+  OFERTA_SITE,
+  ROTULO_FAIXA_RETOMADA,
+  ROTULO_GRUPO_RETOMADA,
   ROTULO_RESULTADO,
   combinadoDoLead,
-  filaDeInteressados,
+  dataPorExtenso,
+  filaDaRetomada,
   grupoDoNicho,
+  ofertaVigente,
+  reais,
   lerRegistroRetomada,
   mensagemDaRetomada,
   statusDoResultado,
   ultimaInteracao,
   validarNovoInteressado,
-  type FaixaRetomada,
+  type GrupoRetomada,
   type RegistroRetomada,
   type ResultadoRetomada,
 } from "@/lib/retomada";
@@ -30,7 +36,11 @@ import { COLUNAS, STATUS, type LeadPremium, type Status } from "./LeadsPremium";
 import { gravarLeadPremium } from "./gravar-premium";
 
 const CHAVE_LOCAL = "retomada-registro";
-const STATUS_DA_LISTA = ["respondeu", "reuniao", "encaminhou", "perdeu"];
+/// Quem conversou (respondeu, reunião, encaminhou), quem não respondeu (viu,
+/// enviado) e quem disse não. "novo" nunca foi contatado e "fechou" já é cliente.
+const STATUS_DA_LISTA = ["respondeu", "reuniao", "encaminhou", "visto", "enviado", "perdeu"];
+
+const GRUPOS: (GrupoRetomada | "todas")[] = ["todas", "interessados", "semResposta", "disseNao"];
 
 const FOCO_BOTAO =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn px-4 text-sm font-medium transition";
@@ -68,7 +78,7 @@ export function Interessados() {
   const [lista, setLista] = useState<LeadPremium[] | null>(null);
   const [erro, setErro] = useState("");
   const [camada, setCamada] = useState<Camada>("todas");
-  const [faixa, setFaixa] = useState<FaixaRetomada | "todas">("todas");
+  const [grupo, setGrupo] = useState<GrupoRetomada | "todas">("interessados");
   const [nicho, setNicho] = useState("todos");
   const [busca, setBusca] = useState("");
   const [copiado, setCopiado] = useState("");
@@ -210,22 +220,13 @@ export function Interessados() {
     }
   }
 
-  const forcados = useMemo(
-    () =>
-      new Set(
-        Object.entries(registro.resultado)
-          .filter(([, resultadoLocal]) => resultadoLocal.tipo === "nao")
-          .map(([id]) => id),
-      ),
-    [registro.resultado],
-  );
   const daCamada = useMemo(
     () => (lista ?? []).filter((l) => camada === "todas" || camadaDe(l.camada) === camada),
     [lista, camada],
   );
   const fila = useMemo(
-    () => filaDeInteressados(daCamada, registro.preco, forcados),
-    [daCamada, registro.preco, forcados],
+    () => filaDaRetomada(daCamada, registro.preco),
+    [daCamada, registro.preco],
   );
   const nichos = useMemo(
     () => Array.from(new Set(fila.map((i) => grupoDoNicho(i.lead.nicho)))).sort(),
@@ -237,8 +238,10 @@ export function Interessados() {
       (i) => porNome.has(i.lead.id) && (nicho === "todos" || grupoDoNicho(i.lead.nicho) === nicho),
     );
   }, [fila, busca, nicho]);
-  const contagem = (f: FaixaRetomada) => achados.filter((i) => i.faixa === f).length;
-  const visiveis = faixa === "todas" ? achados : achados.filter((i) => i.faixa === faixa);
+  const contagem = (g: GrupoRetomada | "todas") =>
+    g === "todas" ? achados.length : achados.filter((i) => i.grupo === g).length;
+  const visiveis = grupo === "todas" ? achados : achados.filter((i) => i.grupo === grupo);
+  const oferta = ofertaVigente();
 
   return (
     <section>
@@ -247,7 +250,7 @@ export function Interessados() {
           <h1 className="text-3xl font-light tracking-tight">Interessados</h1>
           <p className="mt-1 text-sm text-ink-3">
             {lista
-              ? `${fila.length} que demonstraram interesse e ainda não fecharam, do mais antigo ao mais novo`
+              ? `${fila.length} para retomar: primeiro os interessados, depois quem não respondeu, do mais antigo ao mais novo`
               : "Carregando a lista"}
           </p>
         </div>
@@ -319,26 +322,26 @@ export function Interessados() {
       )}
 
       <div className="mb-6 flex flex-col gap-4">
+        {oferta && (
+          <p className="rounded-card border border-accent/40 bg-accent/[0.06] px-4 py-3 text-sm leading-relaxed text-ink-2">
+            Oferta na mensagem: site completo por {reais(OFERTA_SITE.preco)} (normal {reais(OFERTA_SITE.precoNormal)}), com domínio e otimização do Google Meu Negócio, até {dataPorExtenso(OFERTA_SITE.validaAte)}. Para mudar preço ou data: <code className="text-ink-3">OFERTA_SITE</code> em src/lib/retomada.ts. Depois da data, a mensagem volta sozinha para a retomada sem preço.
+          </p>
+        )}
         <div role="group" aria-label="Filtrar por situação" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {([["todas", "Todas", achados.length]] as const)
-            .concat(
-              (["interesse", "preco", "vouver", "visto", "sem", "nao"] as FaixaRetomada[]).map(
-                (f) => [f, f === "nao" ? "Não" : f === "preco" ? "Perguntou preço" : "Interessado", contagem(f)] as never,
-              ),
-            )
-            .map(([valor, rotulo, quantidade]) => (
-              <button
-                key={valor}
-                type="button"
-                aria-pressed={faixa === valor}
-                onClick={() => setFaixa(valor as FaixaRetomada | "todas")}
-                className={`${FOCO_BOTAO} shrink-0 gap-2 border ${
-                  faixa === valor ? "border-transparent bg-accent text-white" : "border-white/15 text-ink-2 hover:border-white/30"
-                }`}
-              >
-                {rotulo}<span className="tabular opacity-70">{quantidade}</span>
-              </button>
-            ))}
+          {GRUPOS.map((valor) => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={grupo === valor}
+              onClick={() => setGrupo(valor)}
+              className={`${FOCO_BOTAO} shrink-0 gap-2 border ${
+                grupo === valor ? "border-transparent bg-accent text-white" : "border-white/15 text-ink-2 hover:border-white/30"
+              }`}
+            >
+              {valor === "todas" ? "Todos" : ROTULO_GRUPO_RETOMADA[valor]}
+              <span className="tabular opacity-70">{contagem(valor)}</span>
+            </button>
+          ))}
         </div>
         <div className="flex flex-wrap gap-3">
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou telefone" aria-label="Buscar por nome ou telefone" className="min-h-[44px] w-full rounded-btn border border-white/15 bg-transparent px-4 text-ink-2 placeholder:text-ink-3 sm:max-w-md" />
@@ -351,7 +354,7 @@ export function Interessados() {
 
       {erro && <p role="alert" className="mb-6 text-sm text-red-300">{erro}</p>}
       {!lista && !erro && <p className="py-16 text-center text-sm text-ink-3">Carregando...</p>}
-      {lista && visiveis.length === 0 && <p className="py-16 text-center text-sm text-ink-3">{fila.length === 0 ? "Nenhum interessado nesta camada." : "Nenhum lead com esse filtro."}</p>}
+      {lista && visiveis.length === 0 && <p className="py-16 text-center text-sm text-ink-3">{fila.length === 0 ? "Ninguém para retomar nesta camada." : "Nenhum lead com esse filtro."}</p>}
 
       <ul className="grid gap-5 lg:grid-cols-2">
         {visiveis.map(({ lead: l, faixa: f }) => {
@@ -359,7 +362,8 @@ export function Interessados() {
           const exibido = telefoneLegivel(l.telefone || l.whatsapp);
           const cidade = cidadeDaLigacao(l.endereco);
           const ultima = ultimaInteracao(l);
-          const texto = mensagemDaRetomada(registro.preco[l.id] ? "preco" : f);
+          // A faixa já vira "preco" quando ele marcou que o lead perguntou preço.
+          const texto = mensagemDaRetomada(f);
           const feito = registro.resultado[l.id];
           const enviei = registro.enviei[l.id];
           return (
@@ -379,7 +383,9 @@ export function Interessados() {
                 <p className="tabular break-all text-2xl font-light tracking-tight">{exibido || "Sem telefone"}</p>
                 <p className="tabular mt-1 text-sm text-ink-3">Última interação: {ultima ? dataHora(ultima) : "sem data"}</p>
               </div>
-              <p className="text-sm text-ink-2">Combinado: {combinadoDoLead(l)}</p>
+              <p className="text-sm text-ink-2">
+                <span className="text-accent-lit">{ROTULO_FAIXA_RETOMADA[f]}</span> · {combinadoDoLead(l)}
+              </p>
               {l.observacao && <p className="text-sm leading-relaxed text-ink-2">{l.observacao}</p>}
               <p className="whitespace-pre-line rounded-r-card border-l-2 border-accent bg-white/[0.04] py-3 pl-4 pr-3 text-base leading-relaxed text-off">{texto}</p>
               <div className="flex flex-wrap gap-2">

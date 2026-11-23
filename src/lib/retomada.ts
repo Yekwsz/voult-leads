@@ -81,18 +81,90 @@ export function ultimaInteracao(lead: LeadRetomada): string | null {
 export const MENSAGEM_RETOMADA_PADRAO =
   "Oi, tudo bem? Desde a nossa última conversa, aconteceu alguma coisa que a gente não conseguiu fechar? Queria saber como vocês estão agora. Se fizer sentido, podemos ter uma conversa rápida e simples com o responsável, no horário que for melhor.";
 
-/// Quem perguntou preço recebe o valor primeiro e a faixa depois. Preços oficiais
-/// de 03/11/2026; só vão para quem perguntou.
-export const MENSAGEM_RETOMADA_PRECO =
-  "Oi, tudo bem? Sobre o valor que você perguntou: a entrada é o Raio-X do Atendimento, R$ 147, entregue em 48 horas e abatido se você contratar algo em até 30 dias. Depois disso, a landing page custa R$ 750, o site completo R$ 1.200 mais R$ 120 por mês, e o site com integração R$ 2.500. Qual desses faz mais sentido para vocês?";
-
 export const MENSAGEM_AGRADECIMENTO =
   "Obrigado pela resposta. Fica registrado, e não vou mais te procurar sobre isso.";
 
-export function mensagemDaRetomada(faixa: FaixaRetomada): string {
-  if (faixa === "preco") return MENSAGEM_RETOMADA_PRECO;
+/// ══════════════════════════════════════════════════════════════
+///  OFERTA DE FIM DE ANO (23/11/2026)
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido do Pietro: site completo por R$ 697 (o normal é R$ 1.200), com
+///  domínio e otimização do Google Meu Negócio, até 31/12/2026. Para mudar
+///  preço ou data, mude só aqui. Depois de `validaAte` as mensagens voltam
+///  sozinhas para a retomada sem preço. O texto diz só o que ele confirmou:
+///  nada de hospedagem grátis, mensalidade ou resultado.
+export const OFERTA_SITE = {
+  preco: 697,
+  precoNormal: 1200,
+  /// último dia da oferta, AAAA-MM-DD (horário de Brasília)
+  validaAte: "2026-12-31",
+};
+
+const MESES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+/// "2026-12-31" vira "31 de dezembro de 2026".
+export function dataPorExtenso(iso: string): string {
+  const [ano, mes, dia] = iso.split("-").map(Number);
+  return `${dia} de ${MESES[mes - 1]} de ${ano}`;
+}
+
+/// 1200 vira "R$ 1.200"; 348.5 vira "R$ 348,50".
+export function reais(valor: number): string {
+  const inteiro = Number.isInteger(valor);
+  return `R$ ${valor.toLocaleString("pt-BR", {
+    minimumFractionDigits: inteiro ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/// A oferta vale até o fim do dia `validaAte` em Brasília.
+export function ofertaVigente(agora: Date = new Date(), oferta = OFERTA_SITE): boolean {
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+  return dia <= oferta.validaAte;
+}
+
+/// Para quem respondeu, pediu preço, disse "depois" ou marcou conversa.
+export function mensagemOfertaInteressado(oferta = OFERTA_SITE): string {
+  const ate = dataPorExtenso(oferta.validaAte);
+  return `Oi, tudo bem? Aqui é o Pietro, da VOULT. Lembrei da nossa conversa e trouxe uma condição especial: o site completo, que normalmente sai por ${reais(oferta.precoNormal)}, está por ${reais(oferta.preco)} até ${ate}. Já inclui o domínio e a otimização do perfil de vocês no Google Meu Negócio. Ainda faz sentido ter o site pronto antes do fim do ano? Se fizer, me responde aqui que eu te explico os próximos passos.`;
+}
+
+/// Para quem recebeu a mensagem e não respondeu.
+export function mensagemOfertaSemResposta(oferta = OFERTA_SITE): string {
+  const ate = dataPorExtenso(oferta.validaAte);
+  const desconto = reais(oferta.precoNormal - oferta.preco);
+  return `Oi, tudo bem? Aqui é o Pietro, da VOULT. Te escrevi há um tempo sobre um site para vocês. Hoje, quem procura vocês no Google encontra um site próprio? Até ${ate} o site completo sai por ${reais(oferta.preco)}, ${desconto} a menos que o preço normal de ${reais(oferta.precoNormal)}, já com o domínio e a otimização do perfil no Google Meu Negócio. Se quiser, te mando os detalhes por aqui.`;
+}
+
+/// Os dois grupos da retomada: primeiro quem demonstrou interesse, depois
+/// quem não respondeu. Quem disse não fica à parte e só recebe agradecimento.
+export type GrupoRetomada = "interessados" | "semResposta" | "disseNao";
+
+export const ROTULO_GRUPO_RETOMADA: Record<GrupoRetomada, string> = {
+  interessados: "Interessados",
+  semResposta: "Sem resposta",
+  disseNao: "Disse não",
+};
+
+export function grupoDaFaixa(faixa: FaixaRetomada): GrupoRetomada {
+  if (faixa === "nao") return "disseNao";
+  if (faixa === "visto" || faixa === "sem") return "semResposta";
+  return "interessados";
+}
+
+/// Mensagem de cada faixa. Com a oferta vigente: interessados e quem pediu
+/// preço recebem a oferta; quem não respondeu, a variação com a pergunta;
+/// quem disse não, só o agradecimento. Vencida a oferta, volta a retomada
+/// sem preço (os preços antigos de 03/11 deixaram de valer).
+export function mensagemDaRetomada(faixa: FaixaRetomada, agora: Date = new Date()): string {
   if (faixa === "nao") return MENSAGEM_AGRADECIMENTO;
-  return MENSAGEM_RETOMADA_PADRAO;
+  if (!ofertaVigente(agora)) return MENSAGEM_RETOMADA_PADRAO;
+  return grupoDaFaixa(faixa) === "interessados"
+    ? mensagemOfertaInteressado()
+    : mensagemOfertaSemResposta();
 }
 
 export type ResultadoRetomada = "respondeu" | "marcou" | "nao";
@@ -175,6 +247,37 @@ export function filaDeRetomada<T extends LeadRetomada>(
       (b.lead.retomadas ?? 0) - (a.lead.retomadas ?? 0) ||
       (b.lead.avaliacoes ?? 0) - (a.lead.avaliacoes ?? 0),
   );
+}
+
+/// A fila da aba: interessados primeiro, depois sem resposta, depois quem
+/// disse não; dentro de cada grupo, da interação mais antiga para a mais nova
+/// (quem espera há mais tempo vem antes), sem data no fim.
+export function filaDaRetomada<T extends LeadRetomada>(
+  lista: T[],
+  precos: Record<string, boolean> = {},
+): { lead: T; faixa: FaixaRetomada; grupo: GrupoRetomada }[] {
+  const ORDEM: Record<GrupoRetomada, number> = { interessados: 0, semResposta: 1, disseNao: 2 };
+  const tempo = (l: T) => {
+    const d = ultimaInteracao(l);
+    const t = d ? Date.parse(d) : NaN;
+    return Number.isNaN(t) ? Infinity : t;
+  };
+  return lista
+    .map((lead, indice) => {
+      const faixa = faixaDaRetomada(lead, !!precos[lead.id]);
+      return faixa ? { lead, faixa, grupo: grupoDaFaixa(faixa), indice } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => {
+      const ta = tempo(a.lead);
+      const tb = tempo(b.lead);
+      return (
+        ORDEM[a.grupo] - ORDEM[b.grupo] ||
+        (ta === tb ? 0 : ta < tb ? -1 : 1) ||
+        a.indice - b.indice
+      );
+    })
+    .map(({ lead, faixa, grupo }) => ({ lead, faixa, grupo }));
 }
 
 /// ─── Registro local (só neste navegador) ───
@@ -264,6 +367,8 @@ export function combinadoDoLead(lead: Pick<LeadRetomada, "status">): string {
   if (lead.status === "encaminhou")
     return "Encaminhou para quem decide; sem retorno registrado.";
   if (lead.status === "perdeu") return "Disse que não.";
+  if (lead.status === "visto") return "Viu a mensagem e não respondeu.";
+  if (lead.status === "enviado") return "Recebeu a mensagem e não respondeu.";
   return "";
 }
 
