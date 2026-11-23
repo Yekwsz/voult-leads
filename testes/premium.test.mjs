@@ -37,14 +37,14 @@ test("preço do roteiro: a condição especial com os dois pacotes; vencida, a t
   const dados = { nome: "X", nicho: "Clínica odontológica" };
   const preco = (agora) => roteiroDeResposta(dados, agora).find((r) => r.situacao === "Perguntou o preço").texto;
   const agora = preco(new Date("2026-11-23T15:00:00Z"));
-  for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "metade no início e metade na entrega"])
+  for (const v of ["R$ 2.097", "R$ 4.620", "R$ 3.223", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "metade no início e metade na entrega"])
     assert.ok(agora.includes(v), `${v} em: ${agora}`);
   assert.ok(agora.indexOf("R$ 2.097") < agora.indexOf("R$ 697"), "o combo vem antes do site");
   assert.ok(agora.trim().endsWith("Qual dos dois faz mais sentido para vocês?"));
   const depois = preco(new Date("2027-01-15T15:00:00Z"));
   assert.ok(depois.includes("R$ 1.200") && depois.includes("R$ 4.620") && !depois.includes("R$ 697"));
   for (const t of [agora, depois]) {
-    assert.ok(!/R\$ 1\.500|só pagam se aprovarem|7 dias|grátis|hospedagem/.test(t), t);
+    assert.ok(!/só pagam se aprovarem|7 dias|grátis|hospedagem/.test(t), t);
   }
   const fechou = roteiroDeResposta(dados).find((r) => r.situacao === "Fechou").texto;
   assert.ok(fechou.includes("R$ 348,50") && fechou.includes("R$ 1.048,50") && fechou.includes("no meu nome"));
@@ -214,7 +214,7 @@ test("o pitch do lead premium nunca fala de site; a condição especial entra s�
     for (const v of VARIANTES) {
       assert.doesNotMatch(mensagemInicial(lead, v, depois), /\bsites?\b/i, `${lead.nome} ${v}`);
       const com = paragrafos(mensagemInicial(lead, v, agora));
-      assert.equal(com.length, 5);
+      assert.equal(com.length, 6);
       assert.doesNotMatch(com.slice(0, 3).join(" "), /\bsites?\b/i, "o pitch premium não oferece site");
     }
     for (const status of ["enviado", "visto", "encaminhou"]) {
@@ -241,9 +241,9 @@ test("primeira mensagem com a condição especial: pitch, combo com a comparaç�
       const sem = paragrafos(mensagemInicial(lead, v, depois));
       assert.deepEqual(com.slice(0, 3), sem.slice(0, 3), "o pitch não muda");
       assert.match(com[1], /\?/, "pergunta no meio");
-      assert.ok(com[3].includes("R$ 4.620") && com[3].includes("R$ 2.097") && com[3].includes("R$ 2.523"), com[3]);
+      assert.ok(com[3].includes("R$ 4.620") && com[3].includes("R$ 2.097") && com[3].includes("R$ 3.223"), com[3]);
       assert.ok(com[4].includes("R$ 697") && com[4].includes("R$ 1.200") && com[4].includes("metade no início"), com[4]);
-      assert.ok(com[4].endsWith("Qual dos dois faz mais sentido para vocês?"));
+      assert.ok(com[5].startsWith("Garantia:") && com[5].endsWith("Qual dos dois faz mais sentido para vocês?"), com[5]);
       assert.doesNotMatch(com.join(" "), /[–—]|\p{Extended_Pictographic}|garant|aumento de vendas|últimas vagas/u);
     }
   }

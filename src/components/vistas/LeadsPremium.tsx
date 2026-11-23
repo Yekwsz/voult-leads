@@ -22,6 +22,7 @@ import {
   mudancaDeStatus,
   mensagemDoBanco,
 } from "@/lib/premium";
+import { comOferta } from "@/lib/oferta";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { camadaDe } from "@/lib/tipos";
 import { formatarTelefone } from "@/lib/whatsapp";
@@ -167,7 +168,8 @@ function textoInicial(l: LeadPremium) {
     })
       .format(d)
       .replace("-feira", "");
-    return l.mensagem.replaceAll("{prazo}", prazo);
+    // Com a condição especial vigente, a oferta entra no fim (src/lib/oferta.ts).
+    return comOferta(l.mensagem.replaceAll("{prazo}", prazo));
   }
   return mensagemInicial(l, varianteDoLead(l));
 }

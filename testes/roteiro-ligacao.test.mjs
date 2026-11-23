@@ -35,7 +35,7 @@ test("o roteiro tem o que foi pedido e nada proibido", () => {
   assert.deepEqual(subs(6), ["“Está caro”", "“Vou pensar”", "“Já tenho Instagram”", "“Não tenho tempo”", "“Manda por WhatsApp”", "“Já tenho site”"]);
   const cheio = preencherOferta(md);
   assert.ok(!cheio.includes("{{"), "todo marcador tem valor");
-  for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 1.048,50", "R$ 697", "R$ 1.200", "R$ 348,50", "R$ 150", "31 de dezembro de 2026"])
+  for (const v of ["R$ 2.097", "R$ 5.320", "R$ 3.223", "R$ 1.048,50", "R$ 697", "R$ 1.200", "R$ 348,50", "R$ 150", "31 de dezembro de 2026"])
     assert.ok(cheio.includes(v), v);
   assert.ok(cheio.indexOf("R$ 2.097") < cheio.indexOf("R$ 697"), "o combo vem antes do site");
   assert.ok(!/7 dias/.test(cheio), "sem prazo inventado");

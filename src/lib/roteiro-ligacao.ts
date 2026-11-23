@@ -1,4 +1,4 @@
-import { ATE, ECONOMIA_COMBO, PACOTE_COMBO, PACOTE_SITE, reais } from "./oferta";
+import { ATE, BONUS_COMBO, ECONOMIA_COMBO, GARANTIA, PACOTE_COMBO, PACOTE_SITE, reais } from "./oferta";
 
 /// Divide o roteiro de ligação (docs/roteiro-ligacao.md) nas seções numeradas
 /// "## 1. Título" e, dentro delas, nos blocos "### Subtítulo". O texto em si
@@ -52,6 +52,9 @@ export function preencherOferta(md: string): string {
     ATE: ATE(),
     COMBO: reais(PACOTE_COMBO.preco),
     COMBO_TABELA: reais(PACOTE_COMBO.precoTabela),
+    COMBO_TOTAL: reais(PACOTE_COMBO.valorTotal),
+    BONUS: BONUS_COMBO.map((b) => b.nome).join("; ").replace(/; ([^;]+)$/, "; e $1"),
+    GARANTIA,
     COMBO_ECONOMIA: reais(ECONOMIA_COMBO()),
     COMBO_METADE: reais(PACOTE_COMBO.preco / 2),
     COMBO_INCLUI: PACOTE_COMBO.inclui,

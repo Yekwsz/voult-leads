@@ -94,13 +94,13 @@ test("oferta vigente: interessados e quem pediu preço recebem uma, sem resposta
 
 test("as duas mensagens da aba trazem o combo com a comparação, o site, o pagamento e qual prefere", () => {
   for (const m of [mensagemOfertaInteressado(), mensagemOfertaSemResposta()]) {
-    for (const v of ["R$ 2.097", "R$ 4.620", "R$ 2.523", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "domínio", "Google Meu Negócio", "até 5 páginas", "metade no início e metade na entrega"])
+    for (const v of ["R$ 2.097", "R$ 4.620", "R$ 3.223", "R$ 697", "R$ 1.200", "31 de dezembro de 2026", "domínio", "Google Meu Negócio", "até 5 páginas", "metade no início e metade na entrega"])
       assert.ok(m.includes(v), `${v} em: ${m}`);
     assert.ok(m.indexOf("R$ 2.097") < m.indexOf("R$ 697"), "combo antes do site");
     assert.ok(m.trim().endsWith("Qual dos dois faz mais sentido para vocês?"));
     assert.ok((m.match(/\?/g) ?? []).length >= 2, "pergunta no meio e no fim");
     assert.ok(!/[–—]/.test(m) && !/\p{Extended_Pictographic}/u.test(m));
-    assert.ok(!/hospedagem|grátis|garant|aumento de vendas|últimas vagas/i.test(m), "nada que ele não confirmou");
+    assert.ok(!/hospedagem|grátis|aumento de vendas|últimas vagas/i.test(m), "nada que ele não confirmou");
   }
 });
 

@@ -68,7 +68,7 @@ Não complete a frase pela pessoa e não sugira número. Se ela não souber, sig
 
 Fale com calma e confiança, sem pedir desculpa pelo preço. O combo vem primeiro, com a comparação; o site sozinho vem depois, como a opção mais simples. Os valores e a data abaixo saem de src/lib/oferta.ts.
 
-“Então é o seguinte: até {{ATE}} estou com uma condição especial em dois pacotes. O mais completo é o combo: {{COMBO_INCLUI}}. Pela tabela, isso daria {{COMBO_TABELA}}; no combo sai por {{COMBO}}, {{COMBO_ECONOMIA}} a menos.”
+“Então é o seguinte: até {{ATE}} estou com uma condição especial em dois pacotes. O mais completo é o combo: {{COMBO_INCLUI}}. Os bônus são {{BONUS}}. Somando tudo pela tabela, daria {{COMBO_TOTAL}}; no combo sai por {{COMBO}}, {{COMBO_ECONOMIA}} a menos.”
 
 A pergunta do meio:
 
@@ -76,9 +76,9 @@ A pergunta do meio:
 
 Depois da resposta:
 
-“Se quiser algo mais simples, o site completo sozinho, com {{SITE_INCLUI}}, sai por {{SITE}}, quando o normal é {{SITE_TABELA}}. O prazo a gente combina depois que eu receber o material. Qual dos dois faz mais sentido para vocês?”
+“Se quiser algo mais simples, o site completo sozinho, com {{SITE_INCLUI}}, sai por {{SITE}}, quando o normal é {{SITE_TABELA}}. O prazo a gente combina depois que eu receber o material. {{GARANTIA}} Qual dos dois faz mais sentido para vocês?”
 
-Não prometa número de clientes, posição no Google nem aumento de faturamento, e não invente prazo nem vaga acabando. Diga só o que entra em cada pacote.
+Não prometa número de clientes, posição no Google nem aumento de faturamento, e não invente prazo nem vaga acabando. Diga só o que entra em cada pacote. Chatbot com IA, lembrete que o cliente confirma sozinho e agenda online integrada não estão na oferta: veja docs/ENTREGA-E-CUSTOS.md antes de responder perguntas sobre isso.
 
 ## 5. Fechamento: hoje ou amanhã
 

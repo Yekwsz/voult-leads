@@ -4,13 +4,12 @@ import { camadaDe } from "./tipos";
 import {
   ATE,
   FRASE_PAGAMENTO,
+  GARANTIA,
   PACOTE_COMBO,
   PACOTE_SITE,
   PERGUNTA_FINAL,
   TABELA,
   blocoDaOferta,
-  fraseCombo,
-  fraseSite,
   ofertaVigente,
   reais,
 } from "./oferta";
@@ -224,8 +223,10 @@ export function elogioDaMensagem(elogios: string[] | null | undefined) {
 ///                     exemplo, sem preço
 ///
 /// Camada "padrao" (ainda precisa de site) segue com site. Camada "premium"
-/// já tem site: vende agenda online com lembrete, atendimento automático,
-/// CRM de retorno, painel de dados e automações, e a palavra site não entra.
+/// já tem site: vende o WhatsApp Business organizado, a planilha de agenda e
+/// retorno e mensagens prontas, e a palavra site não entra. Só o que a VOULT
+/// entrega de verdade (docs/ENTREGA-E-CUSTOS.md): nada de chatbot com IA nem
+/// lembrete que o cliente confirma sozinho.
 ///
 /// Os cinco impactos de cada camada são a variável do teste A/B, fixos pelo
 /// id do lead. Nada é inventado: nota e avaliações só entram se existirem, e
@@ -241,7 +242,7 @@ export function mensagemInicial(
   const texto = mensagemInicialSemOferta(lead, variante);
   if (!ofertaVigente(agora)) return texto;
   const blocos = texto.split("\n\n");
-  blocos.splice(-1, 1, fraseCombo(), `${fraseSite()} ${FRASE_PAGAMENTO} ${PERGUNTA_FINAL}`);
+  blocos.splice(-1, 1, blocoDaOferta());
   return blocos.join("\n\n");
 }
 
@@ -270,12 +271,12 @@ function mensagemInicialSemOferta(
       1: [
         `Quantos ${publico} pedem orçamento ${noZap} e somem por demora na resposta?`,
         `A mensagem chega no fim do expediente ou com ${solo ? "você" : "a recepção"} em atendimento, e a resposta sai só no outro dia. Nessa hora a pessoa já falou com outro lugar.`,
-        `um atendimento automático no WhatsApp que responde na hora, tira as dúvidas mais comuns e avisa ${equipe} quando alguém quer agendar.`,
+        `o WhatsApp Business organizado, com mensagem automática de saudação e de ausência, respostas rápidas prontas para as dúvidas mais comuns e etiquetas para ${equipe} ver quem ainda está esperando.`,
       ],
       2: [
         `Quantos horários ${solo ? "da sua agenda" : `da agenda${nome}`} ficam vazios porque o ${um} marcou e não apareceu?`,
         `Ele marca com dias de antecedência, o dia chega e ninguém lembrou de confirmar. Ligar um por um toma tempo, e o horário vazio não volta.`,
-        `uma agenda online com lembrete automático no WhatsApp, em que o ${um} confirma ou remarca sozinho.`,
+        `uma planilha de agenda que mostra quem precisa ser confirmado no dia, com a mensagem de confirmação pronta para mandar no WhatsApp em dois toques.`,
       ],
       3: [
         `Quantos ${publico} vieram uma vez e nunca mais foram chamados para voltar?`,
@@ -285,14 +286,14 @@ function mensagemInicialSemOferta(
       4: [
         `${solo ? "Você sabe" : "Vocês sabem"} quantos agendamentos, faltas e retornos ${solo ? "teve" : "tiveram"} este mês, e de onde veio cada contato?`,
         `Esses números ficam espalhados entre agenda, WhatsApp e caderno. Sem eles, decidir onde investir vira palpite.`,
-        `um painel que reúne agendamentos, faltas, retornos e a origem dos contatos num lugar só, atualizado sozinho.`,
+        `uma planilha com um resumo que soma agendamentos, faltas, retornos e a origem dos contatos conforme ${equipe} anota, tudo num lugar só.`,
       ],
       5: [
         solo
           ? "Quanto do seu dia vai embora confirmando horário e respondendo as mesmas perguntas?"
           : `Quanto tempo da equipe${nome} vai embora confirmando horário e respondendo as mesmas perguntas todo dia?`,
         `São tarefas pequenas que se repetem o dia inteiro e tiram a atenção de quem está sendo atendido na frente.`,
-        `automações que fazem essas tarefas sozinhas, do lembrete de horário à resposta das perguntas comuns.`,
+        `mensagens prontas no WhatsApp Business, da saudação automática à resposta das perguntas comuns, e uma planilha que mostra quem confirmar no dia.`,
       ],
     };
     const [impacto, dor, solucao] = blocos[n] ?? blocos[1];
@@ -413,7 +414,7 @@ export function mensagemDeRetomada(
   if (camadaDe(lead.camada) === "premium") {
     const paraQuem = lead.solo ? "para você" : `para ${b.oCurto}`;
     if (numero === 2) {
-      return `Última mensagem, para não incomodar: a proposta ${paraQuem} continua de pé. Se em algum momento fizer sentido ter agenda com lembrete, atendimento no WhatsApp e retorno de ${publico} funcionando sozinhos, é só responder esta conversa. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
+      return `Última mensagem, para não incomodar: a proposta ${paraQuem} continua de pé. Se em algum momento fizer sentido organizar o WhatsApp, a agenda e o retorno de ${publico}, é só responder esta conversa. Obrigado pela atenção, e sucesso para ${lead.solo ? "você" : b.oCurto}!`;
     }
     if (lead.status === "encaminhou") {
       const para = b.quem || "quem decide";
@@ -422,7 +423,7 @@ export function mensagemDeRetomada(
     if (lead.status === "visto") {
       return `Uma pergunta rápida para ajustar o exemplo: o que mais pesa hoje, as faltas na agenda, a demora para responder no WhatsApp ou os ${publico} que não voltam? Com essa resposta eu preparo o vídeo para ${lead.solo ? "você" : b.oCurto}.`;
     }
-    return `A mensagem que mandei ${quando} deve ter se perdido por aqui. Em uma linha: a VOULT monta agenda online com lembrete no WhatsApp, atendimento automático e retorno de ${publico}${b.emCidade ? ` para negócios${b.emCidade}` : ""}. ${lead.solo ? "Posso te mandar" : "Posso mandar"} um vídeo curto de exemplo?`;
+    return `A mensagem que mandei ${quando} deve ter se perdido por aqui. Em uma linha: a VOULT organiza o WhatsApp Business, a agenda e o retorno de ${publico}${b.emCidade ? ` para negócios${b.emCidade}` : ""}. ${lead.solo ? "Posso te mandar" : "Posso mandar"} um vídeo curto de exemplo?`;
   }
 
   const doSite = lead.solo ? "do seu site" : `do site ${b.deCurto}`;
@@ -748,7 +749,7 @@ function respostasDeValor(vigente: boolean): Record<string, string> {
   return {
     "Perguntou o preço": vigente
       ? blocoDaOferta("Hoje vocês já têm um jeito de organizar os contatos e os orçamentos, ou fica tudo no WhatsApp?")
-      : `O site completo, com ${PACOTE_SITE.inclui}, sai por ${reais(PACOTE_SITE.precoTabela)}. O pacote completo, com ${PACOTE_COMBO.inclui}, fica ${reais(PACOTE_COMBO.precoTabela)}. ${FRASE_PAGAMENTO} ${PERGUNTA_FINAL}`,
+      : `O site completo, com ${PACOTE_SITE.inclui}, sai por ${reais(PACOTE_SITE.precoTabela)}. O pacote completo, com ${PACOTE_COMBO.inclui}, fica ${reais(PACOTE_COMBO.precoTabela)}. ${FRASE_PAGAMENTO} ${GARANTIA} ${PERGUNTA_FINAL}`,
     "Perguntou da manutenção": `No combo, os ${TABELA.mesesDeManutencaoNoCombo} primeiros meses de manutenção já estão incluídos. Depois deles, ou no site sozinho, a manutenção é ${manutencao} e cobre ajustes como trocar uma foto, incluir um serviço ou mudar um horário. Vocês não precisam mexer em nada.`,
     "Achou caro": vigente
       ? `Entendo. Por isso existe a opção mais simples: só o site, com ${PACOTE_SITE.inclui}, por ${reais(PACOTE_SITE.preco)} até ${ATE()}, metade agora e metade na entrega. O CRM e a automação podem vir depois. Prefere começar por ele?`
@@ -831,7 +832,7 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
   return [
     {
       situacao: "Quer ver o vídeo (peça o vídeo ao Claude e mande junto)",
-      texto: `Claro! Aqui está o exemplo de como ficariam a agenda online, o atendimento no WhatsApp e o retorno de clientes da ${nome}.\n\nMe diz o que achou e o que mudaria. Qual parte faria mais diferença no dia a dia de vocês?`,
+      texto: `Claro! Aqui está o exemplo de como ficariam o WhatsApp organizado, a agenda e o retorno de clientes da ${nome}.\n\nMe diz o que achou e o que mudaria. Qual parte faria mais diferença no dia a dia de vocês?`,
     },
     {
       situacao: "A recepção vai passar para o responsável",
@@ -839,7 +840,7 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
     },
     {
       situacao: "Passaram o contato do responsável",
-      texto: `Quantos clientes pedem orçamento na ${nome} e somem por demora na resposta?\n\nA recepção me passou o seu contato. Quando a mensagem chega com a equipe ocupada, a resposta sai no dia seguinte e a pessoa já falou com outro lugar.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: atendimento automático no WhatsApp, agenda online com lembrete e retorno de clientes.\n\nFaz sentido a gente conversar 10 minutos amanhã?`,
+      texto: `Quantos clientes pedem orçamento na ${nome} e somem por demora na resposta?\n\nA recepção me passou o seu contato. Quando a mensagem chega com a equipe ocupada, a resposta sai no dia seguinte e a pessoa já falou com outro lugar.\n\nSou o Pietro, responsável pela VOULT, e a gente trabalha justamente com isso: WhatsApp Business organizado, com saudação automática e respostas prontas, e uma planilha de agenda e retorno de clientes.\n\nFaz sentido a gente conversar 10 minutos amanhã?`,
     },
     {
       situacao: "Perguntou o preço",
@@ -847,7 +848,7 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
     },
     {
       situacao: "Perguntou da manutenção",
-      texto: `Depois de funcionando, eu acompanho e ajusto o que vocês pedirem: horários, mensagens automáticas, lembretes. Vocês não precisam mexer em nada.`,
+      texto: `Depois de funcionando, eu acompanho e ajusto o que vocês pedirem: horários, mensagens prontas, a planilha. Vocês não precisam mexer em nada.`,
     },
     {
       situacao: "Pediu para mandar por e-mail",
@@ -867,15 +868,15 @@ function respostasPremium(nome: string, quem: string): Resposta[] {
     },
     {
       situacao: "Disse que nunca pensou nisso",
-      texto: `É bem comum! Muita coisa se resolve no WhatsApp e na agenda, e o que se perde fica no meio: a resposta que demora, o horário que vaga, o cliente que não volta. Posso te mostrar em 2 minutos como isso fica automático?`,
+      texto: `É bem comum! Muita coisa se resolve no WhatsApp e na agenda, e o que se perde fica no meio: a resposta que demora, o horário que vaga, o cliente que não volta. Posso te mostrar em 2 minutos como isso fica organizado?`,
     },
     {
       situacao: "Disse que já tem agenda ou WhatsApp",
-      texto: `Faz sentido, e dá para seguir do jeito que vocês trabalham. A diferença é o lembrete que sai sozinho, a resposta na hora e o aviso de quem precisa voltar. Posso mostrar como isso entra no que vocês já usam?`,
+      texto: `Faz sentido, e dá para seguir do jeito que vocês trabalham. A diferença é a saudação automática, as respostas prontas e a planilha que mostra quem confirmar e quem precisa voltar. Posso mostrar como isso entra no que vocês já usam?`,
     },
     {
       situacao: "Achou caro",
-      texto: `Entendo. Dá para começar por uma parte só, como a agenda com lembrete, e crescer depois. Quer que eu te passe as opções?`,
+      texto: `Entendo. Dá para começar por uma parte só, como o WhatsApp organizado, e crescer depois. Quer que eu te passe as opções?`,
     },
     {
       situacao: "Disse que não tem interesse",
