@@ -12,9 +12,14 @@ import {
   telefoneLegivel,
 } from "@/lib/premium";
 import {
+  anotacaoVazia,
+  anotar,
+  lerAnotacoes,
   lerRegistro,
-  marcarLigacao,
+  registrarLigacao,
   registroVazio,
+  type Anotacao,
+  type Anotacoes,
   type RegistroLigacao,
 } from "@/lib/ligacao-local";
 import { dividirRoteiro, type BlocoRoteiro } from "@/lib/roteiro-ligacao";
@@ -46,6 +51,7 @@ import { gravarLeadPremium } from "./gravar-premium";
 const SECOES = dividirRoteiro(ROTEIRO_LIGACAO_MD);
 const CHAVE_LOCAL = "ligacao-registro";
 const CHAVE_ROTEIRO = "ligacao-roteiro-aberto";
+const CHAVE_ANOTACOES = "ligacao-anotacoes";
 
 const ROTULO_FAIXA: Record<(typeof PRIORIDADE_LIGACAO)[number], string> = {
   respondeu: "Respondeu",
@@ -69,19 +75,27 @@ const FOCO_BOTAO =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn px-4 text-sm font-medium transition";
 const BOTAO_LEVE = `${FOCO_BOTAO} border border-white/15 text-ink-2 hover:border-white/30`;
 
-type ResultadoLigacao = "atendeu" | "nao-atendeu" | "marcou" | "video" | "sem-interesse";
+type ResultadoLigacao =
+  | "atendeu"
+  | "nao-atendeu"
+  | "marcou"
+  | "whatsapp"
+  | "fechou"
+  | "sem-interesse";
 const RESULTADOS: [ResultadoLigacao, string][] = [
   ["atendeu", "Atendeu"],
   ["nao-atendeu", "Não atendeu"],
-  ["marcou", "Marcou conversa"],
-  ["video", "Pediu o vídeo"],
+  ["marcou", "Marcou retorno"],
+  ["whatsapp", "Pediu no WhatsApp"],
+  ["fechou", "Fechou"],
   ["sem-interesse", "Sem interesse"],
 ];
 /// Só os resultados que mudam a situação do lead gravam status; atender ou
 /// não atender só contam a ligação do dia.
 const STATUS_DO_RESULTADO: Partial<Record<ResultadoLigacao, Status>> = {
   marcou: "reuniao",
-  video: "respondeu",
+  whatsapp: "respondeu",
+  fechou: "fechou",
   "sem-interesse": "perdeu",
 };
 
@@ -262,6 +276,23 @@ export function Ligacao() {
     }
   });
   const [copiado, setCopiado] = useState("");
+  const [anotacoes, setAnotacoes] = useState<Anotacoes>(() => {
+    try {
+      return lerAnotacoes(localStorage.getItem(CHAVE_ANOTACOES));
+    } catch {
+      return {};
+    }
+  });
+
+  function mudarAnotacao(lead: LeadPremium, mudanca: Partial<Omit<Anotacao, "em">>) {
+    setAnotacoes((atual) => {
+      const novo = anotar(atual, lead.id, mudanca);
+      try {
+        localStorage.setItem(CHAVE_ANOTACOES, JSON.stringify(novo));
+      } catch {}
+      return novo;
+    });
+  }
 
   useEffect(() => {
     clienteNavegador()
@@ -300,7 +331,8 @@ export function Ligacao() {
   }
 
   function marquei(lead: LeadPremium) {
-    const novo = marcarLigacao(registro, lead.id);
+    // Mesma chamada (resultado depois de "Marquei ligação") não soma de novo.
+    const novo = registrarLigacao(registro, lead.id);
     setRegistro(novo);
     try {
       localStorage.setItem(CHAVE_LOCAL, JSON.stringify(novo));
@@ -506,6 +538,12 @@ export function Ligacao() {
                 </p>
               )}
 
+              <QuadroAnotacao
+                lead={l}
+                anotacao={anotacoes[l.id] ?? anotacaoVazia()}
+                onMudar={(m) => mudarAnotacao(l, m)}
+              />
+
               {ultima && (
                 <p className="tabular text-sm text-ink-3">
                   Última ligação: {dataHora(ultima)}
@@ -519,5 +557,79 @@ export function Ligacao() {
         })}
       </ul>
     </section>
+  );
+}
+
+/// Quadro de anotação por ligação (parte 8 do roteiro): atendeu, falou com o
+/// dono, interesse, próximo passo e data. Fica só neste navegador.
+function QuadroAnotacao({
+  lead,
+  anotacao,
+  onMudar,
+}: {
+  lead: LeadPremium;
+  anotacao: Anotacao;
+  onMudar: (m: Partial<Omit<Anotacao, "em">>) => void;
+}) {
+  const opcoes = <K extends "atendeu" | "falouComDono" | "interesse">(
+    campo: K,
+    rotulo: string,
+    valores: [Anotacao[K], string][],
+  ) => (
+    <div role="group" aria-label={`${rotulo}, ${lead.nome}`} className="flex flex-wrap items-center gap-2">
+      <span className="w-28 shrink-0 text-ink-3">{rotulo}</span>
+      {valores.map(([valor, texto]) => {
+        const ativo = anotacao[campo] === valor;
+        return (
+          <button
+            key={valor}
+            type="button"
+            aria-pressed={ativo}
+            onClick={() => onMudar({ [campo]: ativo ? "" : valor } as Partial<Anotacao>)}
+            className={`min-h-[36px] rounded-btn border px-3 transition ${
+              ativo
+                ? "border-transparent bg-accent text-white"
+                : "border-white/15 text-ink-2 hover:border-white/30"
+            }`}
+          >
+            {texto}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <fieldset className="flex flex-col gap-2.5 rounded-card border border-white/10 p-4 text-sm">
+      <legend className="px-1 text-ink-3">Anotação da ligação</legend>
+      {opcoes("atendeu", "Atendeu", [["sim", "Sim"], ["nao", "Não"]])}
+      {opcoes("falouComDono", "Falou com o dono", [["sim", "Sim"], ["nao", "Não"]])}
+      {opcoes("interesse", "Interesse", [
+        ["alto", "Alto"],
+        ["medio", "Médio"],
+        ["baixo", "Baixo"],
+        ["nenhum", "Nenhum"],
+      ])}
+      <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <span className="w-28 shrink-0 text-ink-3">Próximo passo</span>
+        <input
+          type="text"
+          value={anotacao.proximoPasso}
+          onChange={(e) => onMudar({ proximoPasso: e.target.value })}
+          maxLength={300}
+          placeholder="Ex.: mandar a chave do Pix"
+          className="min-h-[40px] flex-1 rounded-btn border border-white/15 bg-transparent px-3 text-ink-2 placeholder:text-ink-3"
+        />
+      </label>
+      <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <span className="w-28 shrink-0 text-ink-3">Data</span>
+        <input
+          type="date"
+          value={anotacao.data}
+          onChange={(e) => onMudar({ data: e.target.value })}
+          className="min-h-[40px] rounded-btn border border-white/15 bg-transparent px-3 text-ink-2 [color-scheme:dark]"
+        />
+      </label>
+    </fieldset>
   );
 }

@@ -13,19 +13,29 @@ test("o texto embutido é o do docs/roteiro-ligacao.md (rode npm run roteiro se 
   assert.equal(ROTEIRO_LIGACAO_MD, md);
 });
 
-test("divide nas 10 seções numeradas, em ordem", () => {
+test("divide nas 9 seções numeradas, em ordem", () => {
   const s = dividirRoteiro(md);
-  assert.deepEqual(s.map((x) => x.numero), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  assert.equal(s[0].titulo, "Abertura de 15 segundos");
+  assert.deepEqual(s.map((x) => x.numero), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(s[0].titulo, "Abertura: os primeiros 15 segundos");
 });
 
 test("falas entre aspas viram 'fala' e o resto fica como texto", () => {
   const s = dividirRoteiro(md);
-  assert.equal(s[0].blocos[0].tipo, "fala");
-  assert.ok(s[0].blocos[0].texto.startsWith("“Oi, [nome]."));
+  assert.equal(s[0].blocos[0].tipo, "texto");
+  assert.ok(s[0].blocos.some((b) => b.tipo === "fala" && b.texto.startsWith("“Oi, [nome], aqui é o Pietro")));
   assert.ok(s[1].blocos.some((b) => b.tipo === "texto" && b.texto.startsWith("Não diga")));
-  assert.ok(s[6].blocos.some((b) => b.tipo === "subtitulo" && b.texto.includes("Quanto custa")));
+  assert.ok(s[5].blocos.some((b) => b.tipo === "subtitulo" && b.texto.includes("Está caro")));
   assert.equal(ehFala("Texto comum."), false);
+});
+
+test("o roteiro tem o que foi pedido e nada proibido", () => {
+  const s = dividirRoteiro(md);
+  const subs = (n) => s[n - 1].blocos.filter((b) => b.tipo === "subtitulo").map((b) => b.texto);
+  assert.equal(subs(1).filter((t) => t.startsWith("Variação")).length, 3);
+  assert.deepEqual(subs(6), ["“Está caro”", "“Vou pensar”", "“Já tenho Instagram”", "“Não tenho tempo”", "“Manda por WhatsApp”", "“Já tenho site”"]);
+  assert.ok(md.includes("R$ 697") && md.includes("R$ 348,50") && md.includes("R$ 150"));
+  assert.ok(!md.includes("—") && !md.includes(" – "), "sem travessão");
+  assert.ok(!/\p{Extended_Pictographic}/u.test(md), "sem emoji");
 });
 
 test("nenhum parágrafo do markdown se perde na divisão", () => {

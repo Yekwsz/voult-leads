@@ -1,152 +1,153 @@
 # Roteiro de ligação
 
-## 1. Abertura de 15 segundos
+## 1. Abertura: os primeiros 15 segundos
 
-“Oi, [nome]. Aqui é o Pietro, da VOULT, de Canoas. Te mandei uma mensagem no WhatsApp sobre atendimento e retorno de clientes. Você pode me dar um minuto? Se não for uma boa hora, eu posso ligar depois.”
+Fale em pé, com voz firme e um sorriso no rosto: do outro lado dá para ouvir. Diga seu nome, por que ligou e faça a pergunta. Depois, fique quieto e deixe a pessoa responder.
 
-Se a pessoa não lembrar da mensagem:
+### Variação 1: direta
 
-“Sem problema. Posso explicar em uma frase e você me diz se faz sentido?”
+“Oi, [nome], aqui é o Pietro, da VOULT, de Canoas. Vou ser rápido: eu monto página de internet com botão de WhatsApp para negócio da região. Hoje, quando alguém procura [ramo] em [cidade] no Google, a pessoa te acha ou acha o concorrente?”
 
-## 2. Se atender a recepção ou secretária
+### Variação 2: pela mensagem
 
-“Oi, tudo bem? Aqui é o Pietro, da VOULT. Enviei uma mensagem para a clínica e queria conversar com quem cuida do atendimento ou da captação de clientes. Você pode me dizer quem é a pessoa responsável?”
+“Oi, [nome], é o Pietro, da VOULT. Te mandei uma mensagem no WhatsApp esses dias e preferi ligar, que é mais rápido. Posso te fazer uma pergunta só, de 30 segundos?”
 
-Se perguntarem o motivo:
+### Variação 3: pelo que você viu
 
-“É sobre formas de organizar o atendimento, os agendamentos e o retorno de clientes. Não quero tomar tempo de ninguém. Gostaria de entender se o assunto faz sentido para vocês.”
+Use só quando o card mostra que o negócio não tem site próprio.
 
-Se não puderem passar:
+“Oi, [nome], Pietro, da VOULT, aqui de Canoas. Eu vi o [nome do negócio] no Google e vi que não tem uma página própria com botão de WhatsApp. Quem te procura hoje chega em você por onde?”
 
-“Claro. Qual costuma ser o melhor horário para falar com essa pessoa? E, por favor, qual é o nome dela?”
+Se a pessoa disser que está ocupada:
 
-Não diga que já conhece o responsável, que tem horário marcado ou que houve indicação se isso não aconteceu.
+“Tranquilo, é coisa de um minuto. Prefere agora ou eu te ligo às [horário]?”
 
-## 3. Pergunta de dor com número
+## 2. Recepção: como chegar ao dono
 
-“Mais ou menos quantos pacientes ou clientes por mês você acha que perde por demora no atendimento ou por falta no horário?”
+Trate a recepção com respeito e segurança, como quem liga para resolver um assunto, não para pedir favor.
 
-Depois de perguntar, fique em silêncio. Não complete a frase nem tente sugerir um número. Dê tempo para a pessoa pensar.
+“Oi, tudo bem? Aqui é o Pietro, da VOULT. Quem é o responsável aí, o dono ou a dona? Qual o nome dele?”
 
-Se não souber:
+Se perguntarem do que se trata:
 
-“Tudo bem. Pode ser uma estimativa, mesmo que seja aproximada.”
+“É sobre como os clientes acham vocês no Google e chegam no WhatsApp. É rápido, coisa de dois minutos com o responsável. Ele está aí agora?”
 
-## 4. Conta de cabeça
+Se o dono não estiver:
 
-Confirme o número antes de calcular:
+“Sem problema. Qual o melhor horário para falar com ele? E o nome dele, por favor?”
 
-“Então, como estimativa, seriam cerca de [número] por mês. Se cada atendimento vale em média [ticket] reais, isso dá [número] vezes [ticket], cerca de [valor] reais por mês. Multiplicando por 12, seriam aproximadamente [valor anual] reais em oportunidades ao longo de um ano.”
+Se a recepção insistir em anotar recado:
 
-Diga em até 20 segundos, sem tratar a conta como dinheiro garantido ou prejuízo comprovado:
+“Claro. Anota aí: Pietro, da VOULT, sobre a página com WhatsApp. Eu ligo de novo [dia] às [horário]. Tem algum celular ou WhatsApp direto dele?”
 
-“É só uma conta estimada para entender a dimensão. Não quer dizer que todo esse valor seria recuperado.”
+Não diga que conhece o dono, que tem horário marcado ou que alguém indicou, se isso não aconteceu. Anote o nome do dono e o melhor horário no quadro do lead.
 
-## 5. Virada para a solução
+## 3. Diagnóstico: a pergunta do meio e mais três
 
-“A VOULT ajuda a organizar o caminho entre a primeira mensagem, o agendamento e o retorno para quem ainda não marcou. Assim, fica mais fácil acompanhar os contatos e reduzir esquecimentos no processo.”
+### A pergunta do meio
 
-“A ideia é entender como vocês atendem hoje e ver se um sistema com site, presença no Google, agenda, lembretes e acompanhamento faria sentido para o negócio.”
+“Me diz uma coisa: hoje, quando um cliente novo te procura, ele chega mais pelo Google, pelo Instagram ou por indicação?”
 
-## 6. Fecho
+Faça a pergunta e fique em silêncio. A resposta mostra por onde entrar.
 
-### Para marcar 20 minutos
+### Sobre o WhatsApp
 
-“Faz sentido separar 20 minutos para eu entender como vocês fazem isso hoje e mostrar um exemplo? Tenho [dia] às [horário] ou [dia] às [horário]. Qual fica melhor?”
+“Quando alguém te chama no WhatsApp, quem responde e em quanto tempo, mais ou menos?”
 
-### Para enviar um vídeo
+### Sobre o Google
 
-“Se preferir, posso te mandar um vídeo curto com um exemplo pelo WhatsApp. Posso enviar?”
+“Se eu procurar [ramo] em [cidade] agora no Google, o que aparece de vocês? Tem um link próprio para a pessoa clicar e falar com você?”
 
-### Confirmar o WhatsApp
+### Sobre perda de cliente
 
-“Ótimo. Este número é o melhor WhatsApp para eu mandar o vídeo ou confirmar o horário?”
+“Já aconteceu de alguém pedir preço, não responder mais e ir para outro lugar? Isso acontece mais ou menos quantas vezes por mês?”
 
-Repita o número, se necessário, e confirme:
+Não complete a frase pela pessoa e não sugira número. Se ela não souber, siga em frente: o objetivo é ela perceber o problema com as palavras dela.
 
-“Então vou mandar para o número terminado em [quatro últimos dígitos]. Está certo?”
+## 4. A oferta de R$ 697
 
-## 7. Objeções por telefone
+Fale com calma e confiança, sem pedir desculpa pelo preço.
 
-### “Manda no WhatsApp”
+“Então é o seguinte: eu monto uma página para o [nome do negócio], com o que vocês fazem, endereço, horário, fotos e um botão que abre o seu WhatsApp direto. Quem te achar no Google clica e já fala com você. Fica pronta em até 7 dias depois que você me manda as fotos e as informações. O valor é R$ 697.”
 
-“Claro. Posso te mandar um vídeo curto com um exemplo. Este número é o melhor para receber?”
+Se perguntarem o que entra:
 
-Próximo passo: peça o OK, confirme o número e combine quando pode retomar o assunto.
+“Uma página só, bem feita, com as informações do negócio e o botão de WhatsApp. Eu monto, te mostro antes de publicar e ajusto o que você pedir.”
 
-“Depois de você ver, posso te ligar [dia] para saber se fez sentido?”
+Não prometa número de clientes, posição no Google nem aumento de faturamento. O que você vende é o caminho pronto: a pessoa acha e chama no WhatsApp.
 
-### “Não tenho tempo agora”
+## 5. Fechamento: hoje ou amanhã
 
-“Entendo. Qual horário costuma ser melhor para eu ligar e falar por um minuto?”
+Dê duas opções, as duas de sim.
 
-Próximo passo: combine dia e horário. Se a pessoa preferir, ofereça enviar um vídeo com autorização.
+“Você prefere que eu comece hoje ou amanhã?”
 
-### “Já tenho site ou agência”
+Quando a pessoa escolher:
 
-“Entendi. Não estou ligando para desmerecer o que vocês já têm. Queria entender se o atendimento, os agendamentos e o retorno estão cobertos também.”
+“Fechado. Para começar, é metade no Pix, R$ 348,50, e a outra metade, R$ 348,50, só na entrega, quando a página estiver pronta e você aprovar. O Pix fica no meu nome, Pietro. Te mando a chave agora no WhatsApp, junto com a lista do que eu preciso de você. Pode ser neste número?”
 
-Próximo passo:
+Depois do sim, confirme o WhatsApp e mande a chave e a lista na mesma hora, enquanto a pessoa ainda está com o celular na mão.
 
-“Vale uma conversa de 20 minutos para comparar com o processo atual, ou prefere que eu mande um exemplo pelo WhatsApp?”
+### Indicação
 
-### “Quanto custa?”
+Só se a conversa terminou bem e a pessoa fechou:
 
-“Depende do que já existe e do que seria útil para vocês. Prefiro entender primeiro o cenário e mostrar o que faria sentido, sem te passar um valor fora de contexto.”
+“Uma última coisa: se você indicar alguém que fechar comigo, você ganha R$ 150 por indicação. Tem alguém que você lembra?”
 
-Próximo passo:
+## 6. As 6 objeções mais comuns
 
-“Podemos separar 20 minutos para entender isso, ou posso te mandar um vídeo de exemplo. O que prefere?”
+### “Está caro”
 
-### “Quem é você? Qual empresa?”
-
-“Sou o Pietro, da VOULT, uma agência de Canoas. Te mandei uma mensagem no WhatsApp e estou ligando para entender se faz sentido mostrar um exemplo de organização de atendimento e retorno.”
-
-Próximo passo:
-
-“Posso te mandar esse exemplo pelo WhatsApp?”
-
-### “É caro”
-
-“Entendo. Ainda nem chegamos a avaliar o que seria adequado para vocês. Primeiro eu precisaria entender a situação e o que realmente seria útil.”
-
-Próximo passo:
-
-“Quer marcar 20 minutos para avaliar isso, ou prefere receber um vídeo curto primeiro?”
+“Entendo. Faz a conta comigo: quanto vale um cliente novo para você? Se a página trouxer um ou dois clientes que hoje vão para o concorrente, ela já se pagou. E você paga metade agora e a outra metade só quando vir pronta.”
 
 ### “Vou pensar”
 
-“Claro. Para você pensar com informação, posso te mandar um vídeo curto explicando a ideia?”
+“Claro. Me fala com sinceridade: o que ficou faltando para você decidir agora, o valor ou alguma dúvida sobre a página? Se for dúvida, eu resolvo agora.”
 
-Próximo passo: peça autorização, confirme o WhatsApp e combine um dia para retomar, sem pressionar.
+Se mesmo assim quiser pensar, combine dia e horário para a resposta e anote no quadro.
 
-### “Me liga depois”
+### “Já tenho Instagram”
 
-“Combinado. Qual dia e horário ficam melhores para você?”
+“Ótimo, isso ajuda muito. Só que no Instagram quem já te segue te acha. A página é para quem procura no Google e ainda não te conhece, e ela leva direto para o seu WhatsApp. Um completa o outro.”
 
-Próximo passo: confirme o dia, o horário e o nome da pessoa. Registre a combinação e ligue apenas no horário acordado.
+### “Não tenho tempo”
 
-## 8. Caixa postal ou sem resposta
+“Por isso mesmo: quem faz tudo sou eu. De você eu preciso só de umas fotos e das informações, dez minutos no WhatsApp. O resto é comigo.”
 
-Não deixe uma mensagem longa na caixa postal. Se a ligação não for atendida, mande uma mensagem curta no WhatsApp:
+### “Manda por WhatsApp”
 
-“Oi, [nome]. Aqui é o Pietro, da VOULT. Te liguei porque tinha te mandado uma mensagem sobre atendimento e retorno de clientes. Se fizer sentido, posso te mandar um vídeo curto com um exemplo. Posso enviar?”
+“Mando, sim. Antes, me diz só uma coisa para eu mandar o que faz sentido para você: hoje o cliente novo chega mais pelo Google, pelo Instagram ou por indicação? Te mando agora e te ligo [dia] às [horário] para você me dizer o que achou. Combinado?”
 
-Tente novamente em outro dia e horário. Faça no máximo três tentativas no total, contando a primeira ligação. Se não houver resposta depois disso, pare de insistir.
+### “Já tenho site”
 
-## 9. Depois da ligação: registrar no VOULT Leads
+“Que bom. Me diz uma coisa: ele tem botão que abre o WhatsApp direto e abre rápido no celular? Se já tem, você está bem servido e eu não vou te empurrar nada. Se não tem, vale eu te mostrar como ficaria.”
 
-- **Status:** novo, contatado, respondeu, reunião marcada, vídeo autorizado, sem resposta ou não interessado.
-- **Resultado:** resumo curto do que aconteceu na ligação.
-- **Próximo passo:** enviar vídeo, ligar de novo, confirmar reunião ou encerrar contato.
-- **Data:** data do próximo contato ou da reunião.
-- **Observação útil:** nome do responsável, melhor horário e estimativa mencionada, se houver.
+## 7. Caixa postal ou secretária eletrônica
 
-## 10. Ritmo e nervosismo
+Não deixe recado longo. Desligue e mande uma mensagem curta no WhatsApp:
 
-- Comece com uma meta de 10 a 20 ligações por dia. Aumente aos poucos se conseguir manter uma conversa respeitosa e registrar os contatos.
-- Teste horários diferentes. Como ponto de partida, tente entre 9h e 11h ou entre 14h e 16h. A rotina de cada negócio pode variar. Registre os horários em que consegue falar com responsáveis.
-- Antes de ligar, deixe o roteiro e o registro de contatos abertos. Fale devagar e faça uma pergunta por vez.
-- Se ficar nervoso, não tente parecer mais experiente do que é. Seja direto e honesto.
-- Se perguntarem sua idade, responda com naturalidade: “Tenho 17 anos e sou o dono da VOULT. Estou falando com você para entender se o que oferecemos pode fazer sentido para o negócio.”
-- Não prometa resultados. Apresente a conta como estimativa e explique que uma conversa ou vídeo serve para avaliar se a solução é adequada.
+“Oi, [nome], é o Pietro, da VOULT. Te liguei agora há pouco sobre uma página com botão de WhatsApp para o [nome do negócio]. Que horário é melhor para eu te ligar, de manhã ou de tarde?”
+
+Se cair num menu automático, escolha a opção de falar com atendente e siga a parte 2.
+
+Tente de novo em outro dia e em outro horário. No máximo três tentativas no total. Sem resposta depois disso, pare de insistir e marque “Sem interesse”.
+
+## 8. Quadro de anotação por ligação
+
+Logo depois de cada ligação, preencha o quadro no card do lead, aqui embaixo na lista:
+
+- **Atendeu:** sim ou não.
+- **Falou com o dono:** sim ou não. Se não, anote o nome do dono no próximo passo.
+- **Interesse:** alto, médio, baixo ou nenhum.
+- **Próximo passo:** o que foi combinado, por exemplo “mandar a chave do Pix” ou “ligar de novo para a Ana, a dona”.
+- **Data:** o dia do próximo contato.
+
+O quadro fica guardado neste navegador. Os botões de resultado do card continuam mudando o status do lead.
+
+## 9. Postura
+
+- Energia e confiança vêm de saber o que você vende. Ensaie a abertura em voz alta antes da primeira ligação do dia.
+- Faça uma pergunta por vez e deixe a pessoa falar. Quem fala mais na ligação é o cliente.
+- Nunca minta: não diga que já atende o vizinho, que a vaga está acabando ou que garante clientes.
+- Ligue entre 9h e 11h ou entre 14h e 16h e anote os horários em que o dono atende.
+- Se perguntarem sua idade, responda com naturalidade: “Tenho 17 anos e sou o dono da VOULT.” E volte para a pergunta.

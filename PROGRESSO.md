@@ -100,6 +100,8 @@ Registro para continuar o trabalho entre sessões. Quem retomar: leia isto prime
    - Rodada nos 20 leads "novo" mais recentes (odontologia, RS), sem gravar: 10 com CNPJ e dono conferidos (eram 1 com o Bing). 0 com telefone direto: nos 10, o telefone do cadastro é fixo (muitas vezes o do contador). Nos 10 sem CNPJ, a busca só trouxe homônimos de outro ramo ou cidade: profissional sem CNPJ próprio. O OmniRoute não foi usado para escolher: o candidato certo não estava na lista em nenhum caso.
    - 12 testes em `testes/receita.test.mjs` (182 no total).
 
+18. **Aba Ligação com roteiro de venda direta** (23/11/2026, pedido dele): `docs/roteiro-ligacao.md` em 9 partes (3 aberturas, recepção, pergunta do meio e 3 de diagnóstico, oferta da página única com WhatsApp por R$ 697, fechamento hoje ou amanhã com metade no Pix e metade na entrega, indicação de R$ 150, 6 objeções, caixa postal, quadro, postura). O prazo de 7 dias a partir do material ainda precisa ser confirmado por ele. Cada card ganhou o quadro "Anotação da ligação" (atendeu, falou com o dono, interesse, próximo passo, data), guardado no navegador. Corrigido: a mesma chamada contava 2 ou 3 ligações (agora o mesmo lead em 15 min conta 1); "Pediu o vídeo" virou "Pediu no WhatsApp" e entrou "Fechou".
+
 ## PRÓXIMA TAREFA
 
 **Fonte nova de leads: Overture Maps Places** (a maior alavanca de volume que existe de graça).
