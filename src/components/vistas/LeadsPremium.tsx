@@ -787,7 +787,7 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                 onAchar={(cnpj) => void acharDono(l, cnpj)}
               />
 
-              <p className="text-sm leading-relaxed text-ink-2">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-ink-2">
                 {l.observacao}
               </p>
 
