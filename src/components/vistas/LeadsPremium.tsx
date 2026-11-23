@@ -300,6 +300,18 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
     return true;
   }
 
+  /// "Enviar para Premium" (23/11): a aba Leads Premium fica só com os leads
+  /// que o Pietro escolhe a dedo. O lead sai desta lista quando o banco aceita.
+  async function moverCamada(lead: LeadPremium) {
+    const destino = camada === "premium" ? "padrao" : "premium";
+    const ok = await gravar(
+      lead,
+      { camada: destino },
+      "Não consegui mover o lead. Tente de novo.",
+    );
+    if (ok) setLista((atual) => (atual ?? []).filter((l) => l.id !== lead.id));
+  }
+
   /// Mudança feita à mão no seletor de status.
   function mudarStatus(lead: LeadPremium, status: Status) {
     const m = mudancaDeStatus(lead, status);
@@ -693,18 +705,27 @@ export function LeadsPremium({ camada = "premium" }: { camada?: "padrao" | "prem
                     {l.nicho} · {l.endereco}
                   </p>
                 </div>
-                <select
-                  value={l.status}
-                  onChange={(e) => mudarStatus(l, e.target.value as Status)}
-                  className="rounded-btn border border-white/15 bg-transparent px-3 py-1.5 text-sm"
-                  aria-label={`Status de ${l.nome}`}
-                >
-                  {(Object.keys(STATUS) as Status[]).map((s) => (
-                    <option key={s} value={s} className="bg-neutral-900">
-                      {STATUS[s]}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void moverCamada(l)}
+                    className="rounded-btn border border-white/15 px-3 py-1.5 text-sm text-ink-2 transition hover:border-accent/60 hover:text-off"
+                  >
+                    {camada === "premium" ? "Voltar para Leads" : "Enviar para Premium"}
+                  </button>
+                  <select
+                    value={l.status}
+                    onChange={(e) => mudarStatus(l, e.target.value as Status)}
+                    className="rounded-btn border border-white/15 bg-transparent px-3 py-1.5 text-sm"
+                    aria-label={`Status de ${l.nome}`}
+                  >
+                    {(Object.keys(STATUS) as Status[]).map((s) => (
+                      <option key={s} value={s} className="bg-neutral-900">
+                        {STATUS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
