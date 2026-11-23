@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Crown, History, LayoutDashboard, Phone, Radio, RotateCcw, Search, Settings, Users } from "lucide-react";
+import { CalendarCheck, Crown, History, LayoutDashboard, Phone, Radio, RotateCcw, Search, Settings, Users } from "lucide-react";
 import { clienteNavegador } from "@/lib/supabase/navegador";
 import { Fundo } from "./Fundo";
 import { SobreposicaoCarregando } from "./Carregando";
@@ -20,6 +20,7 @@ import { LeadsPremium } from "./vistas/LeadsPremium";
 import { Ligacao } from "./vistas/Ligacao";
 import { Resumo } from "./vistas/Resumo";
 import { Interessados } from "./vistas/Interessados";
+import { Hoje } from "./vistas/Hoje";
 import {
   gravarLeadsImportados,
   migrarDoNavegador,
@@ -50,6 +51,7 @@ import type {
 import { melhorTelefone } from "@/lib/whatsapp";
 
 type Vista =
+  | "hoje"
   | "dashboard"
   | "gerar"
   | "leads"
@@ -71,7 +73,7 @@ type PainelProps = {
 
 export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
   const router = useRouter();
-  const [vista, setVista] = useState<Vista>("dashboard");
+  const [vista, setVista] = useState<Vista>("hoje");
   const [leads, setLeads] = useState<Lead[]>(inicial.leads);
   const [historico, setHistorico] = useState<RegistroHistorico[]>(
     inicial.historico,
@@ -635,9 +637,10 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
 
       <Lateral
         itens={[
-          { id: "dashboard", rotulo: "Dashboard", Icone: LayoutDashboard, grupo: "prospectar" },
+          { id: "hoje", rotulo: "Hoje", Icone: CalendarCheck, grupo: "prospectar" },
+          { id: "dashboard", rotulo: "Dashboard", Icone: LayoutDashboard, grupo: "acompanhar" },
           { id: "gerar", rotulo: "Gerar lista", Icone: Search, grupo: "prospectar" },
-          { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar", badge: leads.length || null },
+          { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar" },
           { id: "premium", rotulo: "Leads Premium", Icone: Crown, grupo: "prospectar" },
           { id: "ligacao", rotulo: "Ligação", Icone: Phone, grupo: "prospectar" },
           { id: "interessados", rotulo: "Retomada", Icone: RotateCcw, grupo: "prospectar" },
@@ -718,6 +721,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
             ease: EASE_GLASS,
           }}
         >
+          {vista === "hoje" && <Hoje nome={nome} onIr={(v) => setVista(v)} />}
           {vista === "dashboard" && (
             <Resumo
               leads={leads}
