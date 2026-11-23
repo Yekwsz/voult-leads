@@ -640,7 +640,7 @@ export function Painel({ usuarioId, email, nome, inicial }: PainelProps) {
           { id: "leads", rotulo: "Leads", Icone: Users, grupo: "prospectar", badge: leads.length || null },
           { id: "premium", rotulo: "Leads Premium", Icone: Crown, grupo: "prospectar" },
           { id: "ligacao", rotulo: "Ligação", Icone: Phone, grupo: "prospectar" },
-          { id: "interessados", rotulo: "Interessados", Icone: RotateCcw, grupo: "prospectar" },
+          { id: "interessados", rotulo: "Retomada", Icone: RotateCcw, grupo: "prospectar" },
           { id: "historico", rotulo: "Histórico", Icone: History, grupo: "acompanhar", badge: aguardandoRetorno || null },
           { id: "canais", rotulo: "Canais", Icone: Radio, grupo: "acompanhar" },
           { id: "config", rotulo: "Configurações", Icone: Settings, grupo: "conta" },

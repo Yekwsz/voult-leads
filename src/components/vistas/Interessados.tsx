@@ -12,7 +12,6 @@ import {
 } from "@/lib/premium";
 import {
   ROTULO_FAIXA_RETOMADA,
-  ROTULO_GRUPO_RETOMADA,
   ROTULO_RESULTADO,
   combinadoDoLead,
   filaDaRetomada,
@@ -39,7 +38,16 @@ const CHAVE_LOCAL = "retomada-registro";
 /// enviado) e quem disse não. "novo" nunca foi contatado e "fechou" já é cliente.
 const STATUS_DA_LISTA = ["respondeu", "reuniao", "encaminhou", "visto", "enviado", "perdeu"];
 
-const GRUPOS: (GrupoRetomada | "todas")[] = ["todas", "interessados", "semResposta", "disseNao"];
+/// Duas partes (pedido de 23/11): Interessados (respondeu, reunião,
+/// encaminhou, pediu preço) e Não interessados (não respondeu ou recusou).
+type Parte = "todas" | "interessados" | "naoInteressados";
+const PARTES: [Parte, string][] = [
+  ["interessados", "Interessados"],
+  ["naoInteressados", "Não interessados"],
+  ["todas", "Todos"],
+];
+const naParte = (parte: Parte, g: GrupoRetomada) =>
+  parte === "todas" || (parte === "interessados") === (g === "interessados");
 
 const FOCO_BOTAO =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn px-4 text-sm font-medium transition";
@@ -77,7 +85,7 @@ export function Interessados() {
   const [lista, setLista] = useState<LeadPremium[] | null>(null);
   const [erro, setErro] = useState("");
   const [camada, setCamada] = useState<Camada>("todas");
-  const [grupo, setGrupo] = useState<GrupoRetomada | "todas">("interessados");
+  const [grupo, setGrupo] = useState<Parte>("interessados");
   const [nicho, setNicho] = useState("todos");
   const [busca, setBusca] = useState("");
   const [copiado, setCopiado] = useState("");
@@ -237,16 +245,15 @@ export function Interessados() {
       (i) => porNome.has(i.lead.id) && (nicho === "todos" || grupoDoNicho(i.lead.nicho) === nicho),
     );
   }, [fila, busca, nicho]);
-  const contagem = (g: GrupoRetomada | "todas") =>
-    g === "todas" ? achados.length : achados.filter((i) => i.grupo === g).length;
-  const visiveis = grupo === "todas" ? achados : achados.filter((i) => i.grupo === grupo);
+  const contagem = (p: Parte) => achados.filter((i) => naParte(p, i.grupo)).length;
+  const visiveis = achados.filter((i) => naParte(grupo, i.grupo));
   const oferta = ofertaVigente();
 
   return (
     <section>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h1 className="text-3xl font-light tracking-tight">Interessados</h1>
+          <h1 className="text-3xl font-light tracking-tight">Retomada</h1>
           <p className="mt-1 text-sm text-ink-3">
             {lista
               ? `${fila.length} para retomar: primeiro os interessados, depois quem não respondeu, do mais antigo ao mais novo`
@@ -327,7 +334,7 @@ export function Interessados() {
           </p>
         )}
         <div role="group" aria-label="Filtrar por situação" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {GRUPOS.map((valor) => (
+          {PARTES.map(([valor, rotulo]) => (
             <button
               key={valor}
               type="button"
@@ -337,7 +344,7 @@ export function Interessados() {
                 grupo === valor ? "border-transparent bg-accent text-white" : "border-white/15 text-ink-2 hover:border-white/30"
               }`}
             >
-              {valor === "todas" ? "Todos" : ROTULO_GRUPO_RETOMADA[valor]}
+              {rotulo}
               <span className="tabular opacity-70">{contagem(valor)}</span>
             </button>
           ))}
