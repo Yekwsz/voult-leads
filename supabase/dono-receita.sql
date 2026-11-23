@@ -16,4 +16,6 @@ alter table public.leads_premium
   add column if not exists telefone_origem text,
   -- O número de atendimento que estava no lead antes da troca.
   add column if not exists telefone_atendimento text,
-  add column if not exists dono_buscado_em timestamptz;
+  add column if not exists dono_buscado_em timestamptz,
+  -- "alta: MEI ou empresário individual, celular no cadastro" (src/lib/receita.ts)
+  add column if not exists dono_chance text;

@@ -39,6 +39,8 @@ export type DadosCnpj = {
   atividade: string;
   /// MEI ou empresário individual: o dono é a própria razão social.
   individual: boolean;
+  /// "MICRO EMPRESA", "EMPRESA DE PEQUENO PORTE", "DEMAIS" ou vazio.
+  porte: string;
 };
 
 /// O que o negócio já tem e que serve para conferir o CNPJ.
@@ -145,6 +147,50 @@ export function mapearRespostaCnpj(json: unknown): DadosCnpj | null {
     socios,
     atividade: texto(r.cnae_fiscal_descricao),
     individual,
+    porte: texto(r.porte).toUpperCase(),
+  };
+}
+
+/// Terceira fonte (23/11/2026): a API aberta da CNPJá (open.cnpja.com), usada
+/// quando a BrasilAPI e a minhareceita estão fora do ar (as duas deram 503
+/// juntas). Formato diferente, mesmo resultado.
+export function mapearRespostaCnpja(json: unknown): DadosCnpj | null {
+  if (!json || typeof json !== "object") return null;
+  const r = json as Bruto;
+  const cnpj = String(r.taxId ?? "").replace(/\D/g, "");
+  if (!validarCnpj(cnpj)) return null;
+  const empresa = (r.company ?? {}) as Bruto;
+  const endereco = (r.address ?? {}) as Bruto;
+  const de = (v: unknown, campo: string) => texto(((v ?? {}) as Bruto)[campo]);
+  const telefones = (Array.isArray(r.phones) ? (r.phones as Bruto[]) : [])
+    .map((p) => normalizarTelefone(`${texto(p.area)}${texto(p.number)}`))
+    .filter((t): t is string => !!t)
+    .filter((t, i, todos) => todos.indexOf(t) === i);
+  const socios: Socio[] = (Array.isArray(empresa.members) ? (empresa.members as Bruto[]) : [])
+    .map((m) => ({ nome: nomeLegivel(de(m.person, "name")), qualificacao: de(m.role, "text") }))
+    .filter((x) => x.nome);
+  const sigla = de(empresa.size, "acronym").toUpperCase();
+  const porte = sigla === "ME" ? "MICRO EMPRESA" : sigla === "EPP" ? "EMPRESA DE PEQUENO PORTE" : sigla;
+  const primeiroEmail = Array.isArray(r.emails) ? (r.emails[0] as Bruto | undefined) : undefined;
+  const email = texto(primeiroEmail?.address).toLowerCase();
+  return {
+    cnpj,
+    razaoSocial: texto(empresa.name),
+    nomeFantasia: texto(r.alias),
+    situacao: de(r.status, "text").toUpperCase(),
+    municipio: texto(endereco.city),
+    uf: texto(endereco.state).toUpperCase(),
+    cep: String(endereco.zip ?? "").replace(/\D/g, ""),
+    logradouro: texto(endereco.street),
+    numero: texto(endereco.number),
+    telefones,
+    email: email.includes("@") ? email : null,
+    socios,
+    atividade: de(r.mainActivity, "text"),
+    individual:
+      de(empresa.nature, "text").toLowerCase().includes("(individual)") ||
+      ((empresa.simei ?? {}) as Bruto).optant === true,
+    porte,
   };
 }
 
@@ -219,7 +265,9 @@ export function semelhancaEndereco(endereco: string, dados: DadosCnpj): number {
   // não diz que é o mesmo lugar.
   const cepProprio = dados.cep.length === 8 && !dados.cep.endsWith("000");
   if (cepProprio && alvo.replace(/\D/g, "").includes(dados.cep)) return 1;
-  const rua = palavras(dados.logradouro);
+  // "Avenida Guilherme Schell" e "Av. Guilherme Schell" são a mesma rua.
+  const TIPOS = /^(rua|r|avenida|av|travessa|tv|estrada|rodovia|alameda|praca|largo)$/;
+  const rua = palavras(dados.logradouro).filter((p) => !TIPOS.test(p));
   if (rua.length === 0) return 0;
   const doEndereco = new Set(palavras(endereco));
   if (!rua.every((p) => doEndereco.has(p))) return 0;
@@ -355,7 +403,10 @@ export async function consultarCnpj(
     const mapeado = brasil ? mapearRespostaCnpj(brasil) : null;
     if (mapeado) return mapeado;
     const reserva = await pedirJson(`https://minhareceita.org/${d}`, buscar);
-    return reserva && reserva !== "nao_existe" ? mapearRespostaCnpj(reserva) : null;
+    const daReserva = reserva && reserva !== "nao_existe" ? mapearRespostaCnpj(reserva) : null;
+    if (daReserva) return daReserva;
+    const cnpja = await pedirJson(`https://open.cnpja.com/office/${d}`, buscar);
+    return cnpja && cnpja !== "nao_existe" ? mapearRespostaCnpja(cnpja) : null;
   });
   // Falha de rede não fica no cache: só resposta de verdade.
   if (dados) cache.set(d, { em: Date.now(), dados });
@@ -426,6 +477,59 @@ export function textoDaPagina(html: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/// ══════════════════════════════════════════════════════════════
+///  CHANCE DE FALAR DIRETO COM O DONO (23/11/2026)
+/// ══════════════════════════════════════════════════════════════
+///
+///  Pedido do Pietro: os telefones caem em recepção e chatbot. A chance sobe
+///  quando o negócio é do tamanho de uma pessoa (MEI, empresário individual,
+///  um sócio só, microempresa) e o telefone do cadastro é celular, e cai em
+///  empresa grande, onde o número do cadastro costuma ser de recepção.
+export type ChanceDono = { pontos: number; nivel: "alta" | "media" | "baixa"; motivos: string[] };
+
+export function chanceDeFalarComDono(
+  dados: DadosCnpj,
+  donoTelefone: string | null,
+  nomeNegocio = "",
+): ChanceDono {
+  let pontos = 0;
+  const motivos: string[] = [];
+  if (dados.individual) {
+    pontos += 40;
+    motivos.push("MEI ou empresário individual");
+  } else if (dados.socios.length === 1) {
+    pontos += 25;
+    motivos.push("um sócio só");
+  } else if (dados.socios.length === 2) {
+    pontos += 15;
+    motivos.push("dois sócios");
+  }
+  if (dados.porte.includes("MICRO")) {
+    pontos += 15;
+    motivos.push("microempresa");
+  } else if (dados.porte.includes("PEQUENO")) {
+    pontos += 5;
+    motivos.push("empresa de pequeno porte");
+  } else if (dados.porte.includes("DEMAIS")) {
+    pontos -= 25;
+    motivos.push("empresa grande, número provavelmente de recepção");
+  }
+  if (donoTelefone && classificarTelefone(donoTelefone) === "celular") {
+    pontos += 25;
+    motivos.push("celular no cadastro");
+  } else if (donoTelefone) {
+    motivos.push("telefone do cadastro é fixo");
+  }
+  const dono = donoDoCnpj(dados, nomeNegocio);
+  const doNegocio = new Set(palavras(nomeEssencial(nomeNegocio)));
+  if (dono && palavras(dono.nome).some((p) => p.length >= 4 && doNegocio.has(p))) {
+    pontos += 10;
+    motivos.push("o nome do dono está no nome do negócio");
+  }
+  pontos = Math.max(0, Math.min(100, pontos));
+  return { pontos, nivel: pontos >= 70 ? "alta" : pontos >= 40 ? "media" : "baixa", motivos };
+}
+
 export type ResultadoDono =
   | { achou: false; motivo: "sem_cnpj" | "nao_bateu" }
   | {
@@ -440,6 +544,7 @@ export type ResultadoDono =
       virarPrincipal: boolean;
       pontos: number;
       fonte: FonteCnpj;
+      chance: ChanceDono;
     };
 
 export type OpcoesDono = {
@@ -479,6 +584,11 @@ export async function acharDono(
   const escolha = escolherCnpj(negocio, candidatos);
   if (!escolha) return { achou: false, motivo: "nao_bateu" };
   const { dados } = escolha;
+  const telefone = decidirTelefone(negocio.telefone, dados.telefones);
+  const chance = chanceDeFalarComDono(dados, telefone.donoTelefone, negocio.nome);
+  // Empresa grande: o celular do cadastro raramente é do dono, então não
+  // vira o WhatsApp do lead.
+  if (dados.porte.includes("DEMAIS")) telefone.virarPrincipal = false;
   return {
     achou: true,
     cnpj: dados.cnpj,
@@ -487,9 +597,10 @@ export async function acharDono(
     dono: donoDoCnpj(dados, negocio.nome),
     telefones: dados.telefones,
     email: dados.email,
-    ...decidirTelefone(negocio.telefone, dados.telefones),
+    ...telefone,
     pontos: Math.round(escolha.pontos * 100) / 100,
     fonte: escolha.fonte,
+    chance,
   };
 }
 
@@ -522,6 +633,8 @@ export type MudancaDono = {
   dono_telefone: string | null;
   dono_email: string | null;
   dono_buscado_em: string;
+  /// "alta: MEI ou empresário individual, celular no cadastro"
+  dono_chance: string | null;
   whatsapp?: string;
   telefone?: string;
   telefone_origem?: "receita";
@@ -545,6 +658,7 @@ export function mudancaDoDono(
       dono_telefone: null,
       dono_email: null,
       dono_buscado_em: agora,
+      dono_chance: null,
     };
   }
   const base: MudancaDono = {
@@ -554,12 +668,14 @@ export function mudancaDoDono(
     dono_telefone: r.donoTelefone,
     dono_email: r.email,
     dono_buscado_em: agora,
+    dono_chance: `${r.chance.nivel}: ${r.chance.motivos.join(", ")}`,
   };
   const atual = lead.whatsapp || lead.telefone;
   const virar =
     !!r.donoTelefone &&
     classificarTelefone(r.donoTelefone) === "celular" &&
     normalizarTelefone(atual) !== normalizarTelefone(r.donoTelefone) &&
+    r.virarPrincipal &&
     lead.status === "novo" &&
     !lead.aberto_em;
   if (!virar) return base;

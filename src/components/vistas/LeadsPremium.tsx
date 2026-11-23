@@ -116,10 +116,11 @@ export type LeadPremium = {
   telefone_origem?: string | null;
   telefone_atendimento?: string | null;
   dono_buscado_em?: string | null;
+  dono_chance?: string | null;
 };
 
 const COLUNAS_DONO =
-  "id, cnpj, dono_nome, dono_qualificacao, dono_telefone, telefone_origem, telefone_atendimento, dono_buscado_em";
+  "id, cnpj, dono_nome, dono_qualificacao, dono_telefone, telefone_origem, telefone_atendimento, dono_buscado_em, dono_chance";
 
 export const COLUNAS =
   "id, slug, nome, nicho, nota, avaliacoes, telefone, whatsapp, endereco, link_atual, observacao, mensagem, video_url, status, enviado_em, elogio_retomada, elogios, solo, mensagem_video, retomado_em, artigo, decisor, retomadas, curto, versao, aberto_em, aberto_etapa, mensagem_enviada, camada";
@@ -1036,6 +1037,20 @@ function LinhaDono({
       {lead.telefone_atendimento && lead.telefone_origem === "receita" && (
         <span className="tabular text-ink-3">
           atendimento: {lead.telefone_atendimento}
+        </span>
+      )}
+      {lead.dono_chance && (
+        <span
+          className={
+            lead.dono_chance.startsWith("alta")
+              ? "text-ok"
+              : lead.dono_chance.startsWith("media")
+                ? "text-ink-2"
+                : "text-warn"
+          }
+        >
+          Chance de falar direto com o dono:{" "}
+          {lead.dono_chance.replace(/^media/, "média")}
         </span>
       )}
       <span className="text-ink-3">

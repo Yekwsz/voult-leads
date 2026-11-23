@@ -129,6 +129,7 @@ test("mudança no lead: troca o WhatsApp só de quem não foi contatado", () => 
     dono: { nome: "Joao dos Santos", qualificacao: "Sócio-Administrador" },
     telefones: ["5555999931947"], email: null, donoTelefone: "5555999931947",
     virarPrincipal: true, pontos: 1, fonte: "busca",
+    chance: { pontos: 80, nivel: "alta", motivos: ["um sócio só", "celular no cadastro"] },
   };
   const novo = { telefone: "+55 55 3222-1111", whatsapp: "555532221111", status: "novo", aberto_em: null };
   const m = mudancaDoDono(novo, r, "2026-11-09T12:00:00.000Z");
@@ -206,4 +207,43 @@ test("falsos positivos medidos em 09/11: outro ramo, CEP da cidade, sócio do no
   ] }));
   assert.equal(donoDoCnpj(dois, "DRA. IGUIANE FONTANA").nome, "Iguiane Fontana");
   assert.equal(donoDoCnpj(dois).nome, "Rodrigo Fontana");
+});
+
+test("chance de falar com o dono: MEI com celular é alta; empresa grande é baixa e não troca o número", async () => {
+  const { chanceDeFalarComDono, acharDono } = await import("../.teste-build/receita.js");
+  const mei = mapearRespostaCnpj(resposta({ qsa: [], opcao_pelo_mei: true, razao_social: "JOAO DOS SANTOS 01234567890", porte: "MICRO EMPRESA" }));
+  const alta = chanceDeFalarComDono(mei, "5555999931947", "Joao Santos Estética");
+  assert.equal(alta.nivel, "alta");
+  assert.ok(alta.motivos.includes("celular no cadastro") && alta.motivos.includes("MEI ou empresário individual"));
+  const grande = mapearRespostaCnpj(resposta({ porte: "DEMAIS" }));
+  assert.equal(chanceDeFalarComDono(grande, "555532221111").nivel, "baixa");
+  const buscar = async (url) => {
+    if (url.includes("serper")) return Response.json({ organic: [{ snippet: "CNPJ 22.333.444/0001-81" }] });
+    if (url.includes("brasilapi")) return Response.json(resposta({ cnpj: "22333444000181", porte: "DEMAIS" }));
+    return new Response("", { status: 404 });
+  };
+  const r = await acharDono(negocio, { chaves: { serper: "s" }, buscar });
+  assert.equal(r.achou, true);
+  assert.equal(r.virarPrincipal, false, "empresa grande não troca o WhatsApp");
+  const m = mudancaDoDono({ telefone: "+55 55 3222-1111", whatsapp: null, status: "novo", aberto_em: null }, r, "x");
+  assert.equal(m.whatsapp, undefined);
+  assert.ok(m.dono_chance.startsWith("baixa"), m.dono_chance);
+});
+
+test("CNPJá: mapeia sócios, porte, telefone e rua com o tipo escrito por extenso", async () => {
+  const { mapearRespostaCnpja, semelhancaEndereco } = await import("../.teste-build/receita.js");
+  const d = mapearRespostaCnpja({
+    taxId: "11222333000181", alias: "Sorriso Feliz",
+    company: { name: "SORRISO FELIZ LTDA", size: { acronym: "ME" }, nature: { text: "Sociedade Empresária Limitada" },
+      members: [{ person: { name: "Joao dos Santos" }, role: { text: "Sócio-Administrador" } }] },
+    status: { text: "Ativa" }, address: { city: "Santa Maria", state: "RS", street: "Rua Pinheiro Machado", number: "2380", zip: "97050600" },
+    phones: [{ area: "55", number: "999931947" }], emails: [{ address: "Contato@Sorriso.com.br" }], mainActivity: { text: "Atividade odontológica" },
+  });
+  assert.equal(d.situacao, "ATIVA");
+  assert.equal(d.porte, "MICRO EMPRESA");
+  assert.deepEqual(d.telefones, ["5555999931947"]);
+  assert.equal(d.socios[0].nome, "Joao dos Santos");
+  assert.equal(d.email, "contato@sorriso.com.br");
+  assert.equal(semelhancaEndereco("R. Pinheiro Machado, 2380 - Centro, Santa Maria - RS", { ...d, cep: "" }), 1);
+  assert.equal(mapearRespostaCnpja({ taxId: "123" }), null);
 });

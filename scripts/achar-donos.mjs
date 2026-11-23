@@ -94,7 +94,8 @@ for (const l of leads) {
   if (m.dono_telefone && r.normalizarTelefoneBr(m.dono_telefone) === atual) conta.jaEraDoDono++;
   console.log(
     `${r.nomeEssencial(l.nome).slice(0, 34).padEnd(35)} ${res.achou ? `${res.fonte} ${res.pontos} ${res.razaoSocial}` : res.motivo}` +
-      (m.dono_nome ? ` | ${m.dono_nome} (${m.dono_qualificacao})` : "") + tel,
+      (m.dono_nome ? ` | ${m.dono_nome} (${m.dono_qualificacao})` : "") + tel +
+      (m.dono_chance ? ` | chance ${m.dono_chance}` : ""),
   );
   if (!soVer) await sql`update leads_premium set ${sql(m)} where id = ${l.id}`;
 }
